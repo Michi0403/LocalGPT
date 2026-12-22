@@ -98,45 +98,53 @@ public sealed class RuntimeCapabilityDirectoryService(
         RuntimeCapabilityDirectorySnapshot snapshot,
         CancellationToken cancellationToken)
     {
-        for (var attempt = 1; attempt <= 2; attempt++)
+        try
         {
-            try
+            for (var attempt = 1; attempt <= 2; attempt++)
             {
-                if (!await PersistSnapshotAsync(snapshot, cancellationToken).ConfigureAwait(false))
-                    return;
+                try
+                {
+                    if (!await PersistSnapshotAsync(snapshot, cancellationToken).ConfigureAwait(false))
+                        return;
 
-                logger.LogInformation(
-                    "Synchronized {FunctionCount} DXFunctions, {CatalogCount} catalog policies and {SkillCount} organic skills into the LocalGPT Core project.",
-                    snapshot.Functions.Count,
-                    snapshot.CatalogEntries.Count,
-                    snapshot.Skills.Count);
-                return;
+                    logger.LogInformation(
+                        "Synchronized {FunctionCount} DXFunctions, {CatalogCount} catalog policies and {SkillCount} organic skills into the LocalGPT Core project.",
+                        snapshot.Functions.Count,
+                        snapshot.CatalogEntries.Count,
+                        snapshot.Skills.Count);
+                    return;
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (DbUpdateConcurrencyException ex) when (attempt == 1)
+                {
+                    // A previous scoped synchronization may have loaded the same derived artifact just before this
+                    // process-wide gate was introduced. Retry once with a fresh DbContext and current rows.
+                    logger.LogWarning(ex, "The runtime capability directory changed while it was being persisted; retrying once with current database rows.");
+                    await Task.Delay(TimeSpan.FromMilliseconds(50), cancellationToken).ConfigureAwait(false);
+                }
+                catch (DbUpdateException ex) when (attempt == 1)
+                {
+                    logger.LogWarning(ex, "The runtime capability directory could not be persisted on the first attempt; retrying once with a fresh DbContext.");
+                    await Task.Delay(TimeSpan.FromMilliseconds(50), cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    // Persistence is a searchable cache of the live in-memory registry. It must never prevent the
+                    // Council from using the authoritative function and skill collections already built above.
+                    const string warning = "The live capability directory is available, but its derived LocalGPT Core project artifacts could not be refreshed. Council execution continues.";
+                    snapshot.Warnings.Add(warning);
+                    logger.LogWarning(ex, "{Warning}", warning);
+                    return;
+                }
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (DbUpdateConcurrencyException ex) when (attempt == 1)
-            {
-                // A previous scoped synchronization may have loaded the same derived artifact just before this
-                // process-wide gate was introduced. Retry once with a fresh DbContext and current rows.
-                logger.LogWarning(ex, "The runtime capability directory changed while it was being persisted; retrying once with current database rows.");
-                await Task.Delay(TimeSpan.FromMilliseconds(50), cancellationToken).ConfigureAwait(false);
-            }
-            catch (DbUpdateException ex) when (attempt == 1)
-            {
-                logger.LogWarning(ex, "The runtime capability directory could not be persisted on the first attempt; retrying once with a fresh DbContext.");
-                await Task.Delay(TimeSpan.FromMilliseconds(50), cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                // Persistence is a searchable cache of the live in-memory registry. It must never prevent the
-                // Council from using the authoritative function and skill collections already built above.
-                const string warning = "The live capability directory is available, but its derived LocalGPT Core project artifacts could not be refreshed. Council execution continues.";
-                snapshot.Warnings.Add(warning);
-                logger.LogWarning(ex, "{Warning}", warning);
-                return;
-            }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("RuntimeCapabilityDirectoryService.PersistSnapshotWithRetryAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 

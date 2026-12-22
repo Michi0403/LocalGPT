@@ -90,6 +90,7 @@
 </div>
 
 @code {
+    /// <summary>Tracks the selected media training option.</summary>
     private sealed record Choice(string Id, string Label);
     private readonly CancellationTokenSource lifetime = new();
     private readonly List<MediaTrainingPlanner.Sample> samples = [];
@@ -102,7 +103,17 @@
     private bool CanAdd => inputs.Contains(source) && (recipe.Pair == null || pairs.Contains(pair)) &&
         !string.IsNullOrWhiteSpace(description) && !string.IsNullOrWhiteSpace(family) && !samples.Any(s => s.Path == source);
 
-    protected override void OnInitialized() { recipe = Planner.Recipes[0]; Refresh(); }
+    protected override void OnInitialized() {
+        try
+        {
+            recipe = Planner.Recipes[0]; Refresh();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("MediaTrainingPanel.OnInitialized failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private void Refresh()
     {
@@ -113,15 +124,25 @@
             workspaces = Planner.Workspaces();
             SelectWorkspace(workspaces.Contains(workspace) ? workspace : "");
         }
-        catch (Exception ex) { Fail(ex); }
+        catch (Exception ex) {
+            OperationalLoggerFactory.CreateLogger(nameof(MediaTrainingPanel)).LogDebug("MediaTrainingPanel.Refresh handled an exception ({FailureType}).", ex.GetType().Name);
+             Fail(ex); }
     }
 
     private void ChangeRecipe(MediaTrainingPlanner.Recipe value)
     {
-        if (value is null || recipe == value || busy) return;
-        recipe = value;
-        Clear();
-        Refresh();
+        try
+        {
+            if (value is null || recipe == value || busy) return;
+            recipe = value;
+            Clear();
+            Refresh();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("MediaTrainingPanel.ChangeRecipe failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void SelectWorkspace(string name)
@@ -134,25 +155,53 @@
             inputs = Planner.Inputs(name, recipe);
             if (recipe.Pair != null) pairs = Planner.Inputs(name, recipe, true);
         }
-        catch (Exception ex) { Fail(ex); }
+        catch (Exception ex) {
+            OperationalLoggerFactory.CreateLogger(nameof(MediaTrainingPanel)).LogDebug("MediaTrainingPanel.SelectWorkspace handled an exception ({FailureType}).", ex.GetType().Name);
+             Fail(ex); }
     }
 
     private void Clear()
     {
-        samples.Clear();
-        source = pair = description = family = status = "";
-        heldOut = false;
-        review = null;
+        try
+        {
+            samples.Clear();
+            source = pair = description = family = status = "";
+            heldOut = false;
+            review = null;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("MediaTrainingPanel.Clear failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void Add()
     {
-        if (!CanAdd || busy) return;
-        samples.Add(new(source, description.Trim(), family.Trim(), heldOut, recipe.Pair == null ? null : pair));
-        source = pair = description = status = "";
+        try
+        {
+            if (!CanAdd || busy) return;
+            samples.Add(new(source, description.Trim(), family.Trim(), heldOut, recipe.Pair == null ? null : pair));
+            source = pair = description = status = "";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("MediaTrainingPanel.Add failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private void Remove(MediaTrainingPlanner.Sample sample) { samples.Remove(sample); status = ""; }
+    private void Remove(MediaTrainingPlanner.Sample sample) {
+        try
+        {
+            samples.Remove(sample); status = "";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("MediaTrainingPanel.Remove failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task ReviewAsync()
     {
@@ -166,7 +215,9 @@
         }
         catch (MediaPlanException ex) { status = ex.Message; }
         catch (OperationCanceledException) { status = "Review canceled."; }
-        catch (Exception ex) { Fail(ex); }
+        catch (Exception ex) {
+            OperationalLoggerFactory.CreateLogger(nameof(MediaTrainingPanel)).LogDebug("MediaTrainingPanel.ReviewAsync handled an exception ({FailureType}).", ex.GetType().Name);
+             Fail(ex); }
         finally { busy = false; }
     }
 
@@ -182,15 +233,35 @@
             status = message;
         }
         catch (OperationCanceledException) { status = "Check your Inbox before retrying."; }
-        catch (Exception ex) { Fail(ex); }
+        catch (Exception ex) {
+            OperationalLoggerFactory.CreateLogger(nameof(MediaTrainingPanel)).LogDebug("MediaTrainingPanel.RequestAsync handled an exception ({FailureType}).", ex.GetType().Name);
+             Fail(ex); }
         finally { busy = false; }
     }
 
     private void Fail(Exception ex)
     {
-        Logger.LogWarning("Media training selection unavailable ({Reason}).", ex.GetType().Name);
-        status = "Check the checkpoint, workspace and approval inbox before retrying.";
+        try
+        {
+            Logger.LogWarning("Media training selection unavailable ({Reason}).", ex.GetType().Name);
+            status = "Check the checkpoint, workspace and approval inbox before retrying.";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("MediaTrainingPanel.Fail failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+    public void Dispose() {
+        try
+        {
+            lifetime.Cancel(); lifetime.Dispose();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("MediaTrainingPanel.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

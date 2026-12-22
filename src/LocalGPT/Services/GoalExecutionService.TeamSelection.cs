@@ -90,14 +90,22 @@ public sealed partial class GoalExecutionService
     private IReadOnlyList<OrganicCouncilTeamDefinition> GetEligibleGoalTeams(
         IReadOnlyList<OrganicCouncilTeamDefinition> configuredTeams, bool preserveSelectedTeam, string? requestedTeamKey)
     {
-        if (preserveSelectedTeam)
-            return configuredTeams.Where(team => string.Equals(team.Key, requestedTeamKey, StringComparison.OrdinalIgnoreCase)).ToArray();
+        try
+        {
+            if (preserveSelectedTeam)
+                return configuredTeams.Where(team => string.Equals(team.Key, requestedTeamKey, StringComparison.OrdinalIgnoreCase)).ToArray();
 
-        var excludedKeys = ReadAutoRoutingExcludedTeamKeys();
-        // Hot-seat games need a human player before the Council can produce a result.
-        return configuredTeams.Where(team => !excludedKeys.Contains(team.Key) && !team.Roles.Any(role =>
-            role.HumanParticipationMode == HumanParticipationMode.HumanOnly &&
-            role.PerformanceMode == CouncilRolePerformanceMode.ImprovisationPlayer)).ToArray();
+            var excludedKeys = ReadAutoRoutingExcludedTeamKeys();
+            // Hot-seat games need a human player before the Council can produce a result.
+            return configuredTeams.Where(team => !excludedKeys.Contains(team.Key) && !team.Roles.Any(role =>
+                role.HumanParticipationMode == HumanParticipationMode.HumanOnly &&
+                role.PerformanceMode == CouncilRolePerformanceMode.ImprovisationPlayer)).ToArray();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("GoalExecutionService.GetEligibleGoalTeams failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Reads the runtime collection of team keys that automatic goal routing must never select.</summary>

@@ -181,19 +181,27 @@ namespace LocalGPT.Controller
             [FromBody] DxAiFunctionInvocationRequest request,
             CancellationToken cancellationToken)
         {
-            var result = await dxAiFunctionRegistry
-                .InvokeAsync(functionName, request, cancellationToken)
-                .ConfigureAwait(false);
-            var statusCode = result.Status switch
+            try
             {
-                "NotFound" => StatusCodes.Status404NotFound,
-                "HumanConfirmationRequired" => StatusCodes.Status409Conflict,
-                "InvalidParameters" => StatusCodes.Status400BadRequest,
-                "DiscoveryOnly" => StatusCodes.Status405MethodNotAllowed,
-                "Failed" => StatusCodes.Status500InternalServerError,
-                _ => result.Succeeded ? StatusCodes.Status200OK : StatusCodes.Status400BadRequest
-            };
-            return Results.Json(result, statusCode: statusCode);
+                var result = await dxAiFunctionRegistry
+                    .InvokeAsync(functionName, request, cancellationToken)
+                    .ConfigureAwait(false);
+                var statusCode = result.Status switch
+                {
+                    "NotFound" => StatusCodes.Status404NotFound,
+                    "HumanConfirmationRequired" => StatusCodes.Status409Conflict,
+                    "InvalidParameters" => StatusCodes.Status400BadRequest,
+                    "DiscoveryOnly" => StatusCodes.Status405MethodNotAllowed,
+                    "Failed" => StatusCodes.Status500InternalServerError,
+                    _ => result.Succeeded ? StatusCodes.Status200OK : StatusCodes.Status400BadRequest
+                };
+                return Results.Json(result, statusCode: statusCode);
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                logger.LogError("LocalGptDiagnosticController.InvokeDxFunction failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
 
 

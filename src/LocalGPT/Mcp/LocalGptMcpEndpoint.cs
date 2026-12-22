@@ -140,16 +140,24 @@ public sealed class LocalGptMcpEndpoint(
     /// <returns>A task that completes when the operation has finished.</returns>
     public Task HandleGetAsync(HttpContext context)
     {
-        var options = optionMonitor.CurrentValue;
-        if (!TryAuthorize(context, options, out var denial))
+        try
         {
-            context.Response.StatusCode = denial;
+            var options = optionMonitor.CurrentValue;
+            if (!TryAuthorize(context, options, out var denial))
+            {
+                context.Response.StatusCode = denial;
+                return Task.CompletedTask;
+            }
+
+            context.Response.StatusCode = StatusCodes.Status405MethodNotAllowed;
+            context.Response.Headers.Allow = "POST";
             return Task.CompletedTask;
         }
-
-        context.Response.StatusCode = StatusCodes.Status405MethodNotAllowed;
-        context.Response.Headers.Allow = "POST";
-        return Task.CompletedTask;
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.HandleGetAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Rejects DELETE because the LocalGPT MCP gateway is stateless and owns no transport sessions.</summary>
@@ -157,16 +165,24 @@ public sealed class LocalGptMcpEndpoint(
     /// <returns>A task that completes when the operation has finished.</returns>
     public Task HandleDeleteAsync(HttpContext context)
     {
-        var options = optionMonitor.CurrentValue;
-        if (!TryAuthorize(context, options, out var denial))
+        try
         {
-            context.Response.StatusCode = denial;
+            var options = optionMonitor.CurrentValue;
+            if (!TryAuthorize(context, options, out var denial))
+            {
+                context.Response.StatusCode = denial;
+                return Task.CompletedTask;
+            }
+
+            context.Response.StatusCode = StatusCodes.Status405MethodNotAllowed;
+            context.Response.Headers.Allow = "POST";
             return Task.CompletedTask;
         }
-
-        context.Response.StatusCode = StatusCodes.Status405MethodNotAllowed;
-        context.Response.Headers.Allow = "POST";
-        return Task.CompletedTask;
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.HandleDeleteAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -359,25 +375,44 @@ public sealed class LocalGptMcpEndpoint(
     /// <returns>The JSON object produced by the operation.</returns>
     private JsonObject BuildCapabilities(McpGatewayOptions options)
     {
-        var capabilities = new JsonObject();
-        if (options.ExposeTools)
-            capabilities["tools"] = new JsonObject { ["listChanged"] = false };
-        if (!options.SpecialistOnly && options.ExposeResources)
-            capabilities["resources"] = new JsonObject { ["subscribe"] = false, ["listChanged"] = false };
-        if (!options.SpecialistOnly && options.ExposePrompts)
-            capabilities["prompts"] = new JsonObject { ["listChanged"] = false };
-        return capabilities;
+        try
+        {
+            var capabilities = new JsonObject();
+            if (options.ExposeTools)
+                capabilities["tools"] = new JsonObject { ["listChanged"] = false };
+            if (!options.SpecialistOnly && options.ExposeResources)
+                capabilities["resources"] = new JsonObject { ["subscribe"] = false, ["listChanged"] = false };
+            if (!options.SpecialistOnly && options.ExposePrompts)
+                capabilities["prompts"] = new JsonObject { ["listChanged"] = false };
+            return capabilities;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.BuildCapabilities failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
     /// Builds server info for <see cref="LocalGptMcpEndpoint"/>, keeping the operation consistent with the state and invariants of the surrounding local GPT mcp endpoint workflow.
     /// </summary>
     /// <returns>The JSON object produced by the operation.</returns>
-    private JsonObject BuildServerInfo() => new()
+    private JsonObject BuildServerInfo()
+    {
+        try
+        {
+            return new()
     {
         ["name"] = "LocalGPT",
         ["version"] = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "0.0.0"
     };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.BuildServerInfo failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Builds server instructions for <see cref="LocalGptMcpEndpoint"/>, keeping the operation consistent with the state and invariants of the surrounding local GPT mcp endpoint workflow.
@@ -386,10 +421,18 @@ public sealed class LocalGptMcpEndpoint(
     /// <returns>The string produced by the operation.</returns>
     private string BuildServerInstructions(bool modern)
     {
-        var approval = modern
-            ? "Consequential tools remain governed by LocalGPT Human Collaboration. A modern client that advertises elicitation may receive resultType=input_required; client input never authorizes the operation by itself."
-            : "Consequential tools remain governed by LocalGPT Human Collaboration. If a tool returns _meta.localgptOperationId, approve the pending operation in LocalGPT and retry tools/call with the same operation id.";
-        return $"LocalGPT exposes only the projects, knowledge, regex, toolchains, artifacts, prompts and DX functions enabled in Install → MCP gateway. {approval}";
+        try
+        {
+            var approval = modern
+                ? "Consequential tools remain governed by LocalGPT Human Collaboration. A modern client that advertises elicitation may receive resultType=input_required; client input never authorizes the operation by itself."
+                : "Consequential tools remain governed by LocalGPT Human Collaboration. If a tool returns _meta.localgptOperationId, approve the pending operation in LocalGPT and retry tools/call with the same operation id.";
+            return $"LocalGPT exposes only the projects, knowledge, regex, toolchains, artifacts, prompts and DX functions enabled in Install → MCP gateway. {approval}";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.BuildServerInstructions failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -583,48 +626,56 @@ public sealed class LocalGptMcpEndpoint(
     /// <returns>The JSON object produced by the operation.</returns>
     private JsonObject CreateApprovalInputRequired(string functionName, Guid operationId)
     {
-        var state = new ApprovalRetryState
+        try
         {
-            FunctionName = functionName,
-            OperationId = operationId,
-            IssuedAtUtc = DateTimeOffset.UtcNow
-        };
-        var requestState = ApprovalStateProtector.Protect(JsonSerializer.Serialize(state, JsonOptions));
-        return new JsonObject
-        {
-            ["resultType"] = "input_required",
-            ["inputRequests"] = new JsonObject
+            var state = new ApprovalRetryState
             {
-                ["localgptApproval"] = new JsonObject
+                FunctionName = functionName,
+                OperationId = operationId,
+                IssuedAtUtc = DateTimeOffset.UtcNow
+            };
+            var requestState = ApprovalStateProtector.Protect(JsonSerializer.Serialize(state, JsonOptions));
+            return new JsonObject
+            {
+                ["resultType"] = "input_required",
+                ["inputRequests"] = new JsonObject
                 {
-                    ["method"] = "elicitation/create",
-                    ["params"] = new JsonObject
+                    ["localgptApproval"] = new JsonObject
                     {
-                        ["mode"] = "form",
-                        ["message"] = $"LocalGPT queued {functionName} as operation {operationId:D}. Approve or decline that exact operation in LocalGPT Human Collaboration, then confirm here so the client can retry. This form does not authorize the operation by itself.",
-                        ["requestedSchema"] = new JsonObject
+                        ["method"] = "elicitation/create",
+                        ["params"] = new JsonObject
                         {
-                            ["type"] = "object",
-                            ["properties"] = new JsonObject
+                            ["mode"] = "form",
+                            ["message"] = $"LocalGPT queued {functionName} as operation {operationId:D}. Approve or decline that exact operation in LocalGPT Human Collaboration, then confirm here so the client can retry. This form does not authorize the operation by itself.",
+                            ["requestedSchema"] = new JsonObject
                             {
-                                ["decisionRecordedInLocalGpt"] = new JsonObject
+                                ["type"] = "object",
+                                ["properties"] = new JsonObject
                                 {
-                                    ["type"] = "boolean",
-                                    ["title"] = "I recorded my decision in LocalGPT"
-                                }
-                            },
-                            ["required"] = RequiredArray("decisionRecordedInLocalGpt")
+                                    ["decisionRecordedInLocalGpt"] = new JsonObject
+                                    {
+                                        ["type"] = "boolean",
+                                        ["title"] = "I recorded my decision in LocalGPT"
+                                    }
+                                },
+                                ["required"] = RequiredArray("decisionRecordedInLocalGpt")
+                            }
                         }
                     }
+                },
+                ["requestState"] = requestState,
+                ["_meta"] = new JsonObject
+                {
+                    ["localgptOperationId"] = operationId.ToString("D"),
+                    ["localgptApprovalAuthority"] = "LocalGPT Human Collaboration"
                 }
-            },
-            ["requestState"] = requestState,
-            ["_meta"] = new JsonObject
-            {
-                ["localgptOperationId"] = operationId.ToString("D"),
-                ["localgptApprovalAuthority"] = "LocalGPT Human Collaboration"
-            }
-        };
+            };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.CreateApprovalInputRequired failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -940,6 +991,8 @@ public sealed class LocalGptMcpEndpoint(
         }
         catch
         {
+            logger.LogError("LocalGptMcpEndpoint.HandleNotificationAsync failed.");
+
             throw;
         }
     }
@@ -1049,13 +1102,24 @@ public sealed class LocalGptMcpEndpoint(
     /// <param name="name">Name value supplied to the local GPT mcp endpoint operation and used when producing its result.</param>
     /// <param name="description">Description value supplied to the local GPT mcp endpoint operation and used when producing its result.</param>
     /// <returns>The JSON object produced by the operation.</returns>
-    private JsonObject Resource(string uri, string name, string description) => new()
+    private JsonObject Resource(string uri, string name, string description)
+    {
+        try
+        {
+            return new()
     {
         ["uri"] = uri,
         ["name"] = name,
         ["description"] = description,
         ["mimeType"] = "application/json"
     };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.Resource failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Performs resource template for <see cref="LocalGptMcpEndpoint"/>, keeping the operation consistent with the state and invariants of the surrounding local GPT mcp endpoint workflow.
@@ -1064,13 +1128,24 @@ public sealed class LocalGptMcpEndpoint(
     /// <param name="name">Name value supplied to the local GPT mcp endpoint operation and used when producing its result.</param>
     /// <param name="description">Description value supplied to the local GPT mcp endpoint operation and used when producing its result.</param>
     /// <returns>The JSON object produced by the operation.</returns>
-    private JsonObject ResourceTemplate(string uriTemplate, string name, string description) => new()
+    private JsonObject ResourceTemplate(string uriTemplate, string name, string description)
+    {
+        try
+        {
+            return new()
     {
         ["uriTemplate"] = uriTemplate,
         ["name"] = name,
         ["description"] = description,
         ["mimeType"] = "application/json"
     };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.ResourceTemplate failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Performs prompt descriptor for <see cref="LocalGptMcpEndpoint"/>, keeping the operation consistent with the state and invariants of the surrounding local GPT mcp endpoint workflow.
@@ -1081,10 +1156,18 @@ public sealed class LocalGptMcpEndpoint(
     /// <returns>The JSON object produced by the operation.</returns>
     private JsonObject PromptDescriptor(string name, string description, IEnumerable<(string Name, bool Required)> arguments)
     {
-        var values = new JsonArray();
-        foreach (var argument in arguments)
-            values.Add(new JsonObject { ["name"] = argument.Name, ["required"] = argument.Required });
-        return new JsonObject { ["name"] = name, ["description"] = description, ["arguments"] = values };
+        try
+        {
+            var values = new JsonArray();
+            foreach (var argument in arguments)
+                values.Add(new JsonObject { ["name"] = argument.Name, ["required"] = argument.Required });
+            return new JsonObject { ["name"] = name, ["description"] = description, ["arguments"] = values };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.PromptDescriptor failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -1094,8 +1177,16 @@ public sealed class LocalGptMcpEndpoint(
     /// <returns>The string produced by the operation.</returns>
     private string BuildToolDescription(DxaichatFunctionInfo function)
     {
-        var confirmation = function.RequiresHumanConfirmation || !function.IsReadOnly ? " LocalGPT human approval policy may gate execution." : string.Empty;
-        return $"{function.Purpose}{confirmation} Safety: {function.SafetyNotes}".Trim();
+        try
+        {
+            var confirmation = function.RequiresHumanConfirmation || !function.IsReadOnly ? " LocalGPT human approval policy may gate execution." : string.Empty;
+            return $"{function.Purpose}{confirmation} Safety: {function.SafetyNotes}".Trim();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.BuildToolDescription failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -1105,10 +1196,20 @@ public sealed class LocalGptMcpEndpoint(
     /// <param name="name">Name value supplied to the local GPT mcp endpoint operation and used when producing its result.</param>
     /// <param name="fallback">Fallback value supplied to the local GPT mcp endpoint operation and used when producing its result.</param>
     /// <returns>The string produced by the operation.</returns>
-    private string Argument(JsonElement arguments, string name, string fallback) =>
-        arguments.ValueKind == JsonValueKind.Object && arguments.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString())
+    private string Argument(JsonElement arguments, string name, string fallback)
+    {
+        try
+        {
+            return arguments.ValueKind == JsonValueKind.Object && arguments.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString())
             ? value.GetString()!
             : fallback;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.Argument failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Retrieves meta string for <see cref="LocalGptMcpEndpoint"/>, keeping the operation consistent with the state and invariants of the surrounding local GPT mcp endpoint workflow.
@@ -1118,9 +1219,17 @@ public sealed class LocalGptMcpEndpoint(
     /// <returns>The string produced by the operation.</returns>
     private string? GetMetaString(JsonElement parameters, params string[] names)
     {
-        if (parameters.ValueKind != JsonValueKind.Object || !parameters.TryGetProperty("_meta", out var metadata) || metadata.ValueKind != JsonValueKind.Object)
-            return null;
-        return GetArgumentString(metadata, names);
+        try
+        {
+            if (parameters.ValueKind != JsonValueKind.Object || !parameters.TryGetProperty("_meta", out var metadata) || metadata.ValueKind != JsonValueKind.Object)
+                return null;
+            return GetArgumentString(metadata, names);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.GetMetaString failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -1131,9 +1240,17 @@ public sealed class LocalGptMcpEndpoint(
     /// <returns>The string produced by the operation.</returns>
     private string? GetModernMetaString(JsonElement parameters, string name)
     {
-        if (parameters.ValueKind != JsonValueKind.Object || !parameters.TryGetProperty("_meta", out var metadata) || metadata.ValueKind != JsonValueKind.Object)
-            return null;
-        return metadata.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        try
+        {
+            if (parameters.ValueKind != JsonValueKind.Object || !parameters.TryGetProperty("_meta", out var metadata) || metadata.ValueKind != JsonValueKind.Object)
+                return null;
+            return metadata.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.GetModernMetaString failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -1144,15 +1261,23 @@ public sealed class LocalGptMcpEndpoint(
     /// <returns>The string produced by the operation.</returns>
     private string? GetArgumentString(JsonElement arguments, params string[] names)
     {
-        if (arguments.ValueKind != JsonValueKind.Object)
-            return null;
-        foreach (var property in arguments.EnumerateObject())
+        try
         {
-            if (!names.Any(name => property.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
-                continue;
-            return property.Value.ValueKind == JsonValueKind.String ? property.Value.GetString() : property.Value.GetRawText().Trim('"');
+            if (arguments.ValueKind != JsonValueKind.Object)
+                return null;
+            foreach (var property in arguments.EnumerateObject())
+            {
+                if (!names.Any(name => property.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+                return property.Value.ValueKind == JsonValueKind.String ? property.Value.GetString() : property.Value.GetRawText().Trim('"');
+            }
+            return null;
         }
-        return null;
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.GetArgumentString failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -1163,13 +1288,21 @@ public sealed class LocalGptMcpEndpoint(
     /// <returns>A value indicating whether the requested condition or operation succeeded.</returns>
     private bool TryParseOptionalGuid(string? value, out Guid? parsed)
     {
-        parsed = null;
-        if (string.IsNullOrWhiteSpace(value))
+        try
+        {
+            parsed = null;
+            if (string.IsNullOrWhiteSpace(value))
+                return true;
+            if (!Guid.TryParse(value, out var guid))
+                return false;
+            parsed = guid;
             return true;
-        if (!Guid.TryParse(value, out var guid))
-            return false;
-        parsed = guid;
-        return true;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.TryParseOptionalGuid failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -1180,16 +1313,24 @@ public sealed class LocalGptMcpEndpoint(
     /// <returns>The string produced by the operation.</returns>
     private string? GetQueryValue(Uri uri, string key)
     {
-        var query = uri.Query.TrimStart('?');
-        foreach (var pair in query.Split('&', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        try
         {
-            var separator = pair.IndexOf('=');
-            var name = separator < 0 ? pair : pair[..separator];
-            if (!Uri.UnescapeDataString(name).Equals(key, StringComparison.OrdinalIgnoreCase))
-                continue;
-            return separator < 0 ? string.Empty : Uri.UnescapeDataString(pair[(separator + 1)..].Replace('+', ' '));
+            var query = uri.Query.TrimStart('?');
+            foreach (var pair in query.Split('&', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var separator = pair.IndexOf('=');
+                var name = separator < 0 ? pair : pair[..separator];
+                if (!Uri.UnescapeDataString(name).Equals(key, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                return separator < 0 ? string.Empty : Uri.UnescapeDataString(pair[(separator + 1)..].Replace('+', ' '));
+            }
+            return null;
         }
-        return null;
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.GetQueryValue failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -1200,13 +1341,21 @@ public sealed class LocalGptMcpEndpoint(
     /// <returns>The string produced by the operation.</returns>
     private string? GetRoutingSubject(string method, JsonElement parameters)
     {
-        if (parameters.ValueKind != JsonValueKind.Object)
+        try
+        {
+            if (parameters.ValueKind != JsonValueKind.Object)
+                return null;
+            if (method.Equals("tools/call", StringComparison.Ordinal) || method.Equals("prompts/get", StringComparison.Ordinal))
+                return parameters.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String ? name.GetString() : null;
+            if (method.Equals("resources/read", StringComparison.Ordinal))
+                return parameters.TryGetProperty("uri", out var uri) && uri.ValueKind == JsonValueKind.String ? uri.GetString() : null;
             return null;
-        if (method.Equals("tools/call", StringComparison.Ordinal) || method.Equals("prompts/get", StringComparison.Ordinal))
-            return parameters.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String ? name.GetString() : null;
-        if (method.Equals("resources/read", StringComparison.Ordinal))
-            return parameters.TryGetProperty("uri", out var uri) && uri.ValueKind == JsonValueKind.String ? uri.GetString() : null;
-        return null;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.GetRoutingSubject failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -1216,10 +1365,18 @@ public sealed class LocalGptMcpEndpoint(
     /// <returns>The int produced by the operation.</returns>
     private int ParseCursor(JsonElement parameters)
     {
-        if (parameters.ValueKind != JsonValueKind.Object || !parameters.TryGetProperty("cursor", out var cursor) || cursor.ValueKind == JsonValueKind.Null)
-            return 0;
-        var text = cursor.ValueKind == JsonValueKind.String ? cursor.GetString() : cursor.GetRawText();
-        return int.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var offset) && offset >= 0 ? offset : -1;
+        try
+        {
+            if (parameters.ValueKind != JsonValueKind.Object || !parameters.TryGetProperty("cursor", out var cursor) || cursor.ValueKind == JsonValueKind.Null)
+                return 0;
+            var text = cursor.ValueKind == JsonValueKind.String ? cursor.GetString() : cursor.GetRawText();
+            return int.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var offset) && offset >= 0 ? offset : -1;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.ParseCursor failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -1227,24 +1384,57 @@ public sealed class LocalGptMcpEndpoint(
     /// </summary>
     /// <param name="value">Value value supplied to the local GPT mcp endpoint operation and used when producing its result.</param>
     /// <returns>The string produced by the operation.</returns>
-    private string NormalizeModernProtocolVersion(string? value) => Parameters.ModernProtocolVersion;
+    private string NormalizeModernProtocolVersion(string? value)
+    {
+        try
+        {
+            return Parameters.ModernProtocolVersion;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.NormalizeModernProtocolVersion failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     /// <summary>
     /// Normalizes legacy protocol version for <see cref="LocalGptMcpEndpoint"/>, keeping the operation consistent with the state and invariants of the surrounding local GPT mcp endpoint workflow.
     /// </summary>
     /// <param name="value">Value value supplied to the local GPT mcp endpoint operation and used when producing its result.</param>
     /// <returns>The string produced by the operation.</returns>
-    private string NormalizeLegacyProtocolVersion(string? value) => Parameters.LegacyProtocolVersion;
+    private string NormalizeLegacyProtocolVersion(string? value)
+    {
+        try
+        {
+            return Parameters.LegacyProtocolVersion;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.NormalizeLegacyProtocolVersion failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Performs split for <see cref="LocalGptMcpEndpoint"/>, keeping the operation consistent with the state and invariants of the surrounding local GPT mcp endpoint workflow.
     /// </summary>
     /// <param name="value">Value value supplied to the local GPT mcp endpoint operation and used when producing its result.</param>
     /// <returns>The collection produced by the operation.</returns>
-    private List<string> Split(string? value) => string.IsNullOrWhiteSpace(value)
+    private List<string> Split(string? value)
+    {
+        try
+        {
+            return string.IsNullOrWhiteSpace(value)
         ? []
         : value.Split([';', ',', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.Split failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Builds supported versions for <see cref="LocalGptMcpEndpoint"/>, keeping the operation consistent with the state and invariants of the surrounding local GPT mcp endpoint workflow.
@@ -1254,12 +1444,20 @@ public sealed class LocalGptMcpEndpoint(
     /// <returns>The JSON array produced by the operation.</returns>
     private JsonArray BuildSupportedVersions(McpGatewayOptions options, bool includeLegacy = true)
     {
-        var versions = new JsonArray();
-        if (options.EnableModernProtocol)
-            versions.Add(NormalizeModernProtocolVersion(options.ProtocolVersion));
-        if (includeLegacy && options.EnableLegacyProtocol)
-            versions.Add(NormalizeLegacyProtocolVersion(options.LegacyProtocolVersion));
-        return versions;
+        try
+        {
+            var versions = new JsonArray();
+            if (options.EnableModernProtocol)
+                versions.Add(NormalizeModernProtocolVersion(options.ProtocolVersion));
+            if (includeLegacy && options.EnableLegacyProtocol)
+                versions.Add(NormalizeLegacyProtocolVersion(options.LegacyProtocolVersion));
+            return versions;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.BuildSupportedVersions failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -1269,9 +1467,17 @@ public sealed class LocalGptMcpEndpoint(
     /// <returns>The JSON array produced by the operation.</returns>
     private JsonArray RequiredArray(string name)
     {
-        var values = new JsonArray();
-        values.Add(name);
-        return values;
+        try
+        {
+            var values = new JsonArray();
+            values.Add(name);
+            return values;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.RequiredArray failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -1281,10 +1487,18 @@ public sealed class LocalGptMcpEndpoint(
     /// <returns>The JSON array produced by the operation.</returns>
     private JsonArray CreateTextContent(string text)
     {
-        return new JsonArray
+        try
         {
-            new JsonObject { ["type"] = "text", ["text"] = text }
-        };
+            return new JsonArray
+            {
+                new JsonObject { ["type"] = "text", ["text"] = text }
+            };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.CreateTextContent failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -1294,11 +1508,21 @@ public sealed class LocalGptMcpEndpoint(
     /// <param name="message">Message value supplied to the local GPT mcp endpoint operation and used when producing its result.</param>
     /// <param name="options">Options containing the caller-supplied values that control this operation.</param>
     /// <returns>The mcp protocol context produced by the operation.</returns>
-    private McpProtocolContext ProtocolError(int code, string message, McpGatewayOptions options) =>
-        new(false, string.Empty, null, null, new McpDispatchResult(null, code, message, new JsonObject
+    private McpProtocolContext ProtocolError(int code, string message, McpGatewayOptions options)
+    {
+        try
+        {
+            return new(false, string.Empty, null, null, new McpDispatchResult(null, code, message, new JsonObject
         {
             ["supportedVersions"] = BuildSupportedVersions(options)
         }));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.ProtocolError failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Sets protocol response header for <see cref="LocalGptMcpEndpoint"/>, keeping the operation consistent with the state and invariants of the surrounding local GPT mcp endpoint workflow.
@@ -1307,8 +1531,16 @@ public sealed class LocalGptMcpEndpoint(
     /// <param name="protocolVersion">Protocol version value supplied to the local GPT mcp endpoint operation and used when producing its result.</param>
     private void SetProtocolResponseHeader(HttpContext context, string protocolVersion)
     {
-        if (!string.IsNullOrWhiteSpace(protocolVersion))
-            context.Response.Headers["MCP-Protocol-Version"] = protocolVersion;
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(protocolVersion))
+                context.Response.Headers["MCP-Protocol-Version"] = protocolVersion;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.SetProtocolResponseHeader failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -1329,33 +1561,41 @@ public sealed class LocalGptMcpEndpoint(
         string method,
         McpGatewayOptions options)
     {
-        context.Response.StatusCode = StatusCodes.Status200OK;
-        context.Response.ContentType = "application/json";
-        var preparedResult = result ?? new JsonObject();
-        if (protocol.IsModern && preparedResult is JsonObject modernResult)
+        try
         {
-            if (!modernResult.ContainsKey("resultType"))
-                modernResult["resultType"] = "complete";
-
-            JsonObject metadata;
-            if (modernResult["_meta"] is JsonObject existingMetadata)
-                metadata = existingMetadata;
-            else
+            context.Response.StatusCode = StatusCodes.Status200OK;
+            context.Response.ContentType = "application/json";
+            var preparedResult = result ?? new JsonObject();
+            if (protocol.IsModern && preparedResult is JsonObject modernResult)
             {
-                metadata = new JsonObject();
-                modernResult["_meta"] = metadata;
-            }
-            metadata["io.modelcontextprotocol/serverInfo"] = BuildServerInfo();
+                if (!modernResult.ContainsKey("resultType"))
+                    modernResult["resultType"] = "complete";
 
-            if (IsCacheHintMethod(method))
-            {
-                modernResult["ttlMs"] = Math.Clamp(options.CacheTtlMs, Parameters.MinimumCacheTtlMilliseconds, Parameters.MaximumCacheTtlMilliseconds);
-                modernResult["cacheScope"] = NormalizeCacheScope(options.CacheScope);
+                JsonObject metadata;
+                if (modernResult["_meta"] is JsonObject existingMetadata)
+                    metadata = existingMetadata;
+                else
+                {
+                    metadata = new JsonObject();
+                    modernResult["_meta"] = metadata;
+                }
+                metadata["io.modelcontextprotocol/serverInfo"] = BuildServerInfo();
+
+                if (IsCacheHintMethod(method))
+                {
+                    modernResult["ttlMs"] = Math.Clamp(options.CacheTtlMs, Parameters.MinimumCacheTtlMilliseconds, Parameters.MaximumCacheTtlMilliseconds);
+                    modernResult["cacheScope"] = NormalizeCacheScope(options.CacheScope);
+                }
             }
+
+            var envelope = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["result"] = preparedResult };
+            await context.Response.WriteAsync(envelope.ToJsonString(JsonOptions), context.RequestAborted).ConfigureAwait(false);
         }
-
-        var envelope = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["result"] = preparedResult };
-        await context.Response.WriteAsync(envelope.ToJsonString(JsonOptions), context.RequestAborted).ConfigureAwait(false);
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.WriteResultAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -1376,12 +1616,20 @@ public sealed class LocalGptMcpEndpoint(
         JsonNode? data = null,
         int httpStatusCode = StatusCodes.Status200OK)
     {
-        context.Response.StatusCode = httpStatusCode;
-        context.Response.ContentType = "application/json";
-        var error = new JsonObject { ["code"] = code, ["message"] = message };
-        if (data is not null) error["data"] = data;
-        var envelope = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = error };
-        await context.Response.WriteAsync(envelope.ToJsonString(JsonOptions), context.RequestAborted).ConfigureAwait(false);
+        try
+        {
+            context.Response.StatusCode = httpStatusCode;
+            context.Response.ContentType = "application/json";
+            var error = new JsonObject { ["code"] = code, ["message"] = message };
+            if (data is not null) error["data"] = data;
+            var envelope = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = error };
+            await context.Response.WriteAsync(envelope.ToJsonString(JsonOptions), context.RequestAborted).ConfigureAwait(false);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.WriteErrorAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -1389,27 +1637,60 @@ public sealed class LocalGptMcpEndpoint(
     /// </summary>
     /// <param name="method">Method value supplied to the local GPT mcp endpoint operation and used when producing its result.</param>
     /// <returns>A value indicating whether the requested condition or operation succeeded.</returns>
-    private bool IsCacheHintMethod(string method) => method is
+    private bool IsCacheHintMethod(string method)
+    {
+        try
+        {
+            return method is
         "server/discover" or
         "tools/list" or
         "prompts/list" or
         "resources/list" or
         "resources/templates/list" or
         "resources/read";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.IsCacheHintMethod failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Normalizes cache scope for <see cref="LocalGptMcpEndpoint"/>, keeping the operation consistent with the state and invariants of the surrounding local GPT mcp endpoint workflow.
     /// </summary>
     /// <param name="value">Value value supplied to the local GPT mcp endpoint operation and used when producing its result.</param>
     /// <returns>The string produced by the operation.</returns>
-    private string NormalizeCacheScope(string? value) => value?.Trim().Equals("public", StringComparison.OrdinalIgnoreCase) == true ? "public" : "private";
+    private string NormalizeCacheScope(string? value)
+    {
+        try
+        {
+            return value?.Trim().Equals("public", StringComparison.OrdinalIgnoreCase) == true ? "public" : "private";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.NormalizeCacheScope failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Performs success for <see cref="LocalGptMcpEndpoint"/>, keeping the operation consistent with the state and invariants of the surrounding local GPT mcp endpoint workflow.
     /// </summary>
     /// <param name="result">Result value supplied to the local GPT mcp endpoint operation and used when producing its result.</param>
     /// <returns>The mcp dispatch result produced by the operation.</returns>
-    private McpDispatchResult Success(JsonNode? result) => new(result, null, null, null);
+    private McpDispatchResult Success(JsonNode? result)
+    {
+        try
+        {
+            return new(result, null, null, null);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.Success failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     /// <summary>
     /// Performs error for <see cref="LocalGptMcpEndpoint"/>, keeping the operation consistent with the state and invariants of the surrounding local GPT mcp endpoint workflow.
     /// </summary>
@@ -1417,13 +1698,35 @@ public sealed class LocalGptMcpEndpoint(
     /// <param name="message">Message value supplied to the local GPT mcp endpoint operation and used when producing its result.</param>
     /// <param name="data">Data value supplied to the local GPT mcp endpoint operation and used when producing its result.</param>
     /// <returns>The mcp dispatch result produced by the operation.</returns>
-    private McpDispatchResult Error(int code, string message, JsonNode? data = null) => new(null, code, message, data);
+    private McpDispatchResult Error(int code, string message, JsonNode? data = null)
+    {
+        try
+        {
+            return new(null, code, message, data);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.Error failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     /// <summary>
     /// Performs method disabled for <see cref="LocalGptMcpEndpoint"/>, keeping the operation consistent with the state and invariants of the surrounding local GPT mcp endpoint workflow.
     /// </summary>
     /// <param name="domain">Domain value supplied to the local GPT mcp endpoint operation and used when producing its result.</param>
     /// <returns>The mcp dispatch result produced by the operation.</returns>
-    private McpDispatchResult MethodDisabled(string domain) => Error(-32601, $"The LocalGPT MCP {domain} domain is disabled by gateway policy.");
+    private McpDispatchResult MethodDisabled(string domain)
+    {
+        try
+        {
+            return Error(-32601, $"The LocalGPT MCP {domain} domain is disabled by gateway policy.");
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpEndpoint.MethodDisabled failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Represents the outcome of mcp dispatch, carrying the data and status produced by the corresponding application operation.

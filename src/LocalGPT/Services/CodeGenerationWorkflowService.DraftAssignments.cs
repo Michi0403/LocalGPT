@@ -196,41 +196,49 @@ public sealed partial class CodeGenerationWorkflowService
     private async Task<string?> GenerateDraftSolutionAsync(CreateCodeGenerationReviewRequest plan,
         CancellationToken cancellationToken)
     {
-        if (plan.DraftWorkspaceMode != "ReviewedSourceDraft" || plan.DraftRepairReviewId.HasValue)
-            return null;
-
-        var manifest = plan.DraftManifest!;
-        if (manifest.Keys.Where(IsSourceSolutionPath).ToArray() is not [var solutionPath] ||
-            !Path.GetExtension(solutionPath).Equals(".slnx", StringComparison.OrdinalIgnoreCase) ||
-            manifest.Keys.Where(IsSourceProjectPath).ToArray() is not [var projectPath] ||
-            !Path.GetExtension(projectPath).Equals(".csproj", StringComparison.OrdinalIgnoreCase) ||
-            plan.Files.Any(file => string.Equals(file.RelativePath, solutionPath, StringComparison.OrdinalIgnoreCase)) ||
-            plan.DraftRepairSources.ContainsKey(solutionPath))
-            return null;
-
-        // Relative filenames are sufficient. The serializer never opens the authored project.
-        var solutionDirectory = Path.GetDirectoryName(solutionPath) ?? string.Empty;
-        var relativeProject = Path.GetRelativePath(Path.GetFullPath(solutionDirectory.Length == 0 ? "." : solutionDirectory),
-            Path.GetFullPath(projectPath)).Replace('\\', '/');
-        var solution = new SolutionModel();
-        solution.AddProject(relativeProject, projectTypeName: null, folder: null);
-        using var stream = new MemoryStream();
-        await SolutionSerializers.SlnXml.SaveAsync(stream, solution, cancellationToken).ConfigureAwait(false);
-        stream.Position = 0;
-        using var reader = new StreamReader(stream, Encoding.UTF8);
-        var source = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
-        var maximum = runtimePolicy.GetLong("MaxSingleFileBytes");
-        if ((maximum > 0 && Encoding.UTF8.GetByteCount(source) > maximum) ||
-            !string.IsNullOrEmpty(ValidateDraftSourceReferences(solutionPath, source, manifest)))
-            return null;
-
-        plan.Files.Add(new CodeGenerationFileSpec
+        try
         {
-            RelativePath = solutionPath,
-            Content = source,
-            Purpose = manifest[solutionPath]
-        });
-        return solutionPath;
+            if (plan.DraftWorkspaceMode != "ReviewedSourceDraft" || plan.DraftRepairReviewId.HasValue)
+                return null;
+
+            var manifest = plan.DraftManifest!;
+            if (manifest.Keys.Where(IsSourceSolutionPath).ToArray() is not [var solutionPath] ||
+                !Path.GetExtension(solutionPath).Equals(".slnx", StringComparison.OrdinalIgnoreCase) ||
+                manifest.Keys.Where(IsSourceProjectPath).ToArray() is not [var projectPath] ||
+                !Path.GetExtension(projectPath).Equals(".csproj", StringComparison.OrdinalIgnoreCase) ||
+                plan.Files.Any(file => string.Equals(file.RelativePath, solutionPath, StringComparison.OrdinalIgnoreCase)) ||
+                plan.DraftRepairSources.ContainsKey(solutionPath))
+                return null;
+
+            // Relative filenames are sufficient. The serializer never opens the authored project.
+            var solutionDirectory = Path.GetDirectoryName(solutionPath) ?? string.Empty;
+            var relativeProject = Path.GetRelativePath(Path.GetFullPath(solutionDirectory.Length == 0 ? "." : solutionDirectory),
+                Path.GetFullPath(projectPath)).Replace('\\', '/');
+            var solution = new SolutionModel();
+            solution.AddProject(relativeProject, projectTypeName: null, folder: null);
+            using var stream = new MemoryStream();
+            await SolutionSerializers.SlnXml.SaveAsync(stream, solution, cancellationToken).ConfigureAwait(false);
+            stream.Position = 0;
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            var source = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+            var maximum = runtimePolicy.GetLong("MaxSingleFileBytes");
+            if ((maximum > 0 && Encoding.UTF8.GetByteCount(source) > maximum) ||
+                !string.IsNullOrEmpty(ValidateDraftSourceReferences(solutionPath, source, manifest)))
+                return null;
+
+            plan.Files.Add(new CodeGenerationFileSpec
+            {
+                RelativePath = solutionPath,
+                Content = source,
+                Purpose = manifest[solutionPath]
+            });
+            return solutionPath;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("CodeGenerationWorkflowService.GenerateDraftSolutionAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <inheritdoc />

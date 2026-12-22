@@ -244,8 +244,18 @@ namespace LocalGPT.Components.Pages
     /// <param name="saveCurrentFirst">Value indicating whether save current first should apply to this operation.</param>
     /// <param name="loadIntoDxChat">Value indicating whether load into DevExpress chat should apply to this operation.</param>
     /// <returns>A task that completes when the operation has finished.</returns>
-    private Task LoadSavedConversationAsync(ChatMemoryConversationSummary? conversation, bool saveCurrentFirst, bool loadIntoDxChat) =>
-        conversation is null ? Task.CompletedTask : RestoreConversationAsync(conversation.Id, saveCurrentFirst, loadIntoDxChat);
+    private Task LoadSavedConversationAsync(ChatMemoryConversationSummary? conversation, bool saveCurrentFirst, bool loadIntoDxChat)
+    {
+        try
+        {
+            return conversation is null ? Task.CompletedTask : RestoreConversationAsync(conversation.Id, saveCurrentFirst, loadIntoDxChat);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("Chat.LoadSavedConversationAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private string? pendingSavedProvider;
 
@@ -1031,43 +1041,51 @@ namespace LocalGPT.Components.Pages
     /// <returns>A task that completes when the operation has finished.</returns>
     private async Task AutoSaveLoopAsync(CancellationToken cancellationToken)
     {
-        while (await WaitForAutoSaveIntervalAsync(cancellationToken).ConfigureAwait(false))
+        try
         {
-            if (isDisposed)
-                break;
+            while (await WaitForAutoSaveIntervalAsync(cancellationToken).ConfigureAwait(false))
+            {
+                if (isDisposed)
+                    break;
 
-            try
-            {
-                // Do not call the synchronous DevExpress SaveMessages API for a brand-new empty
-                // control. That work has no persistence value and can contend with the control's
-                // first client-side render. Once a session contains data or has a persisted ID,
-                // the normal supervised auto-save path remains active.
-                var hasPersistableState = ActiveConversationId is not null
-                    || (ChatClientProvider?.SelectedSession?.Messages.Count ?? 0) > 0;
-                if (!hasPersistableState)
-                    continue;
-
-                await PersistCurrentConversationAsync(force: false, showToast: false).ConfigureAwait(false);
-                autoSaveFailureNotified = false;
-            }
-            catch (ObjectDisposedException) when (isDisposed)
-            {
-                break;
-            }
-            catch (InvalidOperationException) when (isDisposed || cancellationToken.IsCancellationRequested)
-            {
-                break;
-            }
-            catch (Exception ex)
-            {
-                Logger.LogWarning(ex, "Chat memory auto-save failed; conversation content was omitted from logs.");
-                ComponentActivity.RecordFailure(nameof(Chat), "AutoSaveConversation", ex);
-                if (!autoSaveFailureNotified)
+                try
                 {
-                    autoSaveFailureNotified = true;
-                    Notifier.ShowWarning(toastName, "Chat auto-save failed. Your current screen remains available; review local logs before closing the conversation.", "Auto-save warning");
+                    // Do not call the synchronous DevExpress SaveMessages API for a brand-new empty
+                    // control. That work has no persistence value and can contend with the control's
+                    // first client-side render. Once a session contains data or has a persisted ID,
+                    // the normal supervised auto-save path remains active.
+                    var hasPersistableState = ActiveConversationId is not null
+                        || (ChatClientProvider?.SelectedSession?.Messages.Count ?? 0) > 0;
+                    if (!hasPersistableState)
+                        continue;
+
+                    await PersistCurrentConversationAsync(force: false, showToast: false).ConfigureAwait(false);
+                    autoSaveFailureNotified = false;
+                }
+                catch (ObjectDisposedException) when (isDisposed)
+                {
+                    break;
+                }
+                catch (InvalidOperationException) when (isDisposed || cancellationToken.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogWarning(ex, "Chat memory auto-save failed; conversation content was omitted from logs.");
+                    ComponentActivity.RecordFailure(nameof(Chat), "AutoSaveConversation", ex);
+                    if (!autoSaveFailureNotified)
+                    {
+                        autoSaveFailureNotified = true;
+                        Notifier.ShowWarning(toastName, "Chat auto-save failed. Your current screen remains available; review local logs before closing the conversation.", "Auto-save warning");
+                    }
                 }
             }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("Chat.AutoSaveLoopAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 

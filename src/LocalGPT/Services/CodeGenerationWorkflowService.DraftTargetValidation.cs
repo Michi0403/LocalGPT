@@ -13,15 +13,23 @@ public sealed partial class CodeGenerationWorkflowService
     /// <returns>True when the review proposes a conflicting framework.</returns>
     private bool IsContradictoryFrameworkInspection(string goal, string diagnostic)
     {
-        var requested = runtimePolicy.GetPattern("runtime.codegen.explicit-dotnet-target").Matches(goal)
-            .Select(match => "net" + match.Groups["major"].Value + "." +
-                (match.Groups["minor"].Success ? match.Groups["minor"].Value : "0"))
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        if (requested.Count != 1) return false;
-        return runtimePolicy.GetPattern("runtime.codegen.review-target-replacement").Matches(diagnostic)
-            .Select(match => "net" + match.Groups["major"].Value + "." +
-                (match.Groups["minor"].Success ? match.Groups["minor"].Value : "0"))
-            .Any(target => !string.Equals(target, requested[0], StringComparison.OrdinalIgnoreCase));
+        try
+        {
+            var requested = runtimePolicy.GetPattern("runtime.codegen.explicit-dotnet-target").Matches(goal)
+                .Select(match => "net" + match.Groups["major"].Value + "." +
+                    (match.Groups["minor"].Success ? match.Groups["minor"].Value : "0"))
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (requested.Count != 1) return false;
+            return runtimePolicy.GetPattern("runtime.codegen.review-target-replacement").Matches(diagnostic)
+                .Select(match => "net" + match.Groups["major"].Value + "." +
+                    (match.Groups["minor"].Success ? match.Groups["minor"].Value : "0"))
+                .Any(target => !string.Equals(target, requested[0], StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("CodeGenerationWorkflowService.IsContradictoryFrameworkInspection failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Rejects a generated project that silently changes an unambiguous user-specified .NET target.</summary>

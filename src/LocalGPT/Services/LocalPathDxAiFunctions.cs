@@ -8,7 +8,8 @@ namespace LocalGPT.Services;
 /// Represents a browse local path function application type, grouping the state and behavior that belong to that domain concept.
 /// </summary>
 /// <param name="paths">Local path explorer service dependency used by the browse local path function workflow to provide the corresponding application capability.</param>
-public sealed class BrowseLocalPathFunction(ILocalPathExplorerService paths) : IDxAiFunctionHandler
+/// <param name="diagnosticLogger">Receives operation failures without user or document content.</param>
+public sealed class BrowseLocalPathFunction(ILogger<BrowseLocalPathFunction> diagnosticLogger, ILocalPathExplorerService paths) : IDxAiFunctionHandler
 {
     /// <summary>
     /// Gets the descriptor value that forms part of the browse local path function state consumed or produced by the surrounding workflow.
@@ -43,7 +44,7 @@ public sealed class BrowseLocalPathFunction(ILocalPathExplorerService paths) : I
     }
     catch (Exception __serviceMethodException)
     {
-        System.Diagnostics.Trace.TraceError($"Service method BrowseLocalPathFunction.InvokeAsync failed: {__serviceMethodException}");
+        diagnosticLogger.LogError("BrowseLocalPathFunction.InvokeAsync failed ({FailureType}).", __serviceMethodException.GetType().Name);
         throw;
     }
 }
@@ -53,7 +54,8 @@ public sealed class BrowseLocalPathFunction(ILocalPathExplorerService paths) : I
 /// Represents a list local path roots function application type, grouping the state and behavior that belong to that domain concept.
 /// </summary>
 /// <param name="paths">Local path explorer service dependency used by the list local path roots function workflow to provide the corresponding application capability.</param>
-public sealed class ListLocalPathRootsFunction(ILocalPathExplorerService paths) : IDxAiFunctionHandler
+/// <param name="diagnosticLogger">Receives operation failures without user or document content.</param>
+public sealed class ListLocalPathRootsFunction(ILogger<ListLocalPathRootsFunction> diagnosticLogger, ILocalPathExplorerService paths) : IDxAiFunctionHandler
 {
     /// <summary>
     /// Gets the descriptor value that forms part of the list local path roots function state consumed or produced by the surrounding workflow.
@@ -80,7 +82,7 @@ public sealed class ListLocalPathRootsFunction(ILocalPathExplorerService paths) 
     }
     catch (Exception __serviceMethodException)
     {
-        System.Diagnostics.Trace.TraceError($"Service method ListLocalPathRootsFunction.InvokeAsync failed: {__serviceMethodException}");
+        diagnosticLogger.LogError("ListLocalPathRootsFunction.InvokeAsync failed ({FailureType}).", __serviceMethodException.GetType().Name);
         throw;
     }
 }

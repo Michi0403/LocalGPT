@@ -168,31 +168,49 @@ public sealed partial class MultiModelCouncilService
     /// <returns>LearningBase-relative evidence path; no knowledge entry or approval has been created.</returns>
     private async Task<string> PreserveFileWorkTechnicalEvidenceAsync(byte[] bytes, string hash, CancellationToken cancellationToken)
     {
-        var relative = Path.Combine("RemoteSources", "TechnicalEvidence", hash + ".bin");
-        var directory = LocalGptApplicationDataPaths.ResolveUserPath("LearningBase", "RemoteSources", "TechnicalEvidence");
-        Directory.CreateDirectory(directory);
-        var path = Path.Combine(directory, hash + ".bin");
-        if (!File.Exists(path))
+        try
         {
-            var temporary = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".tmp");
-            try
+            var relative = Path.Combine("RemoteSources", "TechnicalEvidence", hash + ".bin");
+            var directory = LocalGptApplicationDataPaths.ResolveUserPath("LearningBase", "RemoteSources", "TechnicalEvidence");
+            Directory.CreateDirectory(directory);
+            var path = Path.Combine(directory, hash + ".bin");
+            if (!File.Exists(path))
             {
-                await File.WriteAllBytesAsync(temporary, bytes, cancellationToken).ConfigureAwait(false);
-                try { File.Move(temporary, path, overwrite: false); }
-                catch (IOException) when (File.Exists(path)) { } // Another Council preserved the same content.
+                var temporary = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".tmp");
+                try
+                {
+                    await File.WriteAllBytesAsync(temporary, bytes, cancellationToken).ConfigureAwait(false);
+                    try { File.Move(temporary, path, overwrite: false); }
+                    catch (IOException) when (File.Exists(path)) { } // Another Council preserved the same content.
+                }
+                finally { if (File.Exists(temporary)) File.Delete(temporary); }
             }
-            finally { if (File.Exists(temporary)) File.Delete(temporary); }
+            if (new FileInfo(path).Length != bytes.LongLength ||
+                !string.Equals(Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false))), hash, StringComparison.Ordinal))
+                throw new IOException("The retained technical evidence does not match the observed content hash.");
+            return relative;
         }
-        if (new FileInfo(path).Length != bytes.LongLength ||
-            !string.Equals(Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false))), hash, StringComparison.Ordinal))
-            throw new IOException("The retained technical evidence does not match the observed content hash.");
-        return relative;
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("MultiModelCouncilService.PreserveFileWorkTechnicalEvidenceAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Reads an optional string from the official release metadata without inventing a missing value.</summary>
     /// <param name="metadata">Parsed matching-channel JSON object.</param>
     /// <param name="key">Official metadata property name.</param>
     /// <returns>Present string or null.</returns>
-    private string? ReadFileWorkReleaseField(JsonElement metadata, string key) =>
-        metadata.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+    private string? ReadFileWorkReleaseField(JsonElement metadata, string key)
+    {
+        try
+        {
+            return metadata.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("MultiModelCouncilService.ReadFileWorkReleaseField failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

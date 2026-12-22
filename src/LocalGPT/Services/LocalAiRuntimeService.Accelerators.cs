@@ -38,30 +38,53 @@ public sealed partial class LocalAiRuntimeService
             ["torch", "torchvision", "torchaudio"])
     ];
 
-    private bool IsAcceleratorPlatformSupported(AcceleratorProfile profile) => platform.SupportsPyTorchBackend(profile.Backend);
+    private bool IsAcceleratorPlatformSupported(AcceleratorProfile profile)
+    {
+        try
+        {
+            return platform.SupportsPyTorchBackend(profile.Backend);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalAiRuntimeService.IsAcceleratorPlatformSupported failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <inheritdoc />
     public async Task<IReadOnlyDictionary<string, string[]>> GetDetectedAcceleratorProfilesAsync(CancellationToken cancellationToken = default)
     {
-        var hardware = await hardwareInventory.GetHardwareAsync(cancellationToken).ConfigureAwait(false);
-        var matches = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
-        foreach (var profile in acceleratorProfiles.Where(IsAcceleratorPlatformSupported))
+        try
         {
-            var names = hardware.Where(gpu => gpu.IsOnline && gpu.Kind == OneWireHardwareKind.Gpu && (profile.Backend switch
+            var hardware = await hardwareInventory.GetHardwareAsync(cancellationToken).ConfigureAwait(false);
+            var matches = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+            foreach (var profile in acceleratorProfiles.Where(IsAcceleratorPlatformSupported))
             {
-                "cuda" => gpu.Vendor.Equals("NVIDIA", StringComparison.OrdinalIgnoreCase),
-                "rocm" => gpu.Vendor.Equals("AMD", StringComparison.OrdinalIgnoreCase),
-                "xpu" => gpu.Vendor.Equals("Intel", StringComparison.OrdinalIgnoreCase) && gpu.Name.Contains("Arc", StringComparison.OrdinalIgnoreCase),
-                "mps" => gpu.Vendor.Equals("Apple", StringComparison.OrdinalIgnoreCase),
-                _ => false
-            })).Select(gpu => gpu.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-            if (names.Length > 0)
-                matches.Add(profile.Key, names);
+                var names = hardware.Where(gpu => gpu.IsOnline && gpu.Kind == OneWireHardwareKind.Gpu && (profile.Backend switch
+                {
+                    "cuda" => gpu.Vendor.Equals("NVIDIA", StringComparison.OrdinalIgnoreCase),
+                    "rocm" => gpu.Vendor.Equals("AMD", StringComparison.OrdinalIgnoreCase),
+                    "xpu" => gpu.Vendor.Equals("Intel", StringComparison.OrdinalIgnoreCase) && gpu.Name.Contains("Arc", StringComparison.OrdinalIgnoreCase),
+                    "mps" => gpu.Vendor.Equals("Apple", StringComparison.OrdinalIgnoreCase),
+                    _ => false
+                })).Select(gpu => gpu.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                if (names.Length > 0)
+                    matches.Add(profile.Key, names);
+            }
+            return matches;
         }
-        return matches;
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalAiRuntimeService.GetDetectedAcceleratorProfilesAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private LocalAiPackageProfile ToPackageProfile(AcceleratorProfile profile) => new()
+    private LocalAiPackageProfile ToPackageProfile(AcceleratorProfile profile)
+    {
+        try
+        {
+            return new()
     {
         Key = profile.Key,
         DisplayName = profile.Name,
@@ -69,25 +92,42 @@ public sealed partial class LocalAiRuntimeService
         Packages = [.. profile.Packages],
         IncludesTorch = true
     };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalAiRuntimeService.ToPackageProfile failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task ValidateAcceleratorEnvironmentAsync(AcceleratorProfile profile, string executable, string environmentPath, CancellationToken cancellationToken)
     {
-        if (!IsAcceleratorPlatformSupported(profile))
-            throw new InvalidOperationException(profile.Description);
+        try
+        {
+            if (!IsAcceleratorPlatformSupported(profile))
+                throw new InvalidOperationException(profile.Description);
 
-        const string script = "import platform,struct,sys,sysconfig; print(platform.python_implementation(), sys.version_info.major, sys.version_info.minor, platform.machine().lower(), struct.calcsize('P'), int(sysconfig.get_config_var('Py_GIL_DISABLED') or 0))";
-        var result = await RunProcessAsync(executable, ["-c", script], environmentPath, TimeSpan.FromSeconds(15), cancellationToken).ConfigureAwait(false);
-        EnsureProcessSuccess(result, "Managed Python compatibility check");
-        var fields = result.StdOut.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var valid = fields is ["CPython", "3", _, _, "8", "0"]
-            && int.TryParse(fields[2], out var minor) && minor >= profile.MinPythonMinor && minor <= profile.MaxPythonMinor
-            && (profile.Backend == "mps" ? fields[3] == "arm64" : fields[3] is "amd64" or "x86_64");
-        if (!valid)
-            throw new InvalidOperationException($"The managed Python interpreter is incompatible with this profile. {profile.Description} Select a compatible interpreter and a new managed environment path in Local AI runtimes.");
+            const string script = "import platform,struct,sys,sysconfig; print(platform.python_implementation(), sys.version_info.major, sys.version_info.minor, platform.machine().lower(), struct.calcsize('P'), int(sysconfig.get_config_var('Py_GIL_DISABLED') or 0))";
+            var result = await RunProcessAsync(executable, ["-c", script], environmentPath, TimeSpan.FromSeconds(15), cancellationToken).ConfigureAwait(false);
+            EnsureProcessSuccess(result, "Managed Python compatibility check");
+            var fields = result.StdOut.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var valid = fields is ["CPython", "3", _, _, "8", "0"]
+                && int.TryParse(fields[2], out var minor) && minor >= profile.MinPythonMinor && minor <= profile.MaxPythonMinor
+                && (profile.Backend == "mps" ? fields[3] == "arm64" : fields[3] is "amd64" or "x86_64");
+            if (!valid)
+                throw new InvalidOperationException($"The managed Python interpreter is incompatible with this profile. {profile.Description} Select a compatible interpreter and a new managed environment path in Local AI runtimes.");
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalAiRuntimeService.ValidateAcceleratorEnvironmentAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task VerifyAcceleratorAsync(AcceleratorProfile profile, string executable, string environmentPath, CancellationToken cancellationToken, IProgress<string>? progress)
     {
+        try
+        {
         var probe = profile.Backend switch
         {
             "cuda" => ("cuda", "torch.cuda.is_available() and bool(torch.version.cuda) and not torch.version.hip"),
@@ -104,5 +144,11 @@ public sealed partial class LocalAiRuntimeService
         ReportInstallProgress(progress, $"Checking {profile.Name} with a tensor operation…");
         var result = await RunProcessAsync(executable, ["-c", script], environmentPath, TimeSpan.FromMinutes(5), cancellationToken, progress, profile.Name).ConfigureAwait(false);
         EnsureProcessSuccess(result, $"{profile.Name} device check. Verify the GPU and driver prerequisites and run the runtime probe again");
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalAiRuntimeService.VerifyAcceleratorAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

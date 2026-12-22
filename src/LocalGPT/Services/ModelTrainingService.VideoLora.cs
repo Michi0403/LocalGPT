@@ -8,6 +8,7 @@ using LocalGPT.Interfaces;
 
 namespace LocalGPT.Services;
 
+/// <summary>Configures video adapter training for the selected model.</summary>
 public sealed partial class ModelTrainingService
 {
     private sealed record VideoLoraOptions(int Width, int Height, int Frames, int FramesPerSecond, int MaxSteps, int LoraRank,
@@ -213,33 +214,51 @@ public sealed partial class ModelTrainingService
         }
     }
 
-    private bool VideoSplitsAreIndependent(IEnumerable<VideoSampleEvidence> evidence, Func<VideoSampleEvidence, string?> identity) =>
-        evidence.Where(item => identity(item) is not null)
+    private bool VideoSplitsAreIndependent(IEnumerable<VideoSampleEvidence> evidence, Func<VideoSampleEvidence, string?> identity)
+    {
+        try
+        {
+            return evidence.Where(item => identity(item) is not null)
             .GroupBy(identity, StringComparer.OrdinalIgnoreCase).All(group => group.Select(item => item.Evaluation).Distinct().Count() == 1);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ModelTrainingService.VideoSplitsAreIndependent failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task<string> StageVideoInputAsync(string workspace, string path, string digest, string destination,
         long maximum, CancellationToken cancellationToken)
     {
-        if (path.Length > 512 || Path.IsPathRooted(path) || path.Contains('\\') || path.Split('/').Any(piece => piece is "" or "." or ".."))
-            throw new InvalidOperationException("Approved video inputs require a workspace-relative file path.");
-        var source = Path.GetFullPath(Path.Combine(workspace, path));
-        imageDeployments.EnsureRegular(workspace, source, expectDirectory: false);
-        if (new FileInfo(source).Length <= 0 || new FileInfo(source).Length > maximum)
-            throw new InvalidOperationException("An approved media input is outside the configured size limit.");
-        await using (var read = File.OpenRead(source))
-        await using (var write = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        try
         {
-            var buffer = new byte[65536];
-            int count;
-            while ((count = await read.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) != 0)
+            if (path.Length > 512 || Path.IsPathRooted(path) || path.Contains('\\') || path.Split('/').Any(piece => piece is "" or "." or ".."))
+                throw new InvalidOperationException("Approved video inputs require a workspace-relative file path.");
+            var source = Path.GetFullPath(Path.Combine(workspace, path));
+            imageDeployments.EnsureRegular(workspace, source, expectDirectory: false);
+            if (new FileInfo(source).Length <= 0 || new FileInfo(source).Length > maximum)
+                throw new InvalidOperationException("An approved media input is outside the configured size limit.");
+            await using (var read = File.OpenRead(source))
+            await using (var write = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                maximum -= count;
-                if (maximum < 0) throw new InvalidOperationException("An approved media input grew beyond its size limit.");
-                await write.WriteAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
+                var buffer = new byte[65536];
+                int count;
+                while ((count = await read.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) != 0)
+                {
+                    maximum -= count;
+                    if (maximum < 0) throw new InvalidOperationException("An approved media input grew beyond its size limit.");
+                    await write.WriteAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
+                }
             }
+            if (!string.Equals(await HashTrainingFileAsync(destination, cancellationToken).ConfigureAwait(false), digest, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("An approved video input changed before training.");
+            return destination;
         }
-        if (!string.Equals(await HashTrainingFileAsync(destination, cancellationToken).ConfigureAwait(false), digest, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("An approved video input changed before training.");
-        return destination;
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ModelTrainingService.StageVideoInputAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

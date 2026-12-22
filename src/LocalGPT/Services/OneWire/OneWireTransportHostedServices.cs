@@ -247,67 +247,75 @@ public sealed class OneWireDiscoveryHostedService(
     /// <returns>A task that completes when the operation has finished.</returns>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!options.Value.Enabled || !options.Value.EnableDiscovery)
-            return;
-        using var udp = new UdpClient { EnableBroadcast = true };
-        var interval = TimeSpan.FromSeconds(Math.Clamp(options.Value.BroadcastIntervalSeconds, 2, 60));
-        using var timer = new PeriodicTimer(interval);
-        do
+        try
         {
-            try
+            if (!options.Value.Enabled || !options.Value.EnableDiscovery)
+                return;
+            using var udp = new UdpClient { EnableBroadcast = true };
+            var interval = TimeSpan.FromSeconds(Math.Clamp(options.Value.BroadcastIntervalSeconds, 2, 60));
+            using var timer = new PeriodicTimer(interval);
+            do
             {
-                var address = options.Value.EnableLanTransport
-                    ? (IPAddress.TryParse(options.Value.BroadcastAddress, out var parsed) ? parsed : IPAddress.Broadcast)
-                    : IPAddress.Loopback;
-                var publicSecurity = await security.GetPublicDescriptorAsync(stoppingToken).ConfigureAwait(false);
-                var advertisement = new OneWirePeerAdvertisement
+                try
                 {
-                    PeerId = "localgpt",
-                    DisplayName = "LocalGPT",
-                    Application = "LocalGPT",
-                    ApplicationVersion = "2.3.6-organic-wire",
-                    HostName = Environment.MachineName,
-                    Address = options.Value.EnableLanTransport ? "0.0.0.0" : "127.0.0.1",
-                    ServicePort = Program.OneWirePort,
-                    DiscoveryPort = Program.OneWireDiscoveryPort,
-                    WebBaseUrl = Program.BaseUrl,
-                    IsConnected = true,
-                    TransportKind = OneWireTransportKind.Tcp,
-                    SupportedTransports = ["tcp", "http-json"],
-                    Security = publicSecurity
-                };
-                // UDP is only the small discovery beacon. The full DXFunction/skill/hardware directory is
-                // requested over the established TCP link after both frontends approve the connection.
-                var bytes = JsonSerializer.SerializeToUtf8Bytes(advertisement, codec.JsonOptions);
-                if (bytes.Length > OneWireProtocol.MaximumDiscoveryBytes)
-                    throw new InvalidDataException($"The compact 1-Wire discovery advertisement is unexpectedly large ({bytes.Length} bytes).");
-                var beacon = Encoding.UTF8.GetString(bytes);
-                var target = new IPEndPoint(address, Program.OneWireDiscoveryPort);
-                await udp.SendAsync(bytes, bytes.Length, target).ConfigureAwait(false);
-                traffic.Record(new OneWireTrafficRecord
-                {
-                    Direction = OneWireTrafficDirections.Sent, Transport = OneWireTrafficTransports.UdpDiscovery,
-                    PeerId = "broadcast", RemoteEndpoint = target.ToString(), RawFrame = beacon, PlaintextJson = beacon,
-                    MessageType = "DiscoveryBeacon"
-                });
-                if (options.Value.EnableLanTransport && !IPAddress.IsLoopback(address))
-                {
-                    // Preserve same-machine discovery even when LAN transport is explicitly enabled.
-                    var loopbackTarget = new IPEndPoint(IPAddress.Loopback, Program.OneWireDiscoveryPort);
-                    await udp.SendAsync(bytes, bytes.Length, loopbackTarget).ConfigureAwait(false);
+                    var address = options.Value.EnableLanTransport
+                        ? (IPAddress.TryParse(options.Value.BroadcastAddress, out var parsed) ? parsed : IPAddress.Broadcast)
+                        : IPAddress.Loopback;
+                    var publicSecurity = await security.GetPublicDescriptorAsync(stoppingToken).ConfigureAwait(false);
+                    var advertisement = new OneWirePeerAdvertisement
+                    {
+                        PeerId = "localgpt",
+                        DisplayName = "LocalGPT",
+                        Application = "LocalGPT",
+                        ApplicationVersion = "2.3.6-organic-wire",
+                        HostName = Environment.MachineName,
+                        Address = options.Value.EnableLanTransport ? "0.0.0.0" : "127.0.0.1",
+                        ServicePort = Program.OneWirePort,
+                        DiscoveryPort = Program.OneWireDiscoveryPort,
+                        WebBaseUrl = Program.BaseUrl,
+                        IsConnected = true,
+                        TransportKind = OneWireTransportKind.Tcp,
+                        SupportedTransports = ["tcp", "http-json"],
+                        Security = publicSecurity
+                    };
+                    // UDP is only the small discovery beacon. The full DXFunction/skill/hardware directory is
+                    // requested over the established TCP link after both frontends approve the connection.
+                    var bytes = JsonSerializer.SerializeToUtf8Bytes(advertisement, codec.JsonOptions);
+                    if (bytes.Length > OneWireProtocol.MaximumDiscoveryBytes)
+                        throw new InvalidDataException($"The compact 1-Wire discovery advertisement is unexpectedly large ({bytes.Length} bytes).");
+                    var beacon = Encoding.UTF8.GetString(bytes);
+                    var target = new IPEndPoint(address, Program.OneWireDiscoveryPort);
+                    await udp.SendAsync(bytes, bytes.Length, target).ConfigureAwait(false);
                     traffic.Record(new OneWireTrafficRecord
                     {
                         Direction = OneWireTrafficDirections.Sent, Transport = OneWireTrafficTransports.UdpDiscovery,
-                        PeerId = "broadcast", RemoteEndpoint = loopbackTarget.ToString(), RawFrame = beacon, PlaintextJson = beacon,
+                        PeerId = "broadcast", RemoteEndpoint = target.ToString(), RawFrame = beacon, PlaintextJson = beacon,
                         MessageType = "DiscoveryBeacon"
                     });
+                    if (options.Value.EnableLanTransport && !IPAddress.IsLoopback(address))
+                    {
+                        // Preserve same-machine discovery even when LAN transport is explicitly enabled.
+                        var loopbackTarget = new IPEndPoint(IPAddress.Loopback, Program.OneWireDiscoveryPort);
+                        await udp.SendAsync(bytes, bytes.Length, loopbackTarget).ConfigureAwait(false);
+                        traffic.Record(new OneWireTrafficRecord
+                        {
+                            Direction = OneWireTrafficDirections.Sent, Transport = OneWireTrafficTransports.UdpDiscovery,
+                            PeerId = "broadcast", RemoteEndpoint = loopbackTarget.ToString(), RawFrame = beacon, PlaintextJson = beacon,
+                            MessageType = "DiscoveryBeacon"
+                        });
+                    }
                 }
-            }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-            catch (Exception ex) when (ex is SocketException or InvalidOperationException or InvalidDataException)
-            {
-                logger.LogWarning(ex, "Optional LocalGPT 1-Wire discovery broadcast failed; web/installer bootstrap is unaffected.");
-            }
-        } while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+                catch (Exception ex) when (ex is SocketException or InvalidOperationException or InvalidDataException)
+                {
+                    logger.LogWarning(ex, "Optional LocalGPT 1-Wire discovery broadcast failed; web/installer bootstrap is unaffected.");
+                }
+            } while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OneWireDiscoveryHostedService.ExecuteAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

@@ -758,6 +758,17 @@ public sealed class CodeGenerationExecutionResult
 /// </summary>
 public sealed class DxAiFunctionInvocationRequest
 {
+    /// <summary>Keeps the caller's original arguments and approval state untouched.</summary>
+    internal DxAiFunctionInvocationRequest WithValidatedArguments(JsonElement arguments)
+    {
+        var proposal = (DxAiFunctionInvocationRequest)MemberwiseClone();
+        proposal.Parameters = arguments;
+        return proposal;
+    }
+
+    // Trusted transports opt in, never the serialized request.
+    internal bool ModelGeneratedArguments { get; init; }
+
     // Assigned by the native Council transport only. API and model arguments cannot supply attribution.
     internal CouncilNativeToolParticipant? NativeCouncilParticipant { get; init; }
     internal bool AuthenticatedSpecialist { get; init; }
@@ -854,6 +865,8 @@ public sealed class DxAiFunctionParameterBinding<T> where T : new()
 /// </summary>
 public sealed class DxAiFunctionInvocationResult
 {
+    /// <summary>Value-free evidence of model input assistance or rejection for this operation.</summary>
+    public string[] InputFeedback { get; set; } = [];
     /// <summary>Whether the registry reached the registered handler, rather than rejecting or deferring the request before dispatch; null means unknown.</summary>
     public bool? HandlerDispatched { get; set; }
     /// <summary>Read-only classification from the live function descriptor, not the model's assertion.</summary>

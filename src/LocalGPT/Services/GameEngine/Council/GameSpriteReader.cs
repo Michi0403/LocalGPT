@@ -148,17 +148,25 @@ public sealed class GameSpriteReader(
     /// <returns><c>true</c> when the line starts with the expected tag.</returns>
     private bool TryReadTag(string line, string tag, out string value)
     {
-        var trimmed = line.TrimStart();
-        foreach (var prefix in new[] { tag + ":", "**" + tag + ":**", "**" + tag + "**:" })
+        try
         {
-            if (trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            var trimmed = line.TrimStart();
+            foreach (var prefix in new[] { tag + ":", "**" + tag + ":**", "**" + tag + "**:" })
             {
-                value = trimmed[prefix.Length..].TrimEnd();
-                return true;
+                if (trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    value = trimmed[prefix.Length..].TrimEnd();
+                    return true;
+                }
             }
+            value = string.Empty;
+            return false;
         }
-        value = string.Empty;
-        return false;
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("GameSpriteReader.TryReadTag failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>

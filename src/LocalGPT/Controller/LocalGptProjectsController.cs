@@ -28,7 +28,15 @@ public sealed class LocalGptProjectsController(
         [FromQuery] bool includeArchived = false,
         CancellationToken cancellationToken = default)
     {
-        return Ok(await projects.GetProjectsAsync(includeArchived, cancellationToken).ConfigureAwait(false));
+        try
+        {
+            return Ok(await projects.GetProjectsAsync(includeArchived, cancellationToken).ConfigureAwait(false));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptProjectsController.GetProjects failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -42,8 +50,16 @@ public sealed class LocalGptProjectsController(
         Guid projectId,
         CancellationToken cancellationToken = default)
     {
-        var project = await projects.GetProjectAsync(projectId, cancellationToken).ConfigureAwait(false);
-        return project is null ? NotFound() : Ok(project);
+        try
+        {
+            var project = await projects.GetProjectAsync(projectId, cancellationToken).ConfigureAwait(false);
+            return project is null ? NotFound() : Ok(project);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptProjectsController.GetProject failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -191,8 +207,16 @@ public sealed class LocalGptProjectsController(
         Guid projectId,
         CancellationToken cancellationToken = default)
     {
-        var build = await gameProjects.GetBuildAsync(projectId, cancellationToken).ConfigureAwait(false);
-        return build is null ? NotFound() : Ok(build);
+        try
+        {
+            var build = await gameProjects.GetBuildAsync(projectId, cancellationToken).ConfigureAwait(false);
+            return build is null ? NotFound() : Ok(build);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptProjectsController.GetGameBuild failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Launches the latest approved Game-project build through the shared GameDirector runtime.</summary>

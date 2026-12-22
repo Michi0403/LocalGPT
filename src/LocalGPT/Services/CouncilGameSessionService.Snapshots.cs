@@ -228,11 +228,19 @@ namespace LocalGPT.Services
     /// <param name="sessionId">Identifier of the session to use for this operation.</param>
     private void Notify(Guid sessionId)
     {
-        var listeners = Changed?.GetInvocationList().Cast<Action<Guid>>().ToArray() ?? [];
-        foreach (var listener in listeners)
+        try
         {
-            try { listener(sessionId); }
-            catch (Exception ex) { logger.LogWarning(ex, "A Council game UI listener failed for session {GameSessionId}.", sessionId); }
+            var listeners = Changed?.GetInvocationList().Cast<Action<Guid>>().ToArray() ?? [];
+            foreach (var listener in listeners)
+            {
+                try { listener(sessionId); }
+                catch (Exception ex) { logger.LogWarning(ex, "A Council game UI listener failed for session {GameSessionId}.", sessionId); }
+            }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("CouncilGameSessionService.Notify failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 

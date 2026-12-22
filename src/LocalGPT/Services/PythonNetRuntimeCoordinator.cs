@@ -211,50 +211,58 @@ public sealed class PythonNetRuntimeCoordinator : IPythonNetRuntimeCoordinator, 
     {
         try
         {
-            await foreach (var item in queue.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+            try
             {
-                Interlocked.Decrement(ref queueLength);
-                if (item.CancellationToken.IsCancellationRequested)
+                await foreach (var item in queue.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
                 {
-                    item.Completion.TrySetCanceled(item.CancellationToken);
-                    continue;
-                }
-                try
-                {
-                    using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(item.CancellationToken, cancellationToken);
-                    var result = await Task.Run(() => ExecuteOneAsync(item.Request, linkedCancellation.Token), CancellationToken.None).ConfigureAwait(false);
-                    item.Completion.TrySetResult(result);
-                }
-                catch (OperationCanceledException exception)
-                {
-                    var cancelledToken = exception.CancellationToken.IsCancellationRequested
-                        ? exception.CancellationToken
-                        : item.CancellationToken.IsCancellationRequested ? item.CancellationToken : cancellationToken;
-                    item.Completion.TrySetCanceled(cancelledToken);
-                }
-                catch (Exception exception)
-                {
-                    logger.LogError("Embedded Python job {Operation} failed with {ExceptionType}; prompts, model content, exception text, runtime paths and media were omitted from logs.", item.Request.Operation, exception.GetType().Name);
-                    item.Completion.TrySetResult(new LocalAiRuntimeJobResult
+                    Interlocked.Decrement(ref queueLength);
+                    if (item.CancellationToken.IsCancellationRequested)
                     {
-                        JobId = Guid.NewGuid(),
-                        Succeeded = false,
-                        Status = "Failed",
-                        Message = "The embedded Python job failed. Review LocalGPT logs for the exception type."
-                    });
+                        item.Completion.TrySetCanceled(item.CancellationToken);
+                        continue;
+                    }
+                    try
+                    {
+                        using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(item.CancellationToken, cancellationToken);
+                        var result = await Task.Run(() => ExecuteOneAsync(item.Request, linkedCancellation.Token), CancellationToken.None).ConfigureAwait(false);
+                        item.Completion.TrySetResult(result);
+                    }
+                    catch (OperationCanceledException exception)
+                    {
+                        var cancelledToken = exception.CancellationToken.IsCancellationRequested
+                            ? exception.CancellationToken
+                            : item.CancellationToken.IsCancellationRequested ? item.CancellationToken : cancellationToken;
+                        item.Completion.TrySetCanceled(cancelledToken);
+                    }
+                    catch (Exception exception)
+                    {
+                        logger.LogError("Embedded Python job {Operation} failed with {ExceptionType}; prompts, model content, exception text, runtime paths and media were omitted from logs.", item.Request.Operation, exception.GetType().Name);
+                        item.Completion.TrySetResult(new LocalAiRuntimeJobResult
+                        {
+                            JobId = Guid.NewGuid(),
+                            Succeeded = false,
+                            Status = "Failed",
+                            Message = "The embedded Python job failed. Review LocalGPT logs for the exception type."
+                        });
+                    }
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+            }
+            finally
+            {
+                while (queue.Reader.TryRead(out var pending))
+                {
+                    Interlocked.Decrement(ref queueLength);
+                    pending.Completion.TrySetCanceled(cancellationToken);
                 }
             }
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-        }
-        finally
-        {
-            while (queue.Reader.TryRead(out var pending))
-            {
-                Interlocked.Decrement(ref queueLength);
-                pending.Completion.TrySetCanceled(cancellationToken);
-            }
+            logger.LogError("PythonNetRuntimeCoordinator.WorkerAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
@@ -381,38 +389,46 @@ public sealed class PythonNetRuntimeCoordinator : IPythonNetRuntimeCoordinator, 
     /// <summary>Runs a fixed bridge job in the configured managed interpreter and waits for its exit.</summary>
     private async Task<int> RunManagedWorkerAsync(string executable, string requestPath, string resultPath, string cancelPath, CancellationToken cancellationToken, bool useIsolatedPython)
     {
-        var bridgePath = Path.Combine(environment.ContentRootPath, "Runtime", "Python", "localgpt_runtime_bridge.py");
-        var startInfo = new ProcessStartInfo(executable)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
-        if (useIsolatedPython)
-            startInfo.ArgumentList.Add("-I");
-        foreach (var argument in new[] { bridgePath, requestPath, resultPath, cancelPath })
-            startInfo.ArgumentList.Add(argument);
-
-        cancellationToken.ThrowIfCancellationRequested();
-        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("The managed Python worker could not start.");
-        var drain = Task.WhenAll(process.StandardOutput.BaseStream.CopyToAsync(Stream.Null), process.StandardError.BaseStream.CopyToAsync(Stream.Null));
         try
         {
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            var bridgePath = Path.Combine(environment.ContentRootPath, "Runtime", "Python", "localgpt_runtime_bridge.py");
+            var startInfo = new ProcessStartInfo(executable)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            if (useIsolatedPython)
+                startInfo.ArgumentList.Add("-I");
+            foreach (var argument in new[] { bridgePath, requestPath, resultPath, cancelPath })
+                startInfo.ArgumentList.Add(argument);
+
+            cancellationToken.ThrowIfCancellationRequested();
+            using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("The managed Python worker could not start.");
+            var drain = Task.WhenAll(process.StandardOutput.BaseStream.CopyToAsync(Stream.Null), process.StandardError.BaseStream.CopyToAsync(Stream.Null));
+            try
+            {
+                await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                try { process.Kill(entireProcessTree: true); }
+                catch (InvalidOperationException) when (process.HasExited) { }
+                await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+                throw;
+            }
+            finally
+            {
+                await drain.ConfigureAwait(false);
+            }
+            return process.ExitCode;
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            try { process.Kill(entireProcessTree: true); }
-            catch (InvalidOperationException) when (process.HasExited) { }
-            await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+            logger.LogError("PythonNetRuntimeCoordinator.RunManagedWorkerAsync failed ({FailureType}).", operationFailure.GetType().Name);
             throw;
         }
-        finally
-        {
-            await drain.ConfigureAwait(false);
-        }
-        return process.ExitCode;
     }
 
     /// <summary>

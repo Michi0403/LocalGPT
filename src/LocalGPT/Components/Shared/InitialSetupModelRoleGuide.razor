@@ -84,6 +84,7 @@
 </div>
 
 @code {
+    /// <summary>Provides the local models available during initial setup.</summary>
     [Parameter] public IReadOnlyList<ProviderModelReference> InstalledModels { get; set; } = [];
     [Parameter] public bool CanPrepareSearch { get; set; }
     [Parameter] public EventCallback<string> PrepareSearch { get; set; }
@@ -116,31 +117,47 @@
 
     protected override void OnParametersSet()
     {
-        UpdateCoverage();
+        try
+        {
+            UpdateCoverage();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("InitialSetupModelRoleGuide.OnParametersSet failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void UpdateCoverage()
     {
-        var routes = InstalledModels
-            .OrderByDescending(model => model.IsReachable)
-            .DistinctBy(model => model.SelectionKey, StringComparer.OrdinalIgnoreCase)
-            .Select(model => (Model: model, Family: CouncilText.GetProviderModelFamily(model.ModelName)))
-            .ToArray();
-        coverage = Roles.Select(role =>
+        try
         {
-            var matches = routes
-                .Where(route => (role.Capability == "completion" && route.Model.CanParticipateInChat)
-                    || route.Model.Capabilities.Contains(role.Capability, StringComparer.OrdinalIgnoreCase)
-                    || role.KnownFamilies.Contains(route.Family, StringComparer.OrdinalIgnoreCase)
-                    || string.Equals(CouncilText.GetKnownModelArchitecture(route.Model.ModelName, route.Family), role.Capability, StringComparison.Ordinal)
-                    || HasBenchmarkMatch(route.Model, role.BenchmarkTask))
-                .Select(route => route.Model)
+            var routes = InstalledModels
+                .OrderByDescending(model => model.IsReachable)
+                .DistinctBy(model => model.SelectionKey, StringComparer.OrdinalIgnoreCase)
+                .Select(model => (Model: model, Family: CouncilText.GetProviderModelFamily(model.ModelName)))
                 .ToArray();
-            var reachable = matches.Where(model => model.IsReachable).ToArray();
-            return (role, reachable.Length > 0 ? reachable : matches,
-                reachable.Length > 0 ? "available" : matches.Length > 0 ? "check" : "missing");
-        })
-            .ToArray();
+            coverage = Roles.Select(role =>
+            {
+                var matches = routes
+                    .Where(route => (role.Capability == "completion" && route.Model.CanParticipateInChat)
+                        || route.Model.Capabilities.Contains(role.Capability, StringComparer.OrdinalIgnoreCase)
+                        || role.KnownFamilies.Contains(route.Family, StringComparer.OrdinalIgnoreCase)
+                        || string.Equals(CouncilText.GetKnownModelArchitecture(route.Model.ModelName, route.Family), role.Capability, StringComparison.Ordinal)
+                        || HasBenchmarkMatch(route.Model, role.BenchmarkTask))
+                    .Select(route => route.Model)
+                    .ToArray();
+                var reachable = matches.Where(model => model.IsReachable).ToArray();
+                return (role, reachable.Length > 0 ? reachable : matches,
+                    reachable.Length > 0 ? "available" : matches.Length > 0 ? "check" : "missing");
+            })
+                .ToArray();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("InitialSetupModelRoleGuide.UpdateCoverage failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task LoadEvidenceAsync()
@@ -166,28 +183,67 @@
         }
     }
 
-    private bool HasBenchmarkMatch(ProviderModelReference model, string? taskName) =>
-        taskName is not null && FindBenchmark(model, taskName) is { Succeeded: true, AnswerCorrect: true };
+    private bool HasBenchmarkMatch(ProviderModelReference model, string? taskName)
+    {
+        try
+        {
+            return taskName is not null && FindBenchmark(model, taskName) is { Succeeded: true, AnswerCorrect: true };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("InitialSetupModelRoleGuide.HasBenchmarkMatch failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private ProviderModelBenchmarkTaskResult? FindBenchmark(ProviderModelReference model, string taskName) =>
-        evidence?[model.SelectionKey]
+    private ProviderModelBenchmarkTaskResult? FindBenchmark(ProviderModelReference model, string taskName)
+    {
+        try
+        {
+            return evidence?[model.SelectionKey]
             .Where(target => string.IsNullOrWhiteSpace(model.RevisionDigest)
                 || string.Equals(target.VerifiedRevisionDigest, model.RevisionDigest, StringComparison.OrdinalIgnoreCase))
             .SelectMany(target => target.Profiles)
             .SelectMany(profile => profile.Tasks)
             .FirstOrDefault(task => string.Equals(task.TaskName, taskName, StringComparison.Ordinal));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("InitialSetupModelRoleGuide.FindBenchmark failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private string DescribeBenchmark(ProviderModelReference model, string taskName)
     {
-        var task = FindBenchmark(model, taskName);
-        if (task is null)
-            return T("No matching case in the latest benchmark.");
+        try
+        {
+            var task = FindBenchmark(model, taskName);
+            if (task is null)
+                return T("No matching case in the latest benchmark.");
 
-        var verdict = !task.Succeeded || task.AnswerCorrect == false ? "Failed" : task.AnswerCorrect == true ? "Passed" : "Completed";
-        return $"{T(taskName)} · {T(verdict)}";
+            var verdict = !task.Succeeded || task.AnswerCorrect == false ? "Failed" : task.AnswerCorrect == true ? "Passed" : "Completed";
+            return $"{T(taskName)} · {T(verdict)}";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("InitialSetupModelRoleGuide.DescribeBenchmark failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private string T(string source) => Localization.GetText(source);
+    private string T(string source)
+    {
+        try
+        {
+            return Localization.GetText(source);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("InitialSetupModelRoleGuide.T failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private sealed record Role(string Name, string Description, string SearchLabel, string Search, string Capability,
         string[] KnownFamilies, string Uses, string? BenchmarkTask = null);

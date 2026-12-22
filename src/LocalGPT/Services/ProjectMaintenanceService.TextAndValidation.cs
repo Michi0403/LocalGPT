@@ -66,22 +66,30 @@ namespace LocalGPT.Services
     /// <returns>The string produced by the operation.</returns>
     private string FindNearestProjectFile(string root, string file)
     {
-        var directory = Path.GetDirectoryName(file);
-        while (!string.IsNullOrWhiteSpace(directory) && platform.IsSameOrDescendantPath(root, directory))
+        try
         {
-            try
+            var directory = Path.GetDirectoryName(file);
+            while (!string.IsNullOrWhiteSpace(directory) && platform.IsSameOrDescendantPath(root, directory))
             {
-                var project = Directory.EnumerateFiles(directory, "*.*proj", SearchOption.TopDirectoryOnly).FirstOrDefault();
-                if (project is not null) return project;
+                try
+                {
+                    var project = Directory.EnumerateFiles(directory, "*.*proj", SearchOption.TopDirectoryOnly).FirstOrDefault();
+                    if (project is not null) return project;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    logger.LogDebug(ex, "Could not inspect project files in directory {DirectoryPath}.", directory);
+                    return string.Empty;
+                }
+                directory = Path.GetDirectoryName(directory);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                logger.LogDebug(ex, "Could not inspect project files in directory {DirectoryPath}.", directory);
-                return string.Empty;
-            }
-            directory = Path.GetDirectoryName(directory);
+            return string.Empty;
         }
-        return string.Empty;
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ProjectMaintenanceService.FindNearestProjectFile failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
     /// <summary>
     /// Determines whether h file as part of the project maintenance service workflow, applying the service's runtime policy, state management, and diagnostics as required.

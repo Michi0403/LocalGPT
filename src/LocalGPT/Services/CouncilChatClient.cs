@@ -76,144 +76,151 @@ public sealed partial class CouncilChatClient(
         ChatOptions? options = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        // Delivery is an expendable observer buffer, never the authoritative transcript.
-        // Bound it so a disconnected/stalled browser cannot grow process memory without limit.
-        // The live-session service receives every update independently and supports rejoin.
-        var updates = Channel.CreateBounded<string>(new BoundedChannelOptions(512)
-        {
-            SingleReader = true,
-            SingleWriter = false,
-            FullMode = BoundedChannelFullMode.DropOldest,
-            AllowSynchronousContinuations = false
-        });
-        var attached = 1;
-        using var observerCancellationRegistration = cancellationToken.Register(
-            () => Interlocked.Exchange(ref attached, 0));
-
-        var request = CreateRequest(messages);
-        using var browserReservation = request?.BrowserAssignment;
-        if (request is null)
-        {
-            // A stale Blazor circuit can outlive the component that supplied requestFactory.
-            // Never turn this failed UI request into a null-argument exception or start a
-            // second Council run. The backend Council, if any, remains available for rejoin.
-            if (!cancellationToken.IsCancellationRequested)
-                yield return councilRuntime.CreateUpdate(
-                    "This Chat circuit could not prepare a Council request. Reconnect and rejoin the existing Council transcript; no new Council run was started.", logger);
-            yield break;
-        }
-        // An unavailable selection can leave both resolved lists empty. Even a preview can send the goal to a model.
-        if (request.UnavailableModelSelections.Count > 0)
-        {
-            yield return councilRuntime.CreateUpdate(
-                councilText.ProviderUnavailableRunNotice(request.UnavailableModelSelections, logger),
-                logger);
-            yield break;
-        }
-        request.PreserveSelectedTeam ??= runConfigurations.ShouldPreserveSelectedTeam(request.CouncilTeamKey, null);
-        if (request.ModelNames.Count == 0 && request.ModelSelections.Count == 0)
-        {
-            // A goal can start with no manually selected Council members. Resolve suitable
-            // installed/configured provider candidates before the live session is announced.
-            var discoveryScope = serviceScopeFactory.CreateAsyncScope();
-            await using (discoveryScope.ConfigureAwait(false))
-            {
-                var planner = discoveryScope.ServiceProvider.GetRequiredService<IGoalExecutionService>();
-                var preview = await planner.PlanAsync(new GoalExecutionRequest
-                {
-                    GoalText = request.GoalText,
-                    CouncilRequest = request,
-                    RequiredCapabilities = request.RequestedOrganicCapabilities.ToList(),
-                    PreserveSelectedTeam = request.PreserveSelectedTeam.Value
-                }, cancellationToken).ConfigureAwait(false);
-                if (preview.MissingRequirements.Count > 0)
-                {
-                    yield return councilRuntime.CreateUpdate(
-                        "Goal execution blocked; missing runtime requirements: "
-                            + string.Join(", ", preview.MissingRequirements), logger);
-                    yield break;
-                }
-                request.PrecomputedGoalPlan = preview;
-                request.ModelSelections = preview.PlannedModelSelections.ToList();
-                request.ModelNames = preview.PlannedModelSelections.Select(model => model.ModelName).ToList();
-                request.CouncilTeamKey = preview.SelectedTeamKey;
-            }
-        }
-        var chatRunId = request.RunId;
-        request.ChatRunId = chatRunId;
-        var introduction = $"_AI Council requested {request.ModelNames.Count} model route(s): {string.Join(", ", request.ModelNames)}. Provider thinking, tool activity and answer text remain visible; model execution is host-aware while each member stream is presented as an intact readable block._\n\n";
-        var liveMessageMarker = $"<!-- localgpt-live-council:{chatRunId:N} -->\n";
-        var initiatingUserMessage = request.GoalText;
-        var liveCancellation = liveSessions.Begin(
-            chatRunId,
-            request.ModelNames,
-            initiatingUserMessage,
-            introduction);
-        liveSessions.SetStatus(chatRunId, "Preparing Council preflight and host-aware execution lanes.");
-
-        void Publish(string text)
-        {
-            if (string.IsNullOrEmpty(text))
-                return;
-            liveSessions.Append(chatRunId, text);
-            if (Volatile.Read(ref attached) == 1)
-                updates.Writer.TryWrite(text);
-        }
-
-        request.ProgressMessage = message => liveSessions.SetStatus(chatRunId, message);
-        request.StreamUpdate = Publish;
-        request.StepCompleted = step => Publish(councilRuntime.FormatStepProgress(step, logger));
-
-        // Launch the process-owned run before returning the first UI update. An iterator may
-        // be disposed immediately after its first yield (navigation, tab close or circuit
-        // failure); that must not strand a "running" session that never actually started.
-        var runTask = RunCouncilInBackgroundAsync(request, liveCancellation, updates.Writer, Publish);
-        var startedAt = DateTimeOffset.UtcNow;
-        var nextHeartbeatAt = startedAt.AddSeconds(35);
-
         try
         {
-            yield return councilRuntime.CreateUpdate(liveMessageMarker + introduction, logger);
-            while (!runTask.IsCompleted)
+            // Delivery is an expendable observer buffer, never the authoritative transcript.
+            // Bound it so a disconnected/stalled browser cannot grow process memory without limit.
+            // The live-session service receives every update independently and supports rejoin.
+            var updates = Channel.CreateBounded<string>(new BoundedChannelOptions(512)
             {
-                while (updates.Reader.TryRead(out var update))
-                    yield return councilRuntime.CreateUpdate(update, logger);
+                SingleReader = true,
+                SingleWriter = false,
+                FullMode = BoundedChannelFullMode.DropOldest,
+                AllowSynchronousContinuations = false
+            });
+            var attached = 1;
+            using var observerCancellationRegistration = cancellationToken.Register(
+                () => Interlocked.Exchange(ref attached, 0));
 
-                using var waitCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                var dataAvailable = updates.Reader.WaitToReadAsync(waitCts.Token).AsTask();
-                var heartbeat = Task.Delay(TimeSpan.FromSeconds(catalog.GetRuntimeParameters<ServiceTimingRuntimeParameters>("ServiceTimingRuntimeParametersJson").CouncilHeartbeatSeconds), waitCts.Token);
-                var completed = await Task.WhenAny(runTask, dataAvailable, heartbeat).ConfigureAwait(false);
-                await waitCts.CancelAsync().ConfigureAwait(false);
-
-                if (cancellationToken.IsCancellationRequested)
+            var request = CreateRequest(messages);
+            using var browserReservation = request?.BrowserAssignment;
+            if (request is null)
+            {
+                // A stale Blazor circuit can outlive the component that supplied requestFactory.
+                // Never turn this failed UI request into a null-argument exception or start a
+                // second Council run. The backend Council, if any, remains available for rejoin.
+                if (!cancellationToken.IsCancellationRequested)
+                    yield return councilRuntime.CreateUpdate(
+                        "This Chat circuit could not prepare a Council request. Reconnect and rejoin the existing Council transcript; no new Council run was started.", logger);
+                yield break;
+            }
+            // An unavailable selection can leave both resolved lists empty. Even a preview can send the goal to a model.
+            if (request.UnavailableModelSelections.Count > 0)
+            {
+                yield return councilRuntime.CreateUpdate(
+                    councilText.ProviderUnavailableRunNotice(request.UnavailableModelSelections, logger),
+                    logger);
+                yield break;
+            }
+            request.PreserveSelectedTeam ??= runConfigurations.ShouldPreserveSelectedTeam(request.CouncilTeamKey, null);
+            if (request.ModelNames.Count == 0 && request.ModelSelections.Count == 0)
+            {
+                // A goal can start with no manually selected Council members. Resolve suitable
+                // installed/configured provider candidates before the live session is announced.
+                var discoveryScope = serviceScopeFactory.CreateAsyncScope();
+                await using (discoveryScope.ConfigureAwait(false))
                 {
-                    // This token belongs to a UI observer, not the process-owned Council.
-                    // Explicit Stop (including the native chat button) goes through
-                    // StopActiveCouncilRunAsync -> CouncilLiveSessions.Cancel(runId).
-                    yield break;
-                }
-
-                if (completed == heartbeat && DateTimeOffset.UtcNow >= nextHeartbeatAt)
-                {
-                    // Heartbeats are live-session state, not model transcript content. Touching the
-                    // session refreshes the visual running indicator without injecting status text
-                    // into a member's thinking, answer, saved transcript, or missing-feature report.
-                    liveSessions.Touch(chatRunId);
-                    nextHeartbeatAt = DateTimeOffset.UtcNow.AddSeconds(10);
+                    var planner = discoveryScope.ServiceProvider.GetRequiredService<IGoalExecutionService>();
+                    var preview = await planner.PlanAsync(new GoalExecutionRequest
+                    {
+                        GoalText = request.GoalText,
+                        CouncilRequest = request,
+                        RequiredCapabilities = request.RequestedOrganicCapabilities.ToList(),
+                        PreserveSelectedTeam = request.PreserveSelectedTeam.Value
+                    }, cancellationToken).ConfigureAwait(false);
+                    if (preview.MissingRequirements.Count > 0)
+                    {
+                        yield return councilRuntime.CreateUpdate(
+                            "Goal execution blocked; missing runtime requirements: "
+                                + string.Join(", ", preview.MissingRequirements), logger);
+                        yield break;
+                    }
+                    request.PrecomputedGoalPlan = preview;
+                    request.ModelSelections = preview.PlannedModelSelections.ToList();
+                    request.ModelNames = preview.PlannedModelSelections.Select(model => model.ModelName).ToList();
+                    request.CouncilTeamKey = preview.SelectedTeamKey;
                 }
             }
+            var chatRunId = request.RunId;
+            request.ChatRunId = chatRunId;
+            var introduction = $"_AI Council requested {request.ModelNames.Count} model route(s): {string.Join(", ", request.ModelNames)}. Provider thinking, tool activity and answer text remain visible; model execution is host-aware while each member stream is presented as an intact readable block._\n\n";
+            var liveMessageMarker = $"<!-- localgpt-live-council:{chatRunId:N} -->\n";
+            var initiatingUserMessage = request.GoalText;
+            var liveCancellation = liveSessions.Begin(
+                chatRunId,
+                request.ModelNames,
+                initiatingUserMessage,
+                introduction);
+            liveSessions.SetStatus(chatRunId, "Preparing Council preflight and host-aware execution lanes.");
 
-            while (updates.Reader.TryRead(out var update))
-                yield return councilRuntime.CreateUpdate(update, logger);
+            void Publish(string text)
+            {
+                if (string.IsNullOrEmpty(text))
+                    return;
+                liveSessions.Append(chatRunId, text);
+                if (Volatile.Read(ref attached) == 1)
+                    updates.Writer.TryWrite(text);
+            }
+
+            request.ProgressMessage = message => liveSessions.SetStatus(chatRunId, message);
+            request.StreamUpdate = Publish;
+            request.StepCompleted = step => Publish(councilRuntime.FormatStepProgress(step, logger));
+
+            // Launch the process-owned run before returning the first UI update. An iterator may
+            // be disposed immediately after its first yield (navigation, tab close or circuit
+            // failure); that must not strand a "running" session that never actually started.
+            var runTask = RunCouncilInBackgroundAsync(request, liveCancellation, updates.Writer, Publish);
+            var startedAt = DateTimeOffset.UtcNow;
+            var nextHeartbeatAt = startedAt.AddSeconds(35);
+
+            try
+            {
+                yield return councilRuntime.CreateUpdate(liveMessageMarker + introduction, logger);
+                while (!runTask.IsCompleted)
+                {
+                    while (updates.Reader.TryRead(out var update))
+                        yield return councilRuntime.CreateUpdate(update, logger);
+
+                    using var waitCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    var dataAvailable = updates.Reader.WaitToReadAsync(waitCts.Token).AsTask();
+                    var heartbeat = Task.Delay(TimeSpan.FromSeconds(catalog.GetRuntimeParameters<ServiceTimingRuntimeParameters>("ServiceTimingRuntimeParametersJson").CouncilHeartbeatSeconds), waitCts.Token);
+                    var completed = await Task.WhenAny(runTask, dataAvailable, heartbeat).ConfigureAwait(false);
+                    await waitCts.CancelAsync().ConfigureAwait(false);
+
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        // This token belongs to a UI observer, not the process-owned Council.
+                        // Explicit Stop (including the native chat button) goes through
+                        // StopActiveCouncilRunAsync -> CouncilLiveSessions.Cancel(runId).
+                        yield break;
+                    }
+
+                    if (completed == heartbeat && DateTimeOffset.UtcNow >= nextHeartbeatAt)
+                    {
+                        // Heartbeats are live-session state, not model transcript content. Touching the
+                        // session refreshes the visual running indicator without injecting status text
+                        // into a member's thinking, answer, saved transcript, or missing-feature report.
+                        liveSessions.Touch(chatRunId);
+                        nextHeartbeatAt = DateTimeOffset.UtcNow.AddSeconds(10);
+                    }
+                }
+
+                while (updates.Reader.TryRead(out var update))
+                    yield return councilRuntime.CreateUpdate(update, logger);
+            }
+            finally
+            {
+                Interlocked.Exchange(ref attached, 0);
+                // Never cancel a backend run just because its viewer disconnected, navigated,
+                // or stopped consuming updates. The explicit Stop command owns cancellation.
+                logger.LogInformation(
+                    "AI Council DXChat observer detached for run {RunId}; streamCanceled={CancellationRequested}.",
+                    chatRunId, cancellationToken.IsCancellationRequested);
+            }
         }
         finally
         {
-            Interlocked.Exchange(ref attached, 0);
-            // Never cancel a backend run just because its viewer disconnected, navigated,
-            // or stopped consuming updates. The explicit Stop command owns cancellation.
-            logger.LogInformation(
-                "AI Council DXChat observer detached for run {RunId}; streamCanceled={CancellationRequested}.",
-                chatRunId, cancellationToken.IsCancellationRequested);
+            logger.LogTrace("CouncilChatClient.GetStreamingResponseAsync enumeration ended.");
         }
     }
 

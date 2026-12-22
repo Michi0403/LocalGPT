@@ -55,45 +55,53 @@ public sealed class EmbeddedHardwareCatalogService(
     /// <returns>The collection produced by the operation.</returns>
     public async Task<IReadOnlyList<EmbeddedBoardProfile>> GetBoardProfilesAsync(CancellationToken cancellationToken = default)
     {
-        var profiles = new Dictionary<string, EmbeddedBoardProfile>(StringComparer.OrdinalIgnoreCase);
-        foreach (var directory in GetProfileDirectories())
+        try
         {
-            if (!Directory.Exists(directory))
-                continue;
-
-            foreach (var path in Directory.EnumerateFiles(directory, "*.json", SearchOption.TopDirectoryOnly)
-                         .OrderBy(value => value, StringComparer.OrdinalIgnoreCase))
+            var profiles = new Dictionary<string, EmbeddedBoardProfile>(StringComparer.OrdinalIgnoreCase);
+            foreach (var directory in GetProfileDirectories())
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                try
+                if (!Directory.Exists(directory))
+                    continue;
+
+                foreach (var path in Directory.EnumerateFiles(directory, "*.json", SearchOption.TopDirectoryOnly)
+                             .OrderBy(value => value, StringComparer.OrdinalIgnoreCase))
                 {
-                    var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                    await using var configuredStreamAsyncDisposal = stream.ConfigureAwait(false);
-                    var profile = await JsonSerializer.DeserializeAsync<EmbeddedBoardProfile>(stream, jsonOptions, cancellationToken).ConfigureAwait(false);
-                    if (profile is null || string.IsNullOrWhiteSpace(profile.Key))
+                    cancellationToken.ThrowIfCancellationRequested();
+                    try
                     {
-                        logger.LogWarning("Ignored invalid embedded board profile {ProfileFile}.", Path.GetFileName(path));
-                        continue;
+                        var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                        await using var configuredStreamAsyncDisposal = stream.ConfigureAwait(false);
+                        var profile = await JsonSerializer.DeserializeAsync<EmbeddedBoardProfile>(stream, jsonOptions, cancellationToken).ConfigureAwait(false);
+                        if (profile is null || string.IsNullOrWhiteSpace(profile.Key))
+                        {
+                            logger.LogWarning("Ignored invalid embedded board profile {ProfileFile}.", Path.GetFileName(path));
+                            continue;
+                        }
+                        Normalize(profile);
+                        profiles[profile.Key] = profile;
                     }
-                    Normalize(profile);
-                    profiles[profile.Key] = profile;
-                }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
-                {
-                    logger.LogWarning(exception, "Could not read embedded board profile {ProfileFile}.", Path.GetFileName(path));
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+                    {
+                        logger.LogWarning(exception, "Could not read embedded board profile {ProfileFile}.", Path.GetFileName(path));
+                    }
                 }
             }
-        }
 
-        if (profiles.Count == 0)
+            if (profiles.Count == 0)
+            {
+                foreach (var fallback in CreateFallbackProfiles())
+                    profiles[fallback.Key] = fallback;
+            }
+
+            var result = profiles.Values.OrderBy(item => item.DisplayName, StringComparer.OrdinalIgnoreCase).ToList();
+            logger.LogInformation("Loaded {EmbeddedBoardProfileCount} embedded board profile(s).", result.Count);
+            return result;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            foreach (var fallback in CreateFallbackProfiles())
-                profiles[fallback.Key] = fallback;
+            logger.LogError("EmbeddedHardwareCatalogService.GetBoardProfilesAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
-
-        var result = profiles.Values.OrderBy(item => item.DisplayName, StringComparer.OrdinalIgnoreCase).ToList();
-        logger.LogInformation("Loaded {EmbeddedBoardProfileCount} embedded board profile(s).", result.Count);
-        return result;
     }
 
     /// <summary>

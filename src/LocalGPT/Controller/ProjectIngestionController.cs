@@ -27,8 +27,16 @@ public sealed class ProjectIngestionController(
     [HttpGet("{workspaceName}")]
     public async Task<ActionResult<ProjectIngestionGateRecord>> Get(string workspaceName, CancellationToken cancellationToken)
     {
-        var record = await ingestion.GetAsync(workspaceName, cancellationToken).ConfigureAwait(false);
-        return record is null ? NotFound() : Ok(record);
+        try
+        {
+            var record = await ingestion.GetAsync(workspaceName, cancellationToken).ConfigureAwait(false);
+            return record is null ? NotFound() : Ok(record);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ProjectIngestionController.Get failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -38,8 +46,18 @@ public sealed class ProjectIngestionController(
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The HTTP-facing result produced for the caller.</returns>
     [HttpPost("{workspaceName}/inspect")]
-    public async Task<ActionResult<ProjectIngestionGateRecord>> Inspect(string workspaceName, CancellationToken cancellationToken) =>
-        Ok(await ingestion.InspectAsync(workspaceName, cancellationToken).ConfigureAwait(false));
+    public async Task<ActionResult<ProjectIngestionGateRecord>> Inspect(string workspaceName, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await ingestion.InspectAsync(workspaceName, cancellationToken).ConfigureAwait(false));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ProjectIngestionController.Inspect failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>Returns the latest persisted advisory processing recommendation for one quarantine workspace.</summary>
     /// <param name="workspaceName">Workspace name value supplied to the project ingestion operation and used when producing its result.</param>
@@ -85,8 +103,18 @@ public sealed class ProjectIngestionController(
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The HTTP-facing result produced for the caller.</returns>
     [HttpPost("review")]
-    public async Task<ActionResult<ProjectIngestionGateRecord>> Review([FromBody] ProjectIngestionReviewRequest request, CancellationToken cancellationToken) =>
-        Ok(await ingestion.ReviewAsync(request, cancellationToken).ConfigureAwait(false));
+    public async Task<ActionResult<ProjectIngestionGateRecord>> Review([FromBody] ProjectIngestionReviewRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await ingestion.ReviewAsync(request, cancellationToken).ConfigureAwait(false));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ProjectIngestionController.Review failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Returns the promote projection for the project ingestion API surface, obtaining current application state from the controller's collaborators and translating it into the HTTP-facing result.
@@ -120,8 +148,18 @@ public sealed class ProjectIngestionController(
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The HTTP-facing result produced for the caller.</returns>
     [HttpPost("blob/start")]
-    public async Task<ActionResult<ProjectBlobSessionSnapshot>> StartBlob([FromBody] ProjectBlobManifest manifest, CancellationToken cancellationToken) =>
-        Ok(await blobs.StartAsync(manifest, cancellationToken).ConfigureAwait(false));
+    public async Task<ActionResult<ProjectBlobSessionSnapshot>> StartBlob([FromBody] ProjectBlobManifest manifest, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await blobs.StartAsync(manifest, cancellationToken).ConfigureAwait(false));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ProjectIngestionController.StartBlob failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Adds blob chunk for the project ingestion API operation, delegating application logic to the controller's services and returning the resulting HTTP-facing value.
@@ -134,8 +172,18 @@ public sealed class ProjectIngestionController(
     public async Task<ActionResult<ProjectBlobSessionSnapshot>> AddBlobChunk(
         Guid sessionId,
         [FromBody] ProjectBlobChunkRequest request,
-        CancellationToken cancellationToken) =>
-        Ok(await blobs.AddChunkAsync(sessionId, request.RelativePath, request.ChunkIndex, request.Base64Data, cancellationToken).ConfigureAwait(false));
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await blobs.AddChunkAsync(sessionId, request.RelativePath, request.ChunkIndex, request.Base64Data, cancellationToken).ConfigureAwait(false));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ProjectIngestionController.AddBlobChunk failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Returns the finalize blob projection for the project ingestion API surface, obtaining current application state from the controller's collaborators and translating it into the HTTP-facing result.
@@ -144,8 +192,18 @@ public sealed class ProjectIngestionController(
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The HTTP-facing result produced for the caller.</returns>
     [HttpPost("blob/{sessionId:guid}/finalize")]
-    public async Task<ActionResult<ProjectBlobSessionSnapshot>> FinalizeBlob(Guid sessionId, CancellationToken cancellationToken) =>
-        Ok(await blobs.FinalizeAsync(sessionId, cancellationToken).ConfigureAwait(false));
+    public async Task<ActionResult<ProjectBlobSessionSnapshot>> FinalizeBlob(Guid sessionId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await blobs.FinalizeAsync(sessionId, cancellationToken).ConfigureAwait(false));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ProjectIngestionController.FinalizeBlob failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }
 
 /// <summary>HTTP payload for one ordered base64 file chunk.</summary>

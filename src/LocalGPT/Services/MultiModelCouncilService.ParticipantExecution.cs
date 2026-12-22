@@ -247,7 +247,7 @@ namespace LocalGPT.Services
                     if (ambientContext.Current.ExecutionIdentity is { } execution)
                     {
                         projectContext = await knowledgeService.PrepareCouncilContextAsync(execution, role, maxContextTokens, participantCts.Token).ConfigureAwait(false);
-                        if (execution.CaptureNativeLearning && councilRunId is Guid activeCouncil)
+                        if (councilRunId is Guid activeCouncil)
                             projectContext.NativeToolParticipant = new(activeCouncil, role, providerModel.SelectionKey,
                                 providerModel.IsReachable ? providerModel.RevisionDigest : string.Empty);
                     }
@@ -701,6 +701,7 @@ namespace LocalGPT.Services
                     var completedStep = new MultiModelCouncilStep
                     {
                         ProviderAttempts = providerAttempts,
+                        InputFeedback = projectContext?.NativeToolParticipant?.InputFeedback.Keys.Order(StringComparer.Ordinal).ToArray() ?? [],
                         ProjectContext = projectContext?.Receipt,
                         ExecutionRoute = providerModel.IsReachable
                             ? new(providerModel.SelectionKey, providerModel.RevisionDigest) : null,
@@ -766,6 +767,7 @@ namespace LocalGPT.Services
                     }
                     var timeoutStep = new MultiModelCouncilStep
                     {
+                        InputFeedback = projectContext?.NativeToolParticipant?.InputFeedback.Keys.Order(StringComparer.Ordinal).ToArray() ?? [],
                         ProjectContext = projectContext?.Receipt,
                         PlanningTransportFailure = failure,
                         Round = round,
@@ -823,6 +825,7 @@ namespace LocalGPT.Services
                     }
                     var failedStep = new MultiModelCouncilStep
                     {
+                        InputFeedback = projectContext?.NativeToolParticipant?.InputFeedback.Keys.Order(StringComparer.Ordinal).ToArray() ?? [],
                         ProjectContext = projectContext?.Receipt,
                         PlanningTransportFailure = failure,
                         Round = round,
@@ -869,6 +872,7 @@ namespace LocalGPT.Services
                 logger.LogError(ex, "Council participant failed for model {ModelName}, round {Round}, phase {Phase}, role {Role}, max output {MaxOutputTokens}, max context {MaxContextTokens}, timeout {TimeoutSeconds}s.", modelName, round, phase, role, maxOutputTokens, maxContextTokens, modelTimeoutSeconds);
                 var failedStep = new MultiModelCouncilStep
                 {
+                    InputFeedback = projectContext?.NativeToolParticipant?.InputFeedback.Keys.Order(StringComparer.Ordinal).ToArray() ?? [],
                     ProjectContext = projectContext?.Receipt,
                     Round = round,
                     Phase = phase,

@@ -35,57 +35,65 @@ public sealed class ProjectArchitectureService(
         CancellationToken cancellationToken = default,
         bool asGameProject = false)
     {
-        await databaseInitializer.InitializeAsync(cancellationToken).ConfigureAwait(false);
-        var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        await using var configuredDbAsyncDisposal = db.ConfigureAwait(false);
-
-        var revisionName = $"council-{councilRunId:N}";
-        var existingRevision = await db.LocalGptProjectRevisions
-            .Include(item => item.Project)
-            .SingleOrDefaultAsync(item => item.RevisionName == revisionName, cancellationToken)
-            .ConfigureAwait(false);
-        if (existingRevision?.Project is not null)
-            return (existingRevision.Project, existingRevision);
-
-        var now = DateTime.UtcNow;
-        var projectName = BuildProjectName(title, prompt, councilRunId);
-        var project = new LocalGptProject
+        try
         {
-            Name = projectName,
-            Purpose = Trim(prompt, 8000),
-            ProjectType = asGameProject ? "Game" : "DotNetSolution",
-            CurrentVersion = asGameProject ? "0.1.0" : "council-run",
-            Status = "CouncilActive",
-            RecommendGit = true,
-            CreatedAtUtc = now,
-            UpdatedAtUtc = now
-        };
-        var revision = new LocalGptProjectRevision
-        {
-            Project = project,
-            ProjectId = project.Id,
-            BranchName = "council/main",
-            RevisionName = revisionName,
-            Summary = "Database-first project created for an explicit DXChat AI Council run.",
-            ProjectStructureJson = JsonSerializer.Serialize(new
+            await databaseInitializer.InitializeAsync(cancellationToken).ConfigureAwait(false);
+            var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+            await using var configuredDbAsyncDisposal = db.ConfigureAwait(false);
+
+            var revisionName = $"council-{councilRunId:N}";
+            var existingRevision = await db.LocalGptProjectRevisions
+                .Include(item => item.Project)
+                .SingleOrDefaultAsync(item => item.RevisionName == revisionName, cancellationToken)
+                .ConfigureAwait(false);
+            if (existingRevision?.Project is not null)
+                return (existingRevision.Project, existingRevision);
+
+            var now = DateTime.UtcNow;
+            var projectName = BuildProjectName(title, prompt, councilRunId);
+            var project = new LocalGptProject
             {
-                kind = asGameProject ? "game-project" : "council-run",
-                councilRunId,
-                files = Array.Empty<string>(),
-                note = "Project structure is stored in the database and may later become CodeDOM input after user approval."
-            }),
-            CreatedBy = "Human-triggered AI Council",
-            IsCurrent = true,
-            IsUserApproved = true,
-            CreatedAtUtc = now,
-            UpdatedAtUtc = now
-        };
+                Name = projectName,
+                Purpose = Trim(prompt, 8000),
+                ProjectType = asGameProject ? "Game" : "DotNetSolution",
+                CurrentVersion = asGameProject ? "0.1.0" : "council-run",
+                Status = "CouncilActive",
+                RecommendGit = true,
+                CreatedAtUtc = now,
+                UpdatedAtUtc = now
+            };
+            var revision = new LocalGptProjectRevision
+            {
+                Project = project,
+                ProjectId = project.Id,
+                BranchName = "council/main",
+                RevisionName = revisionName,
+                Summary = "Database-first project created for an explicit DXChat AI Council run.",
+                ProjectStructureJson = JsonSerializer.Serialize(new
+                {
+                    kind = asGameProject ? "game-project" : "council-run",
+                    councilRunId,
+                    files = Array.Empty<string>(),
+                    note = "Project structure is stored in the database and may later become CodeDOM input after user approval."
+                }),
+                CreatedBy = "Human-triggered AI Council",
+                IsCurrent = true,
+                IsUserApproved = true,
+                CreatedAtUtc = now,
+                UpdatedAtUtc = now
+            };
 
-        db.LocalGptProjects.Add(project);
-        db.LocalGptProjectRevisions.Add(revision);
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        logger.LogInformation("Created database-first project {ProjectId} and revision {RevisionId} for council run {CouncilRunId}.", project.Id, revision.Id, councilRunId);
-        return (project, revision);
+            db.LocalGptProjects.Add(project);
+            db.LocalGptProjectRevisions.Add(revision);
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            logger.LogInformation("Created database-first project {ProjectId} and revision {RevisionId} for council run {CouncilRunId}.", project.Id, revision.Id, councilRunId);
+            return (project, revision);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ProjectArchitectureService.EnsureCouncilRunProjectAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>

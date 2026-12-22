@@ -353,7 +353,7 @@ public sealed partial class DatabaseMigrationCompatibilityService : IDatabaseMig
                     $"The SQLite database contains an incomplete schema for migration '{signature.Id}'. " +
                     $"Missing markers: {string.Join(", ", missing)}. " +
                     $"LocalGPT created the lossless compatibility backup '{backupPath}'. No row was deleted; malformed new tables are retained as compatibility archives; " +
-                    "this migration has no safe additive repair plan yet.");
+                    "LocalGPT did not guess at destructive repairs. This migration has no safe additive repair plan yet.");
             }
 
             if (adopted.Count > 0 || repaired.Count > 0)

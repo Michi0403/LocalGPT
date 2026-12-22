@@ -56,6 +56,7 @@ public sealed partial class SessionSandboxExecutionService : ISessionSandboxExec
         string sessionDirectory)
     {
         this.logger = logger;
+        guestProtocol = new(logger);
         this.neuralPolicy = neuralPolicy;
         providers = availableProviders.ToDictionary(item => item.Id, StringComparer.Ordinal);
         evidenceDirectory = Path.Combine(sessionDirectory, "runs");
@@ -78,100 +79,157 @@ public sealed partial class SessionSandboxExecutionService : ISessionSandboxExec
         .SelectMany(provider => provider.GetRuntimeReadiness()).ToArray();
 
     /// <summary>Retrieves runs optionally filtered by their owning session.</summary>
-    public IReadOnlyList<SessionSandboxRunSnapshot> ListRuns(Guid? sessionId = null) => runs.Values
+    public IReadOnlyList<SessionSandboxRunSnapshot> ListRuns(Guid? sessionId = null)
+    {
+        try
+        {
+            return runs.Values
         .Select(Read)
         .Where(item => sessionId is null || item.SessionId == sessionId.Value)
         .OrderByDescending(item => item.StartedUtc)
         .Take(MaximumSavedRuns)
         .Select(item => PublicReceipt(item) with { RepairGuidance = GetRepairGuidance(item) })
         .ToArray();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("SessionSandboxExecutionService.ListRuns failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>Queues an explicitly submitted isolated guest run.</summary>
-    public SessionSandboxRunSnapshot Start(SessionSandboxRunRequest request) => Read(Queue(request));
+    public SessionSandboxRunSnapshot Start(SessionSandboxRunRequest request)
+    {
+        try
+        {
+            return Read(Queue(request));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("SessionSandboxExecutionService.Start failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     internal async Task<SessionSandboxRunSnapshot> RunWebAssemblyAsync(Guid sessionId, string source,
         bool compiling, CancellationToken cancellationToken, Guid? conversationId = null, Guid? projectId = null)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        var state = Queue(new SessionSandboxRunRequest(sessionId, conversationId, projectId, "hyperlight-node", source,
-            compiling ? "WebAssembly build" : "WebAssembly plugin", UserConfirmed: true), generated: true);
-        using var stop = cancellationToken.Register(() => Stop(Read(state).RunId));
-        await state.ExecutionTask.WaitAsync(cancellationToken).ConfigureAwait(false);
-        return Read(state);
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var state = Queue(new SessionSandboxRunRequest(sessionId, conversationId, projectId, "hyperlight-node", source,
+                compiling ? "WebAssembly build" : "WebAssembly plugin", UserConfirmed: true), generated: true);
+            using var stop = cancellationToken.Register(() => Stop(Read(state).RunId));
+            await state.ExecutionTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+            return Read(state);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("SessionSandboxExecutionService.RunWebAssemblyAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private RunState Queue(SessionSandboxRunRequest request, bool generated = false)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        if (!request.UserConfirmed)
-            throw new InvalidOperationException("Fresh human confirmation is required to launch an isolated execution.");
-        if (request.SessionId == Guid.Empty)
-            throw new ArgumentException("An owning Chat or Council session is required.", nameof(request));
-        if (string.IsNullOrWhiteSpace(request.Source))
-            throw new ArgumentException("Enter source before requesting execution.", nameof(request));
-        if (request.Source.Length > (generated ? 900_000 : MaximumSourceCharacters))
-            throw new ArgumentException("The submitted source exceeds the isolated execution size limit.", nameof(request));
-        if (request.ExpectedStandardOutput?.Length > MaximumCapturedCharactersPerStream)
-            throw new ArgumentException("Expected stdout exceeds the sandbox capture limit.", nameof(request));
-        var language = Languages.FirstOrDefault(item => item.Key == request.LanguageKey)
-            ?? throw new InvalidOperationException("No registered sandbox provider supports the selected language.");
-        var provider = providers[language.ProviderId];
-
-        SessionSandboxRunSnapshot snapshot;
-        RunState state;
-        lock (stateLock)
+        try
         {
-            ObjectDisposedException.ThrowIf(disposed, this);
-            if (shutdown.IsCancellationRequested) throw new InvalidOperationException("The sandbox execution host is shutting down.");
-            if (runs.Values.Count(item => !IsTerminal(Read(item).Status)) >= MaximumConcurrentRuns)
-                throw new InvalidOperationException("All isolated execution slots are occupied. Stop or finish a running sandbox first.");
-            snapshot = new SessionSandboxRunSnapshot
-            {
-                RunId = Guid.NewGuid(), SessionId = request.SessionId,
-                ConversationId = request.ConversationId, ProjectId = request.ProjectId,
-                ProviderId = provider.Id, LanguageKey = language.Key, Runtime = language.Runtime,
-                StartedUtc = DateTimeOffset.UtcNow, Status = "Queued",
-                SourceKind = generated || request.SourceKind == "CodeDOM-derived" ? request.SourceKind : "Manual",
-                SourceSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(request.Source))),
-                OutputEvaluatorRevision = request.ExpectedStandardOutput is null ? null : SessionSandboxRunSnapshot.StdoutEvaluatorRevision,
-                ExpectedOutputSha256 = request.ExpectedStandardOutput is { } expected ? OutputDigest(expected) : null
-            };
-            snapshot = PrepareCheckedGuest(snapshot, request.RepairOfRunId);
-            if (request.ReviewedRevision is { } revision)
-            {
-                if (revision.OriginalRunId != request.RepairOfRunId || revision.RevisedSourceSha256 != snapshot.SourceSha256)
-                    throw new InvalidOperationException("The reviewed source or original run changed.");
-                snapshot = snapshot with { ReviewedRevision = revision, SourceKind = "Council revision" };
-            }
-            // Reserve a repair on disk before launching. A repeated click or a restart cannot spend it twice.
-            if (request.RepairOfRunId.HasValue)
-                Persist(snapshot, reserve: true);
-            state = new RunState(snapshot);
-            runs[snapshot.RunId] = state;
-        }
+            ArgumentNullException.ThrowIfNull(request);
+            if (!request.UserConfirmed)
+                throw new InvalidOperationException("Fresh human confirmation is required to launch an isolated execution.");
+            if (request.SessionId == Guid.Empty)
+                throw new ArgumentException("An owning Chat or Council session is required.", nameof(request));
+            if (string.IsNullOrWhiteSpace(request.Source))
+                throw new ArgumentException("Enter source before requesting execution.", nameof(request));
+            if (request.Source.Length > (generated ? 900_000 : MaximumSourceCharacters))
+                throw new ArgumentException("The submitted source exceeds the isolated execution size limit.", nameof(request));
+            if (request.ExpectedStandardOutput?.Length > MaximumCapturedCharactersPerStream)
+                throw new ArgumentException("Expected stdout exceeds the sandbox capture limit.", nameof(request));
+            var language = Languages.FirstOrDefault(item => item.Key == request.LanguageKey)
+                ?? throw new InvalidOperationException("No registered sandbox provider supports the selected language.");
+            var provider = providers[language.ProviderId];
 
-        if (!request.RepairOfRunId.HasValue)
-            Persist(snapshot);
-        ObserveSandbox(snapshot);
-        SignalChanged();
-        // The execution lifetime belongs to this singleton; never await it in a UI event handler.
-        state.ExecutionTask = Task.Run(() => ExecuteAsync(state, provider, language, request.Source));
-        logger.LogInformation("Queued isolated {Runtime} sandbox {SandboxRunId} for session {SessionId}.", language.Runtime, snapshot.RunId, snapshot.SessionId);
-        return state;
+            SessionSandboxRunSnapshot snapshot;
+            RunState state;
+            lock (stateLock)
+            {
+                ObjectDisposedException.ThrowIf(disposed, this);
+                if (shutdown.IsCancellationRequested) throw new InvalidOperationException("The sandbox execution host is shutting down.");
+                if (runs.Values.Count(item => !IsTerminal(Read(item).Status)) >= MaximumConcurrentRuns)
+                    throw new InvalidOperationException("All isolated execution slots are occupied. Stop or finish a running sandbox first.");
+                snapshot = new SessionSandboxRunSnapshot
+                {
+                    RunId = Guid.NewGuid(), SessionId = request.SessionId,
+                    ConversationId = request.ConversationId, ProjectId = request.ProjectId,
+                    ProviderId = provider.Id, LanguageKey = language.Key, Runtime = language.Runtime,
+                    StartedUtc = DateTimeOffset.UtcNow, Status = "Queued",
+                    SourceKind = generated || request.SourceKind == "CodeDOM-derived" ? request.SourceKind : "Manual",
+                    SourceSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(request.Source))),
+                    OutputEvaluatorRevision = request.ExpectedStandardOutput is null ? null : SessionSandboxRunSnapshot.StdoutEvaluatorRevision,
+                    ExpectedOutputSha256 = request.ExpectedStandardOutput is { } expected ? OutputDigest(expected) : null
+                };
+                snapshot = PrepareCheckedGuest(snapshot, request.RepairOfRunId);
+                if (request.ReviewedRevision is { } revision)
+                {
+                    if (revision.OriginalRunId != request.RepairOfRunId || revision.RevisedSourceSha256 != snapshot.SourceSha256)
+                        throw new InvalidOperationException("The reviewed source or original run changed.");
+                    snapshot = snapshot with { ReviewedRevision = revision, SourceKind = "Council revision" };
+                }
+                // Reserve a repair on disk before launching. A repeated click or a restart cannot spend it twice.
+                if (request.RepairOfRunId.HasValue)
+                    Persist(snapshot, reserve: true);
+                state = new RunState(snapshot);
+                runs[snapshot.RunId] = state;
+            }
+
+            if (!request.RepairOfRunId.HasValue)
+                Persist(snapshot);
+            ObserveSandbox(snapshot);
+            SignalChanged();
+            // The execution lifetime belongs to this singleton; never await it in a UI event handler.
+            state.ExecutionTask = Task.Run(() => ExecuteAsync(state, provider, language, request.Source));
+            logger.LogInformation("Queued isolated {Runtime} sandbox {SandboxRunId} for session {SessionId}.", language.Runtime, snapshot.RunId, snapshot.SessionId);
+            return state;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("SessionSandboxExecutionService.Queue failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Requests cancellation and termination of a guest run.</summary>
     public bool Stop(Guid runId)
     {
-        if (!runs.TryGetValue(runId, out var state) || IsTerminal(Read(state).Status))
-            return false;
-        state.Cancellation.Cancel();
-        logger.LogInformation("Requested stop of isolated sandbox {SandboxRunId}.", runId);
-        return true;
+        try
+        {
+            if (!runs.TryGetValue(runId, out var state) || IsTerminal(Read(state).Status))
+                return false;
+            state.Cancellation.Cancel();
+            logger.LogInformation("Requested stop of isolated sandbox {SandboxRunId}.", runId);
+            return true;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("SessionSandboxExecutionService.Stop failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Starts the process-wide hosted service.</summary>
-    public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Task.CompletedTask;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("SessionSandboxExecutionService.StartAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>Terminates guest processes before host shutdown.</summary>
     public async Task StopAsync(CancellationToken cancellationToken)
@@ -321,55 +379,87 @@ public sealed partial class SessionSandboxExecutionService : ISessionSandboxExec
 
     private SessionSandboxOutcomeKind ClassifyCompletedProcess(SessionSandboxRunSnapshot receipt, bool streamsDrained)
     {
-        if (receipt.ExitCode != 0) return SessionSandboxOutcomeKind.NonzeroExitUnclassified;
-        if (!streamsDrained) return SessionSandboxOutcomeKind.OutputCaptureIncomplete;
-        if (receipt.OutputTruncated) return SessionSandboxOutcomeKind.OutputTruncated;
-        return receipt.OutputMatchesExpected switch
+        try
         {
-            true => SessionSandboxOutcomeKind.Verified,
-            false => SessionSandboxOutcomeKind.OutputMismatch,
-            null => SessionSandboxOutcomeKind.CompletedUnverified
-        };
+            if (receipt.ExitCode != 0) return SessionSandboxOutcomeKind.NonzeroExitUnclassified;
+            if (!streamsDrained) return SessionSandboxOutcomeKind.OutputCaptureIncomplete;
+            if (receipt.OutputTruncated) return SessionSandboxOutcomeKind.OutputTruncated;
+            return receipt.OutputMatchesExpected switch
+            {
+                true => SessionSandboxOutcomeKind.Verified,
+                false => SessionSandboxOutcomeKind.OutputMismatch,
+                null => SessionSandboxOutcomeKind.CompletedUnverified
+            };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("SessionSandboxExecutionService.ClassifyCompletedProcess failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task CaptureStreamAsync(StreamReader reader, RunState state, bool isError)
     {
-        var buffer = new char[2048];
-        int count;
-        while ((count = await reader.ReadAsync(buffer.AsMemory()).ConfigureAwait(false)) > 0)
+        try
         {
-            var fragment = new string(buffer, 0, count);
-            lock (state.Sync)
+            var buffer = new char[2048];
+            int count;
+            while ((count = await reader.ReadAsync(buffer.AsMemory()).ConfigureAwait(false)) > 0)
             {
-                var snapshot = state.Snapshot;
-                if (IsTerminal(snapshot.Status)) return;
-                var existing = isError ? snapshot.StandardError : snapshot.StandardOutput;
-                var room = Math.Max(0, MaximumCapturedCharactersPerStream - existing.Length);
-                var next = room > 0 ? existing + fragment[..Math.Min(room, fragment.Length)] : existing;
-                state.Snapshot = isError
-                    ? snapshot with { StandardError = next, OutputTruncated = snapshot.OutputTruncated || fragment.Length > room }
-                    : snapshot with { StandardOutput = next, OutputTruncated = snapshot.OutputTruncated || fragment.Length > room };
+                var fragment = new string(buffer, 0, count);
+                lock (state.Sync)
+                {
+                    var snapshot = state.Snapshot;
+                    if (IsTerminal(snapshot.Status)) return;
+                    var existing = isError ? snapshot.StandardError : snapshot.StandardOutput;
+                    var room = Math.Max(0, MaximumCapturedCharactersPerStream - existing.Length);
+                    var next = room > 0 ? existing + fragment[..Math.Min(room, fragment.Length)] : existing;
+                    state.Snapshot = isError
+                        ? snapshot with { StandardError = next, OutputTruncated = snapshot.OutputTruncated || fragment.Length > room }
+                        : snapshot with { StandardOutput = next, OutputTruncated = snapshot.OutputTruncated || fragment.Length > room };
+                }
+                SignalChanged();
             }
-            SignalChanged();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("SessionSandboxExecutionService.CaptureStreamAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
     private SessionSandboxRunSnapshot Read(RunState state)
     {
-        lock (state.Sync) return state.Snapshot;
+        try
+        {
+            lock (state.Sync) return state.Snapshot;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("SessionSandboxExecutionService.Read failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void Set(RunState state, Func<SessionSandboxRunSnapshot, SessionSandboxRunSnapshot> update)
     {
-        SessionSandboxRunSnapshot snapshot;
-        lock (state.Sync) snapshot = state.Snapshot = UpdateGuestAttempt(update(state.Snapshot));
-        Persist(snapshot);
-        if (IsTerminal(snapshot.Status))
+        try
         {
-            ObserveSandbox(snapshot);
-            PruneCompletedHistory();
+            SessionSandboxRunSnapshot snapshot;
+            lock (state.Sync) snapshot = state.Snapshot = UpdateGuestAttempt(update(state.Snapshot));
+            Persist(snapshot);
+            if (IsTerminal(snapshot.Status))
+            {
+                ObserveSandbox(snapshot);
+                PruneCompletedHistory();
+            }
+            SignalChanged();
         }
-        SignalChanged();
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("SessionSandboxExecutionService.Set failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void ObserveSandbox(SessionSandboxRunSnapshot snapshot)
@@ -383,31 +473,47 @@ public sealed partial class SessionSandboxExecutionService : ISessionSandboxExec
 
     private void PruneCompletedHistory()
     {
-        // Bound both in-memory receipts and per-user evidence; never evict a running VM.
-        var expired = runs.Values.Select(Read)
-            .Where(item => IsTerminal(item.Status))
-            .OrderByDescending(item => item.StartedUtc)
-            .Skip(MaximumSavedRuns)
-            .ToArray();
-        foreach (var item in expired)
+        try
         {
-            if (!runs.TryRemove(item.RunId, out _)) continue;
-            try
+            // Bound both in-memory receipts and per-user evidence; never evict a running VM.
+            var expired = runs.Values.Select(Read)
+                .Where(item => IsTerminal(item.Status))
+                .OrderByDescending(item => item.StartedUtc)
+                .Skip(MaximumSavedRuns)
+                .ToArray();
+            foreach (var item in expired)
             {
-                File.Delete(Path.Combine(evidenceDirectory, item.RunId.ToString("N") + ".json"));
+                if (!runs.TryRemove(item.RunId, out _)) continue;
+                try
+                {
+                    File.Delete(Path.Combine(evidenceDirectory, item.RunId.ToString("N") + ".json"));
+                }
+                catch (Exception exception)
+                {
+                    logger.LogWarning(exception, "Unable to remove expired sandbox evidence {RunId}.", item.RunId);
+                }
             }
-            catch (Exception exception)
-            {
-                logger.LogWarning(exception, "Unable to remove expired sandbox evidence {RunId}.", item.RunId);
-            }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("SessionSandboxExecutionService.PruneCompletedHistory failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
     private string OutputDigest(string value)
     {
-        var normalized = value.Replace("\r\n", "\n", StringComparison.Ordinal);
-        if (normalized.EndsWith('\n')) normalized = normalized[..^1];
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized)));
+        try
+        {
+            var normalized = value.Replace("\r\n", "\n", StringComparison.Ordinal);
+            if (normalized.EndsWith('\n')) normalized = normalized[..^1];
+            return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized)));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("SessionSandboxExecutionService.OutputDigest failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void LoadEvidence()
@@ -468,12 +574,33 @@ public sealed partial class SessionSandboxExecutionService : ISessionSandboxExec
         }
     }
 
-    private SessionSandboxRunSnapshot PublicReceipt(SessionSandboxRunSnapshot snapshot) =>
-        snapshot.SourceKind == "WebAssembly build"
+    private SessionSandboxRunSnapshot PublicReceipt(SessionSandboxRunSnapshot snapshot)
+    {
+        try
+        {
+            return snapshot.SourceKind == "WebAssembly build"
             ? snapshot with { StandardOutput = string.Empty }
             : snapshot;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("SessionSandboxExecutionService.PublicReceipt failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private bool IsTerminal(string status) => status is "Completed" or "Failed" or "Stopped" or "Timed out" or "Interrupted";
+    private bool IsTerminal(string status)
+    {
+        try
+        {
+            return status is "Completed" or "Failed" or "Stopped" or "Timed out" or "Interrupted";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("SessionSandboxExecutionService.IsTerminal failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private void SignalChanged()
     {
@@ -484,9 +611,17 @@ public sealed partial class SessionSandboxExecutionService : ISessionSandboxExec
     /// <summary>Requests cancellation when the host disposes the service.</summary>
     public void Dispose()
     {
-        lock (stateLock) disposed = true;
-        shutdown.Cancel();
-        foreach (var state in runs.Values) state.Cancellation.Cancel();
-        // Do not dispose cancellation sources while detached executions may still be unwinding.
+        try
+        {
+            lock (stateLock) disposed = true;
+            shutdown.Cancel();
+            foreach (var state in runs.Values) state.Cancellation.Cancel();
+            // Do not dispose cancellation sources while detached executions may still be unwinding.
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("SessionSandboxExecutionService.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

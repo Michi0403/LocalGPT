@@ -316,7 +316,17 @@ public sealed class CouncilGameController(
     /// <returns>The HTTP-facing result produced for the caller.</returns>
     [HttpPost("display/text")]
     public async Task<ActionResult<CouncilGameSessionSnapshot>> DisplayText([FromBody] WriteCouncilGameTextRequest request, CancellationToken cancellationToken)
-        => await RunDisplayMutationAsync(request.SessionId, () => games.WriteTextAsync(request, cancellationToken)).ConfigureAwait(false);
+    {
+        try
+        {
+            return await RunDisplayMutationAsync(request.SessionId, () => games.WriteTextAsync(request, cancellationToken)).ConfigureAwait(false);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("CouncilGameController.DisplayText failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Returns the display cell projection for the council game API surface, obtaining current application state from the controller's collaborators and translating it into the HTTP-facing result.
@@ -326,7 +336,17 @@ public sealed class CouncilGameController(
     /// <returns>The HTTP-facing result produced for the caller.</returns>
     [HttpPost("display/cell")]
     public async Task<ActionResult<CouncilGameSessionSnapshot>> DisplayCell([FromBody] SetCouncilGameCellRequest request, CancellationToken cancellationToken)
-        => await RunDisplayMutationAsync(request.SessionId, () => games.SetCellAsync(request, cancellationToken)).ConfigureAwait(false);
+    {
+        try
+        {
+            return await RunDisplayMutationAsync(request.SessionId, () => games.SetCellAsync(request, cancellationToken)).ConfigureAwait(false);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("CouncilGameController.DisplayCell failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>Fills one clipped Council ASCII display rectangle.</summary>
     /// <param name="request">Request containing the caller-supplied values that control this operation.</param>
@@ -334,7 +354,17 @@ public sealed class CouncilGameController(
     /// <returns>The HTTP-facing result produced for the caller.</returns>
     [HttpPost("display/fill")]
     public async Task<ActionResult<CouncilGameSessionSnapshot>> DisplayFill([FromBody] FillCouncilGameRegionRequest request, CancellationToken cancellationToken)
-        => await RunDisplayMutationAsync(request.SessionId, () => games.FillRegionAsync(request, cancellationToken)).ConfigureAwait(false);
+    {
+        try
+        {
+            return await RunDisplayMutationAsync(request.SessionId, () => games.FillRegionAsync(request, cancellationToken)).ConfigureAwait(false);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("CouncilGameController.DisplayFill failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>Blits a multiline ASCII block into the Council display.</summary>
     /// <param name="request">Request containing the caller-supplied values that control this operation.</param>
@@ -342,7 +372,17 @@ public sealed class CouncilGameController(
     /// <returns>The HTTP-facing result produced for the caller.</returns>
     [HttpPost("display/blit")]
     public async Task<ActionResult<CouncilGameSessionSnapshot>> DisplayBlit([FromBody] BlitCouncilGameRegionRequest request, CancellationToken cancellationToken)
-        => await RunDisplayMutationAsync(request.SessionId, () => games.BlitRegionAsync(request, cancellationToken)).ConfigureAwait(false);
+    {
+        try
+        {
+            return await RunDisplayMutationAsync(request.SessionId, () => games.BlitRegionAsync(request, cancellationToken)).ConfigureAwait(false);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("CouncilGameController.DisplayBlit failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>Submits pregenerated ASCII animation frames for local client-side playback.</summary>
     /// <param name="request">Request containing the caller-supplied values that control this operation.</param>
@@ -350,7 +390,17 @@ public sealed class CouncilGameController(
     /// <returns>The HTTP-facing result produced for the caller.</returns>
     [HttpPost("animation")]
     public async Task<ActionResult<CouncilGameSessionSnapshot>> Animation([FromBody] SubmitCouncilGameAnimationRequest request, CancellationToken cancellationToken)
-        => await RunDisplayMutationAsync(request.SessionId, () => games.SubmitAnimationAsync(request, cancellationToken)).ConfigureAwait(false);
+    {
+        try
+        {
+            return await RunDisplayMutationAsync(request.SessionId, () => games.SubmitAnimationAsync(request, cancellationToken)).ConfigureAwait(false);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("CouncilGameController.Animation failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Returns the run display mutation projection for the council game API surface, obtaining current application state from the controller's collaborators and translating it into the HTTP-facing result.

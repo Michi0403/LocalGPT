@@ -906,33 +906,41 @@
     /// <returns>A task that completes when the operation has finished.</returns>
     async Task SaveCompilerAsync()
     {
-        await RunAsync(async () =>
+        try
         {
-            var executable = Path.GetFullPath(Environment.ExpandEnvironmentVariables(compilerEdit.ExecutablePath.Trim()));
-            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-            compilers = (await Maintenance.GetCompilerInstallationsAsync().ConfigureAwait(false)).ToList();
-            var existing = compilers.FirstOrDefault(compiler => string.Equals(compiler.ExecutablePath, executable, comparison));
-            if (existing is not null)
+            await RunAsync(async () =>
             {
-                selectedCompilerId = existing.Id;
-                Notifier.ShowWarning(ToastName, T("ProjectMaintenance.CompilerAlreadyRegistered", "This executable is already registered. Use the selected compiler or enter a different path."), T("ProjectMaintenance.Compilers", "Compiler installations"));
-                return;
-            }
-
-            compilerEdit.UserConfirmed = true;
-            try
-            {
-                var saved = await Maintenance.SaveCompilerInstallationAsync(compilerEdit).ConfigureAwait(false);
-                compilerEdit = RequestFactory.CreateCompilerInstallationRequest();
+                var executable = Path.GetFullPath(Environment.ExpandEnvironmentVariables(compilerEdit.ExecutablePath.Trim()));
+                var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
                 compilers = (await Maintenance.GetCompilerInstallationsAsync().ConfigureAwait(false)).ToList();
-                selectedCompilerId = saved.Id;
-                Notifier.ShowSuccess(ToastName, T("ProjectMaintenance.CompilerSaved", "Compiler installation saved."), T("Common.Saved", "Saved"));
-            }
-            finally
-            {
-                compilerEdit.UserConfirmed = false;
-            }
-        }, T("ProjectMaintenance.CompilerSaveFailed", "Could not save the compiler installation.")).ConfigureAwait(false);
+                var existing = compilers.FirstOrDefault(compiler => string.Equals(compiler.ExecutablePath, executable, comparison));
+                if (existing is not null)
+                {
+                    selectedCompilerId = existing.Id;
+                    Notifier.ShowWarning(ToastName, T("ProjectMaintenance.CompilerAlreadyRegistered", "This executable is already registered. Use the selected compiler or enter a different path."), T("ProjectMaintenance.Compilers", "Compiler installations"));
+                    return;
+                }
+
+                compilerEdit.UserConfirmed = true;
+                try
+                {
+                    var saved = await Maintenance.SaveCompilerInstallationAsync(compilerEdit).ConfigureAwait(false);
+                    compilerEdit = RequestFactory.CreateCompilerInstallationRequest();
+                    compilers = (await Maintenance.GetCompilerInstallationsAsync().ConfigureAwait(false)).ToList();
+                    selectedCompilerId = saved.Id;
+                    Notifier.ShowSuccess(ToastName, T("ProjectMaintenance.CompilerSaved", "Compiler installation saved."), T("Common.Saved", "Saved"));
+                }
+                finally
+                {
+                    compilerEdit.UserConfirmed = false;
+                }
+            }, T("ProjectMaintenance.CompilerSaveFailed", "Could not save the compiler installation.")).ConfigureAwait(false);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ProjectMaintenance.SaveCompilerAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>

@@ -797,42 +797,49 @@
     /// <param name="approvalRequestId">Identifier of the saved human approval whose deferred operations should execute.</param>
     private void QueueDeferredApprovedExecution(Guid approvalRequestId)
     {
-        Logger.LogDebug("Component method HumanCollaborationInbox.QueueDeferredApprovedExecution completed.");
-        TaskRunner.Run(
-            nameof(HumanCollaborationInbox),
-            "ExecuteApprovedDeferredCalls",
-            async cancellationToken =>
-            {
-                var outcomes = await DeferredDxInvocations
-                    .ExecuteApprovedForApprovalRequestAsync(approvalRequestId, cancellationToken: cancellationToken)
-                    .ConfigureAwait(false);
-                if (outcomes.Count == 0 || isDisposed)
-                    return;
+        try
+        {
+            Logger.LogDebug("Component method HumanCollaborationInbox.QueueDeferredApprovedExecution completed.");
+            TaskRunner.Run(
+                nameof(HumanCollaborationInbox),
+                "ExecuteApprovedDeferredCalls",
+                async cancellationToken =>
+                {
+                    var outcomes = await DeferredDxInvocations
+                        .ExecuteApprovedForApprovalRequestAsync(approvalRequestId, cancellationToken: cancellationToken)
+                        .ConfigureAwait(false);
+                    if (outcomes.Count == 0 || isDisposed)
+                        return;
 
-                try
-                {
-                    await InvokeAsync(() =>
+                    try
                     {
-                        recentDeferredResults.Clear();
-                        recentDeferredResults.AddRange(outcomes.Select(ToDeferredResultView));
-                        var failedCount = outcomes.Count(outcome => !string.Equals(outcome.Status, Vocabulary.Get().DeferredCompleted, StringComparison.OrdinalIgnoreCase));
-                        statusText = failedCount == 0
-                            ? $"Executed {outcomes.Count} approved deferred function call(s) successfully."
-                            : $"Executed {outcomes.Count} approved deferred function call(s); {failedCount} failed validation or execution. Approval is not reported as successful execution.";
-                        if (failedCount == 0)
-                            Notifier.ShowSuccess("HumanCollaborationToasts", statusText, "Approved operation executed");
-                        else
-                            Notifier.ShowWarning("HumanCollaborationToasts", statusText, "Approved operation had failures");
-                        StateHasChanged();
-                    }).ConfigureAwait(false);
-                }
-                catch (ObjectDisposedException) when (isDisposed)
-                {
-                    // The approved operation is complete; only its former circuit disappeared.
-                }
-            },
-            CancellationToken.None);
-    
+                        await InvokeAsync(() =>
+                        {
+                            recentDeferredResults.Clear();
+                            recentDeferredResults.AddRange(outcomes.Select(ToDeferredResultView));
+                            var failedCount = outcomes.Count(outcome => !string.Equals(outcome.Status, Vocabulary.Get().DeferredCompleted, StringComparison.OrdinalIgnoreCase));
+                            statusText = failedCount == 0
+                                ? $"Executed {outcomes.Count} approved deferred function call(s) successfully."
+                                : $"Executed {outcomes.Count} approved deferred function call(s); {failedCount} failed validation or execution. Approval is not reported as successful execution.";
+                            if (failedCount == 0)
+                                Notifier.ShowSuccess("HumanCollaborationToasts", statusText, "Approved operation executed");
+                            else
+                                Notifier.ShowWarning("HumanCollaborationToasts", statusText, "Approved operation had failures");
+                            StateHasChanged();
+                        }).ConfigureAwait(false);
+                    }
+                    catch (ObjectDisposedException) when (isDisposed)
+                    {
+                        // The approved operation is complete; only its former circuit disappeared.
+                    }
+                },
+                CancellationToken.None);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("HumanCollaborationInbox.QueueDeferredApprovedExecution failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -879,34 +886,41 @@
     /// <returns>The deferred result view produced by the operation.</returns>
     private DeferredResultView ToDeferredResultView(DeferredDxAiExecutionOutcome outcome)
     {
-        Logger.LogDebug("Component method HumanCollaborationInbox.ToDeferredResultView completed.");
-        var summary = outcome.Status;
-        var downloadUrl = string.Empty;
         try
         {
-            using var document = JsonDocument.Parse(outcome.ResultSummary);
-            var root = document.RootElement;
-            if (root.TryGetProperty("Value", out var value) && value.ValueKind == JsonValueKind.Object)
+            Logger.LogDebug("Component method HumanCollaborationInbox.ToDeferredResultView completed.");
+            var summary = outcome.Status;
+            var downloadUrl = string.Empty;
+            try
             {
-                if (value.TryGetProperty("DownloadUrl", out var download) && download.ValueKind == JsonValueKind.String)
-                    downloadUrl = download.GetString() ?? string.Empty;
-                if (value.TryGetProperty("Status", out var generatedStatus) && generatedStatus.ValueKind == JsonValueKind.String)
-                    summary = $"Approved operation completed with status {generatedStatus.GetString()}.";
-                if (value.TryGetProperty("WrittenFileCount", out var written) && written.TryGetInt32(out var count))
-                    summary += $" {count} generated file(s) were packaged.";
-                if (value.TryGetProperty("BuildStatus", out var build) && build.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(build.GetString()))
-                    summary += $" Build: {build.GetString()}.";
+                using var document = JsonDocument.Parse(outcome.ResultSummary);
+                var root = document.RootElement;
+                if (root.TryGetProperty("Value", out var value) && value.ValueKind == JsonValueKind.Object)
+                {
+                    if (value.TryGetProperty("DownloadUrl", out var download) && download.ValueKind == JsonValueKind.String)
+                        downloadUrl = download.GetString() ?? string.Empty;
+                    if (value.TryGetProperty("Status", out var generatedStatus) && generatedStatus.ValueKind == JsonValueKind.String)
+                        summary = $"Approved operation completed with status {generatedStatus.GetString()}.";
+                    if (value.TryGetProperty("WrittenFileCount", out var written) && written.TryGetInt32(out var count))
+                        summary += $" {count} generated file(s) were packaged.";
+                    if (value.TryGetProperty("BuildStatus", out var build) && build.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(build.GetString()))
+                        summary += $" Build: {build.GetString()}.";
+                }
+                if (root.TryGetProperty("Error", out var error) && error.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(error.GetString()))
+                    summary = error.GetString()!;
             }
-            if (root.TryGetProperty("Error", out var error) && error.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(error.GetString()))
-                summary = error.GetString()!;
-        }
-        catch (JsonException)
-        {
-            summary = outcome.ResultStatus;
-        }
+            catch (JsonException)
+            {
+                summary = outcome.ResultStatus;
+            }
 
-        return new DeferredResultView(outcome.FunctionName, outcome.ResultStatus, summary, downloadUrl);
-    
+            return new DeferredResultView(outcome.FunctionName, outcome.ResultStatus, summary, downloadUrl);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("HumanCollaborationInbox.ToDeferredResultView failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -1025,23 +1039,30 @@
     /// <param name="sessionId">Identifier of the game session whose state changed.</param>
     private void OnGameChanged(Guid sessionId)
     {
-        Logger.LogDebug("Component method HumanCollaborationInbox.OnGameChanged completed.");
-        if (isDisposed)
-            return;
-
         try
         {
-            TaskRunner.Run(
-                nameof(HumanCollaborationInbox),
-                $"RefreshAfterGameChange:{sessionId:N}",
-                _ => InvokeAsync(RefreshAsync),
-                lifetimeCts.Token);
+            Logger.LogDebug("Component method HumanCollaborationInbox.OnGameChanged completed.");
+            if (isDisposed)
+                return;
+
+            try
+            {
+                TaskRunner.Run(
+                    nameof(HumanCollaborationInbox),
+                    $"RefreshAfterGameChange:{sessionId:N}",
+                    _ => InvokeAsync(RefreshAsync),
+                    lifetimeCts.Token);
+            }
+            catch (ObjectDisposedException) when (isDisposed)
+            {
+                // A final game event raced with circuit disposal.
+            }
         }
-        catch (ObjectDisposedException) when (isDisposed)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            // A final game event raced with circuit disposal.
+            Logger.LogError("HumanCollaborationInbox.OnGameChanged failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
-    
     }
 
     /// <summary>
@@ -1049,23 +1070,30 @@
     /// </summary>
     private void OnCollaborationChanged()
     {
-        Logger.LogDebug("Component method HumanCollaborationInbox.OnCollaborationChanged completed.");
-        if (isDisposed)
-            return;
-
         try
         {
-            TaskRunner.Run(
-                nameof(HumanCollaborationInbox),
-                "RefreshAfterCollaborationChange",
-                _ => InvokeAsync(RefreshAsync),
-                lifetimeCts.Token);
+            Logger.LogDebug("Component method HumanCollaborationInbox.OnCollaborationChanged completed.");
+            if (isDisposed)
+                return;
+
+            try
+            {
+                TaskRunner.Run(
+                    nameof(HumanCollaborationInbox),
+                    "RefreshAfterCollaborationChange",
+                    _ => InvokeAsync(RefreshAsync),
+                    lifetimeCts.Token);
+            }
+            catch (ObjectDisposedException) when (isDisposed)
+            {
+                // A final service event raced with circuit disposal.
+            }
         }
-        catch (ObjectDisposedException) when (isDisposed)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            // A final service event raced with circuit disposal.
+            Logger.LogError("HumanCollaborationInbox.OnCollaborationChanged failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
-    
     }
 
     /// <summary>

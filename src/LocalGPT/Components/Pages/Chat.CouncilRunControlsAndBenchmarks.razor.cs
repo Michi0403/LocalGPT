@@ -316,26 +316,33 @@ namespace LocalGPT.Components.Pages
     /// <param name="runId">Identifier of the run to use for this operation.</param>
     private void OnCouncilRunConfigurationChanged(Guid runId)
     {
-        Logger.LogDebug("Component method Chat.CouncilRunControlsAndBenchmarks.OnCouncilRunConfigurationChanged completed.");
-        if (isDisposed || SelectedCouncilRunId != runId)
-            return;
-
         try
         {
-            TaskRunner.Run(
-                nameof(Chat),
-                "RefreshCouncilRunConfiguration",
-                _ => InvokeAsync(() =>
-                {
-                    LoadCouncilRunConfiguration(runId);
-                    StateHasChanged();
-                }),
-                componentLifetimeToken);
+            Logger.LogDebug("Component method Chat.CouncilRunControlsAndBenchmarks.OnCouncilRunConfigurationChanged completed.");
+            if (isDisposed || SelectedCouncilRunId != runId)
+                return;
+
+            try
+            {
+                TaskRunner.Run(
+                    nameof(Chat),
+                    "RefreshCouncilRunConfiguration",
+                    _ => InvokeAsync(() =>
+                    {
+                        LoadCouncilRunConfiguration(runId);
+                        StateHasChanged();
+                    }),
+                    componentLifetimeToken);
+            }
+            catch (ObjectDisposedException) when (isDisposed)
+            {
+            }
         }
-        catch (ObjectDisposedException) when (isDisposed)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
+            Logger.LogError("Chat.OnCouncilRunConfigurationChanged failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
-    
     }
 
 

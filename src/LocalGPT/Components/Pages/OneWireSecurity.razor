@@ -624,6 +624,8 @@
         }
         catch (Exception ex)
         {
+            OperationalLoggerFactory.CreateLogger(nameof(OneWireSecurity)).LogDebug("OneWireSecurity.InitializeAfterRenderAsync handled an exception ({FailureType}).", ex.GetType().Name);
+
             await InvokeAsync(() =>
             {
                 _status = new OneWireRuntimeSecurityStatus
@@ -646,13 +648,21 @@
     /// <returns>The collection produced by the operation.</returns>
     private async Task<(OneWireRuntimeSecurityStatus Status, IReadOnlyList<OneWireTrustedPeerDescriptor> TrustedPeers, IReadOnlyList<OneWireCapabilityDescriptor> LocalCapabilities, IReadOnlyList<OneWirePeerAdvertisement> AdvertisedPeers)> LoadSecurityStateAsync(CancellationToken cancellationToken)
     {
-        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutCts.CancelAfter(TimeSpan.FromSeconds(8));
-        var status = await Security.GetStatusAsync(timeoutCts.Token).ConfigureAwait(false);
-        var trustedPeers = await Security.GetTrustedPeersAsync(timeoutCts.Token).ConfigureAwait(false);
-        var localCapabilities = await CapabilityCatalog.GetLocalCapabilitiesAsync(timeoutCts.Token).ConfigureAwait(false);
-        var advertisedPeers = PeerRegistry.GetPeers();
-        return (status, trustedPeers, localCapabilities, advertisedPeers);
+        try
+        {
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(8));
+            var status = await Security.GetStatusAsync(timeoutCts.Token).ConfigureAwait(false);
+            var trustedPeers = await Security.GetTrustedPeersAsync(timeoutCts.Token).ConfigureAwait(false);
+            var localCapabilities = await CapabilityCatalog.GetLocalCapabilitiesAsync(timeoutCts.Token).ConfigureAwait(false);
+            var advertisedPeers = PeerRegistry.GetPeers();
+            return (status, trustedPeers, localCapabilities, advertisedPeers);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("OneWireSecurity.LoadSecurityStateAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -883,45 +893,69 @@
     /// <param name="peer">The reviewed binding and its pinned keys.</param>
     private void BeginTrustRenewal(OneWireTrustedPeerDescriptor peer)
     {
-        _renewMfaCode = string.Empty;
-        _renewForMinutes = 10080;
-        _peerToRenew = peer;
+        try
+        {
+            _renewMfaCode = string.Empty;
+            _renewForMinutes = 10080;
+            _peerToRenew = peer;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("OneWireSecurity.BeginTrustRenewal failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Closes the renewal form and clears the authenticator code.</summary>
     private void CancelTrustRenewal()
     {
-        _renewMfaCode = string.Empty;
-        _peerToRenew = null;
+        try
+        {
+            _renewMfaCode = string.Empty;
+            _peerToRenew = null;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("OneWireSecurity.CancelTrustRenewal failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Renews the reviewed binding after verification of the current local authenticator code.</summary>
     /// <returns>A task that completes after the renewal and UI refresh.</returns>
     private async Task RenewTrustAsync()
     {
-        if (_peerToRenew is not { } peer || _renewingTrust)
-            return;
-
-        _renewingTrust = true;
-        var code = _renewMfaCode.Trim();
-        _renewMfaCode = string.Empty;
         try
         {
-            await RunAsync(async cancellationToken =>
-            {
-                if (!await Security.RenewTrustAsync(peer.PeerId, peer.Fingerprint, code, _renewForMinutes, cancellationToken))
-                {
-                    Notifier.ShowWarning("OneWireSecurityToasts", "Check the current LocalGPT MFA code and refresh the saved peer before retrying.", "1-Wire trust");
-                    return;
-                }
+            if (_peerToRenew is not { } peer || _renewingTrust)
+                return;
 
-                _peerToRenew = null;
-                Notifier.ShowSuccess("OneWireSecurityToasts", $"Renewed trust for {peer.DisplayName}.", "1-Wire trust");
-            }, "RenewTrust", "Could not renew the saved 1-Wire trust binding.");
+            _renewingTrust = true;
+            var code = _renewMfaCode.Trim();
+            _renewMfaCode = string.Empty;
+            try
+            {
+                await RunAsync(async cancellationToken =>
+                {
+                    if (!await Security.RenewTrustAsync(peer.PeerId, peer.Fingerprint, code, _renewForMinutes, cancellationToken))
+                    {
+                        Notifier.ShowWarning("OneWireSecurityToasts", "Check the current LocalGPT MFA code and refresh the saved peer before retrying.", "1-Wire trust");
+                        return;
+                    }
+
+                    _peerToRenew = null;
+                    Notifier.ShowSuccess("OneWireSecurityToasts", $"Renewed trust for {peer.DisplayName}.", "1-Wire trust");
+                }, "RenewTrust", "Could not renew the saved 1-Wire trust binding.");
+            }
+            finally
+            {
+                _renewingTrust = false;
+            }
         }
-        finally
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            _renewingTrust = false;
+            Logger.LogError("OneWireSecurity.RenewTrustAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 

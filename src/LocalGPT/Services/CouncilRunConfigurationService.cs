@@ -34,9 +34,19 @@ public sealed class CouncilRunConfigurationService(
     public event Action<Guid>? Changed;
 
     /// <summary>Resolves whether a team selection should override automatic planning.</summary>
-    public bool ShouldPreserveSelectedTeam(string? teamKey, bool? preserveSelectedTeam) =>
-        preserveSelectedTeam ?? (!string.IsNullOrWhiteSpace(teamKey)
+    public bool ShouldPreserveSelectedTeam(string? teamKey, bool? preserveSelectedTeam)
+    {
+        try
+        {
+            return preserveSelectedTeam ?? (!string.IsNullOrWhiteSpace(teamKey)
             && !string.Equals(teamKey, "general", StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("CouncilRunConfigurationService.ShouldPreserveSelectedTeam failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Performs ensure as part of the council run configuration service workflow, applying the service's runtime policy, state management, and diagnostics as required.
@@ -294,48 +304,56 @@ public sealed class CouncilRunConfigurationService(
     /// <param name="phase">Phase value supplied to the council run configuration operation and used when producing its result.</param>
     public void BeginRound(Guid runId, int round, string phase)
     {
-        if (!runs.TryGetValue(runId, out var state))
-            return;
-
-        CancellationTokenSource? previousRoundCancellation = null;
-        lock (state.SyncRoot)
-        {
-            if (!state.IsRunning)
-                return;
-
-            if (state.CurrentRound == round &&
-                string.Equals(state.CurrentPhase, phase, StringComparison.Ordinal) &&
-                !state.RoundCancellation.IsCancellationRequested)
-            {
-                return;
-            }
-
-            previousRoundCancellation = state.RoundCancellation;
-            state.RoundCancellation = new CancellationTokenSource();
-            state.CurrentRound = round;
-            state.CurrentPhase = phase;
-            state.IsRoundSkipRequested = false;
-            PulseLocked(state);
-        }
-
         try
         {
-            previousRoundCancellation?.Cancel();
-        }
-        catch (ObjectDisposedException)
-        {
-        }
-        finally
-        {
-            previousRoundCancellation?.Dispose();
-        }
+            if (!runs.TryGetValue(runId, out var state))
+                return;
 
-        logger.LogInformation(
-            "Council run {RunId} entered round {Round}, phase {Phase}; session-only model settings remain isolated to this run.",
-            runId,
-            round,
-            phase);
-        Changed?.Invoke(runId);
+            CancellationTokenSource? previousRoundCancellation = null;
+            lock (state.SyncRoot)
+            {
+                if (!state.IsRunning)
+                    return;
+
+                if (state.CurrentRound == round &&
+                    string.Equals(state.CurrentPhase, phase, StringComparison.Ordinal) &&
+                    !state.RoundCancellation.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                previousRoundCancellation = state.RoundCancellation;
+                state.RoundCancellation = new CancellationTokenSource();
+                state.CurrentRound = round;
+                state.CurrentPhase = phase;
+                state.IsRoundSkipRequested = false;
+                PulseLocked(state);
+            }
+
+            try
+            {
+                previousRoundCancellation?.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+            finally
+            {
+                previousRoundCancellation?.Dispose();
+            }
+
+            logger.LogInformation(
+                "Council run {RunId} entered round {Round}, phase {Phase}; session-only model settings remain isolated to this run.",
+                runId,
+                round,
+                phase);
+            Changed?.Invoke(runId);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("CouncilRunConfigurationService.BeginRound failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -412,40 +430,48 @@ public sealed class CouncilRunConfigurationService(
     /// <returns>A value indicating whether the requested condition or operation succeeded.</returns>
     public bool RequestSkipCurrentRound(Guid runId)
     {
-        if (!runs.TryGetValue(runId, out var state))
-            return false;
-
-        int round;
-        string phase;
-        CancellationTokenSource roundCancellation;
-        lock (state.SyncRoot)
-        {
-            if (!state.IsRunning || state.CurrentRound < 0 || state.IsRoundSkipRequested)
-                return false;
-
-            state.IsRoundSkipRequested = true;
-            round = state.CurrentRound;
-            phase = state.CurrentPhase;
-            roundCancellation = state.RoundCancellation;
-            PulseLocked(state);
-        }
-
         try
         {
-            roundCancellation.Cancel();
-        }
-        catch (ObjectDisposedException)
-        {
-            return false;
-        }
+            if (!runs.TryGetValue(runId, out var state))
+                return false;
 
-        logger.LogInformation(
-            "The user requested that Council run {RunId} skip round {Round}, phase {Phase}. Other runs are unaffected.",
-            runId,
-            round,
-            phase);
-        Changed?.Invoke(runId);
-        return true;
+            int round;
+            string phase;
+            CancellationTokenSource roundCancellation;
+            lock (state.SyncRoot)
+            {
+                if (!state.IsRunning || state.CurrentRound < 0 || state.IsRoundSkipRequested)
+                    return false;
+
+                state.IsRoundSkipRequested = true;
+                round = state.CurrentRound;
+                phase = state.CurrentPhase;
+                roundCancellation = state.RoundCancellation;
+                PulseLocked(state);
+            }
+
+            try
+            {
+                roundCancellation.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                return false;
+            }
+
+            logger.LogInformation(
+                "The user requested that Council run {RunId} skip round {Round}, phase {Phase}. Other runs are unaffected.",
+                runId,
+                round,
+                phase);
+            Changed?.Invoke(runId);
+            return true;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("CouncilRunConfigurationService.RequestSkipCurrentRound failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -550,26 +576,34 @@ public sealed class CouncilRunConfigurationService(
     /// <param name="runId">Identifier of the run to use for this operation.</param>
     public void Complete(Guid runId)
     {
-        if (!runs.TryRemove(runId, out var state))
-            return;
-
-        lock (state.SyncRoot)
+        try
         {
-            state.IsRunning = false;
-            try
+            if (!runs.TryRemove(runId, out var state))
+                return;
+
+            lock (state.SyncRoot)
             {
-                state.RoundCancellation.Cancel();
+                state.IsRunning = false;
+                try
+                {
+                    state.RoundCancellation.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+                PulseLocked(state);
             }
-            catch (ObjectDisposedException)
-            {
-            }
-            PulseLocked(state);
+
+            state.RoundCancellation.Dispose();
+
+            logger.LogInformation("Released run-scoped Council model settings for completed run {RunId}.", runId);
+            Changed?.Invoke(runId);
         }
-
-        state.RoundCancellation.Dispose();
-
-        logger.LogInformation("Released run-scoped Council model settings for completed run {RunId}.", runId);
-        Changed?.Invoke(runId);
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("CouncilRunConfigurationService.Complete failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>

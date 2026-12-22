@@ -83,6 +83,7 @@
     }
 </details>
 @code {
+    /// <summary>Reads the benchmark scenario selected for review.</summary>
     [Parameter, EditorRequired] public Func<NutsBenchmarkScenario> ReadScenario { get; set; } = default!;
     [Parameter] public EventCallback<NutsBenchmarkScenario> OpenScenario { get; set; }
     [Parameter] public bool Disabled { get; set; }
@@ -97,10 +98,18 @@
 
     private void ChangeSource(string value)
     {
-        if (!Ready) return;
-        sourcePin = value?.Trim() ?? "";
-        preparationStatus = "";
-        prepared = null;
+        try
+        {
+            if (!Ready) return;
+            sourcePin = value?.Trim() ?? "";
+            preparationStatus = "";
+            prepared = null;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("BenchmarkReviewPanel.ChangeSource failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task PrepareAsync(FilesUploadingEventArgs args)
@@ -143,10 +152,18 @@
 
     private async Task OpenAsync(int revision)
     {
-        if (!Ready) return;
-        result = null;
-        status = "";
-        await OpenScenario.InvokeAsync(Reviews.Workbook(revision));
+        try
+        {
+            if (!Ready) return;
+            result = null;
+            status = "";
+            await OpenScenario.InvokeAsync(Reviews.Workbook(revision));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("BenchmarkReviewPanel.OpenAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task ReviewAsync()
@@ -176,5 +193,16 @@
         finally { operation = null; }
     }
 
-    public void Dispose() => operation?.Cancel();
+    public void Dispose()
+    {
+        try
+        {
+            operation?.Cancel();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("BenchmarkReviewPanel.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

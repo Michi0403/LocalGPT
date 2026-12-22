@@ -153,36 +153,44 @@ public sealed class GameSceneEngine(ILogger<GameSceneEngine> logger)
     /// <returns>Number of matched scene-state assignments.</returns>
     public int ApplyRegexTransitions(GameSceneDocument scene, GameSceneClock state, string input, IReadOnlyDictionary<string, Regex> patterns)
     {
-        ArgumentNullException.ThrowIfNull(scene);
-        ArgumentNullException.ThrowIfNull(state);
-        ArgumentNullException.ThrowIfNull(patterns);
-        if (Curate(scene).Any(finding => finding.BlocksAcceptance))
-            throw new InvalidOperationException("The scene must pass curation before accepting regex transitions.");
-        if (input is null || input.Length > 4096)
-            throw new ArgumentException("Scene input must be 4,096 characters or fewer.", nameof(input));
-        var assignments = 0;
-        var pending = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var binding in scene.RegexTransitions)
+        try
         {
-            if (!patterns.TryGetValue(binding.RegexPatternName, out var regex))
-                throw new InvalidOperationException($"The scene references an unavailable catalog regex '{binding.RegexPatternName}'.");
-            var match = regex.Match(input);
-            if (!match.Success)
-                continue;
-            var value = binding.ValueOnMatch;
-            if (!string.IsNullOrWhiteSpace(binding.CaptureGroup))
+            ArgumentNullException.ThrowIfNull(scene);
+            ArgumentNullException.ThrowIfNull(state);
+            ArgumentNullException.ThrowIfNull(patterns);
+            if (Curate(scene).Any(finding => finding.BlocksAcceptance))
+                throw new InvalidOperationException("The scene must pass curation before accepting regex transitions.");
+            if (input is null || input.Length > 4096)
+                throw new ArgumentException("Scene input must be 4,096 characters or fewer.", nameof(input));
+            var assignments = 0;
+            var pending = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var binding in scene.RegexTransitions)
             {
-                var capture = match.Groups[binding.CaptureGroup];
-                if (!capture.Success)
+                if (!patterns.TryGetValue(binding.RegexPatternName, out var regex))
+                    throw new InvalidOperationException($"The scene references an unavailable catalog regex '{binding.RegexPatternName}'.");
+                var match = regex.Match(input);
+                if (!match.Success)
                     continue;
-                value = capture.Value;
+                var value = binding.ValueOnMatch;
+                if (!string.IsNullOrWhiteSpace(binding.CaptureGroup))
+                {
+                    var capture = match.Groups[binding.CaptureGroup];
+                    if (!capture.Success)
+                        continue;
+                    value = capture.Value;
+                }
+                pending[binding.Variable] = value.Length > 160 ? value[..160] : value;
+                assignments++;
             }
-            pending[binding.Variable] = value.Length > 160 ? value[..160] : value;
-            assignments++;
+            foreach (var update in pending)
+                state.SceneVariables[update.Key] = update.Value;
+            return assignments;
         }
-        foreach (var update in pending)
-            state.SceneVariables[update.Key] = update.Value;
-        return assignments;
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("GameSceneEngine.ApplyRegexTransitions failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Advances exact fixed ticks, retaining any unprocessed backlog; neither rendering FPS nor UI latency controls world speed.</summary>

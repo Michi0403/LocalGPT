@@ -29,7 +29,7 @@ public sealed class DuelBattleRenderer(
             var palette = parameters.ReadObject(view, "palette");
             var width = context.Session.FrameWidth;
             var height = context.Session.FrameHeight;
-            var canvas = new DuelCanvas(width, height);
+            var canvas = new DuelCanvas(logger, width, height);
             var messageHeight = Math.Clamp(height / 5, 7, 9);
             var fieldTop = 1;
             var fieldBottom = height - messageHeight - 1;

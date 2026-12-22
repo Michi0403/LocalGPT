@@ -18,55 +18,87 @@ public sealed class McpAccessService(IDbContextFactory<LocalGptMemoryDbContext> 
 
     internal McpInvocationScope Capture(Guid? conversationId = null)
     {
-        var current = ambient.Current;
-        if (current.CouncilRunId is { } run)
-            return current.ExecutionIdentity?.McpScope is { } scope && scope.RunId == run
-                ? scope : new(null, run, "", "", "");
-        return new(conversationId ?? session.ConversationId, null, "", "", "");
+        try
+        {
+            var current = ambient.Current;
+            if (current.CouncilRunId is { } run)
+                return current.ExecutionIdentity?.McpScope is { } scope && scope.RunId == run
+                    ? scope : new(null, run, "", "", "");
+            return new(conversationId ?? session.ConversationId, null, "", "", "");
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("McpAccessService.Capture failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     internal async Task<McpServerSelection> ReadChatAsync(Guid? conversation, string teamKey, CancellationToken token)
     {
-        if (conversation is null) return new();
-        await using var db = await database.CreateDbContextAsync(token);
-        var key = teamKey.Trim().ToLowerInvariant();
-        var saved = await db.ChatMcpAccessRules.AsNoTracking().Where(r => r.ConversationId == conversation && r.TeamKey == key)
-            .Select(r => r.SelectionJson).SingleOrDefaultAsync(token);
-        if (saved is null) return new();
-        var rule = JsonSerializer.Deserialize<McpServerSelection>(saved, json) ?? throw new InvalidDataException();
-        rule.Validate();
-        return rule;
+        try
+        {
+            if (conversation is null) return new();
+            await using var db = await database.CreateDbContextAsync(token);
+            var key = teamKey.Trim().ToLowerInvariant();
+            var saved = await db.ChatMcpAccessRules.AsNoTracking().Where(r => r.ConversationId == conversation && r.TeamKey == key)
+                .Select(r => r.SelectionJson).SingleOrDefaultAsync(token);
+            if (saved is null) return new();
+            var rule = JsonSerializer.Deserialize<McpServerSelection>(saved, json) ?? throw new InvalidDataException();
+            rule.Validate();
+            return rule;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("McpAccessService.ReadChatAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     internal async Task SaveChatAsync(Guid conversation, string teamKey, McpServerSelection selection, CancellationToken token)
     {
-        if (conversation == Guid.Empty) throw new InvalidOperationException();
-        selection.Validate();
-        var key = teamKey.Trim().ToLowerInvariant();
-        await using var db = await database.CreateDbContextAsync(token);
-        var row = await db.ChatMcpAccessRules.SingleOrDefaultAsync(r => r.ConversationId == conversation && r.TeamKey == key, token);
-        if (selection.IsInherited)
+        try
         {
-            if (row is not null) db.ChatMcpAccessRules.Remove(row);
-        }
-        else
-        {
-            if (row is null)
+            if (conversation == Guid.Empty) throw new InvalidOperationException();
+            selection.Validate();
+            var key = teamKey.Trim().ToLowerInvariant();
+            await using var db = await database.CreateDbContextAsync(token);
+            var row = await db.ChatMcpAccessRules.SingleOrDefaultAsync(r => r.ConversationId == conversation && r.TeamKey == key, token);
+            if (selection.IsInherited)
             {
-                row = new() { ConversationId = conversation, TeamKey = key };
-                db.ChatMcpAccessRules.Add(row);
+                if (row is not null) db.ChatMcpAccessRules.Remove(row);
             }
-            row.SelectionJson = JsonSerializer.Serialize(selection, json);
+            else
+            {
+                if (row is null)
+                {
+                    row = new() { ConversationId = conversation, TeamKey = key };
+                    db.ChatMcpAccessRules.Add(row);
+                }
+                row.SelectionJson = JsonSerializer.Serialize(selection, json);
+            }
+            await db.SaveChangesAsync(token);
         }
-        await db.SaveChangesAsync(token);
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("McpAccessService.SaveChatAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Reads both overrides once at the start of this participant's response.</summary>
     public async Task<(int? Rounds, int? Calls)> ReadToolLimitsAsync(Guid? conversationId, CancellationToken token)
     {
-        var scope = Capture(conversationId);
-        var selection = await ResolveAsync(scope, token);
-        return (selection.AutomaticToolRounds, selection.AutomaticToolCalls);
+        try
+        {
+            var scope = Capture(conversationId);
+            var selection = await ResolveAsync(scope, token);
+            return (selection.AutomaticToolRounds, selection.AutomaticToolCalls);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("McpAccessService.ReadToolLimitsAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     internal async Task<McpServerSelection> ResolveAsync(McpInvocationScope scope, CancellationToken token)

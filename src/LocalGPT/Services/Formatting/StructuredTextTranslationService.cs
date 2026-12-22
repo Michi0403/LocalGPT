@@ -137,99 +137,107 @@ public sealed class StructuredTextTranslationService : IStructuredTextTranslatio
     /// <returns>The structured JSON translation result produced by the operation.</returns>
     public StructuredJsonTranslationResult TranslateJson(StructuredJsonTranslationRequest request)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        var text = request.Text ?? string.Empty;
-        var result = new StructuredJsonTranslationResult
+        try
         {
-            Status = "NoJson",
-            TranslatedText = text
-        };
-
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            result.Warnings.Add("No text was supplied.");
-            return result;
-        }
-
-        if (text.Length > Math.Max(1, runtimePolicy.GetInt("StructuredTextMaximumInputCharacters")))
-        {
-            result.Warnings.Add($"Input was truncated to {Math.Max(1, runtimePolicy.GetInt("StructuredTextMaximumInputCharacters")):n0} characters before structured JSON inspection.");
-            text = text[..Math.Max(1, runtimePolicy.GetInt("StructuredTextMaximumInputCharacters"))];
-        }
-
-        var maximumDocuments = Math.Max(1, request.MaximumDocuments);
-        var candidates = FindJsonCandidates(text, maximumDocuments);
-        if (candidates.Count == 0)
-        {
-            result.TranslatedText = text;
-            result.Warnings.Add("No complete standalone JSON object or array was detected.");
-            return result;
-        }
-
-        var replacements = new List<(int Start, int Length, string Replacement)>();
-        foreach (var candidate in candidates)
-        {
-            if (candidate.Length > Math.Max(1, runtimePolicy.GetInt("StructuredTextMaximumJsonDocumentCharacters")))
+            ArgumentNullException.ThrowIfNull(request);
+            var text = request.Text ?? string.Empty;
+            var result = new StructuredJsonTranslationResult
             {
-                result.Warnings.Add($"Skipped a JSON candidate longer than {Math.Max(1, runtimePolicy.GetInt("StructuredTextMaximumJsonDocumentCharacters")):n0} characters.");
-                continue;
+                Status = "NoJson",
+                TranslatedText = text
+            };
+
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                result.Warnings.Add("No text was supplied.");
+                return result;
             }
 
-            if (!LooksLikeCompleteAssessmentJson(candidate.Json))
-                continue;
-            try
+            if (text.Length > Math.Max(1, runtimePolicy.GetInt("StructuredTextMaximumInputCharacters")))
             {
-                using var document = JsonDocument.Parse(candidate.Json, documentOptions);
-                if (document.RootElement.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array))
-                    continue;
+                result.Warnings.Add($"Input was truncated to {Math.Max(1, runtimePolicy.GetInt("StructuredTextMaximumInputCharacters")):n0} characters before structured JSON inspection.");
+                text = text[..Math.Max(1, runtimePolicy.GetInt("StructuredTextMaximumInputCharacters"))];
+            }
 
-                var markdown = RenderElement(document.RootElement, 0, null);
-                var normalizedJson = JsonSerializer.Serialize(
-                    document.RootElement,
-                    new JsonSerializerOptions
-                    {
-                        WriteIndented = true,
-                        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-                    });
-                var translatedBlock = BuildTranslatedBlock(markdown, normalizedJson, request.IncludeRawJson);
-                var index = result.Documents.Count + 1;
-                result.Documents.Add(new StructuredJsonDocument
+            var maximumDocuments = Math.Max(1, request.MaximumDocuments);
+            var candidates = FindJsonCandidates(text, maximumDocuments);
+            if (candidates.Count == 0)
+            {
+                result.TranslatedText = text;
+                result.Warnings.Add("No complete standalone JSON object or array was detected.");
+                return result;
+            }
+
+            var replacements = new List<(int Start, int Length, string Replacement)>();
+            foreach (var candidate in candidates)
+            {
+                if (candidate.Length > Math.Max(1, runtimePolicy.GetInt("StructuredTextMaximumJsonDocumentCharacters")))
                 {
-                    Index = index,
-                    RootKind = document.RootElement.ValueKind.ToString(),
-                    Markdown = markdown,
-                    NormalizedJson = normalizedJson,
-                    StartIndex = candidate.Start,
-                    Length = candidate.Length
-                });
-                replacements.Add((candidate.Start, candidate.Length, translatedBlock));
-            }
-            catch (JsonException)
-            {
-                // A balanced brace sequence may still be ordinary prose or an incomplete model frame.
-                // It is deliberately left untouched and is not logged with content.
-            }
-        }
+                    result.Warnings.Add($"Skipped a JSON candidate longer than {Math.Max(1, runtimePolicy.GetInt("StructuredTextMaximumJsonDocumentCharacters")):n0} characters.");
+                    continue;
+                }
 
-        if (replacements.Count == 0)
-        {
-            result.TranslatedText = text;
-            result.Warnings.Add("Candidate blocks were found, but none contained valid JSON objects or arrays.");
+                if (!LooksLikeCompleteAssessmentJson(candidate.Json))
+                    continue;
+                try
+                {
+                    using var document = JsonDocument.Parse(candidate.Json, documentOptions);
+                    if (document.RootElement.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array))
+                        continue;
+
+                    var markdown = RenderElement(document.RootElement, 0, null);
+                    var normalizedJson = JsonSerializer.Serialize(
+                        document.RootElement,
+                        new JsonSerializerOptions
+                        {
+                            WriteIndented = true,
+                            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+                        });
+                    var translatedBlock = BuildTranslatedBlock(markdown, normalizedJson, request.IncludeRawJson);
+                    var index = result.Documents.Count + 1;
+                    result.Documents.Add(new StructuredJsonDocument
+                    {
+                        Index = index,
+                        RootKind = document.RootElement.ValueKind.ToString(),
+                        Markdown = markdown,
+                        NormalizedJson = normalizedJson,
+                        StartIndex = candidate.Start,
+                        Length = candidate.Length
+                    });
+                    replacements.Add((candidate.Start, candidate.Length, translatedBlock));
+                }
+                catch (JsonException)
+                {
+                    // A balanced brace sequence may still be ordinary prose or an incomplete model frame.
+                    // It is deliberately left untouched and is not logged with content.
+                }
+            }
+
+            if (replacements.Count == 0)
+            {
+                result.TranslatedText = text;
+                result.Warnings.Add("Candidate blocks were found, but none contained valid JSON objects or arrays.");
+                return result;
+            }
+
+            var builder = new StringBuilder(text);
+            foreach (var replacement in replacements.OrderByDescending(item => item.Start))
+            {
+                builder.Remove(replacement.Start, replacement.Length);
+                builder.Insert(replacement.Start, replacement.Replacement);
+            }
+
+            result.Succeeded = true;
+            result.Status = "Translated";
+            result.TranslatedText = builder.ToString();
+            logger.LogDebug("Translated {DocumentCount} standalone JSON document(s) into readable chat structure.", result.Documents.Count);
             return result;
         }
-
-        var builder = new StringBuilder(text);
-        foreach (var replacement in replacements.OrderByDescending(item => item.Start))
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            builder.Remove(replacement.Start, replacement.Length);
-            builder.Insert(replacement.Start, replacement.Replacement);
+            logger.LogError("StructuredTextTranslationService.TranslateJson failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
-
-        result.Succeeded = true;
-        result.Status = "Translated";
-        result.TranslatedText = builder.ToString();
-        logger.LogDebug("Translated {DocumentCount} standalone JSON document(s) into readable chat structure.", result.Documents.Count);
-        return result;
     }
 
     /// <summary>
@@ -346,15 +354,23 @@ public sealed class StructuredTextTranslationService : IStructuredTextTranslatio
     /// <summary>Consumes an optional Markdown heading prefix immediately before an assessment tag, preserving legacy formatting.</summary>
     private int GetAssessmentHeadingStart(string text, int cursor, int openStart)
     {
-        var lineStart = text.LastIndexOf('\n', Math.Max(0, openStart - 1)) + 1;
-        if (lineStart < cursor || openStart - lineStart > 8)
-            return openStart;
-        var pos = lineStart;
-        while (pos < openStart && pos - lineStart < 6 && text[pos] == '#') pos++;
-        if (pos == lineStart || pos == openStart || text[pos] is not (' ' or '\t'))
-            return openStart;
-        while (pos < openStart && text[pos] is ' ' or '\t') pos++;
-        return pos == openStart ? lineStart : openStart;
+        try
+        {
+            var lineStart = text.LastIndexOf('\n', Math.Max(0, openStart - 1)) + 1;
+            if (lineStart < cursor || openStart - lineStart > 8)
+                return openStart;
+            var pos = lineStart;
+            while (pos < openStart && pos - lineStart < 6 && text[pos] == '#') pos++;
+            if (pos == lineStart || pos == openStart || text[pos] is not (' ' or '\t'))
+                return openStart;
+            while (pos < openStart && text[pos] is ' ' or '\t') pos++;
+            return pos == openStart ? lineStart : openStart;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("StructuredTextTranslationService.GetAssessmentHeadingStart failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -363,39 +379,47 @@ public sealed class StructuredTextTranslationService : IStructuredTextTranslatio
     /// </summary>
     private bool TryFindAssessmentTag(string text, int from, bool closing, out int start, out int end, out string tag)
     {
-        var literalPrefix = closing ? "</localgpt-self-" : "<localgpt-self-";
-        var encodedPrefix = closing ? "&lt;/localgpt-self-" : "&lt;localgpt-self-";
-        start = -1;
-        end = -1;
-        tag = string.Empty;
-        while (from < text.Length)
+        try
         {
-            var literal = text.IndexOf(literalPrefix, from, StringComparison.OrdinalIgnoreCase);
-            var encoded = text.IndexOf(encodedPrefix, from, StringComparison.OrdinalIgnoreCase);
-            if (literal < 0 && encoded < 0)
-                return false;
-
-            var isEncoded = literal < 0 || (encoded >= 0 && encoded < literal);
-            start = isEncoded ? encoded : literal;
-            var nameStart = start + (isEncoded ? encodedPrefix.Length : literalPrefix.Length);
-            var suffix = isEncoded ? "&gt;" : ">";
-            const string shortName = "assessment";
-            const string annotatedName = "annotated-assessment";
-            var name = text.AsSpan(nameStart).StartsWith(annotatedName, StringComparison.OrdinalIgnoreCase)
-                ? annotatedName
-                : text.AsSpan(nameStart).StartsWith(shortName, StringComparison.OrdinalIgnoreCase)
-                    ? shortName
-                    : string.Empty;
-            end = nameStart + name.Length;
-            if (name.Length > 0 && text.AsSpan(end).StartsWith(suffix, StringComparison.OrdinalIgnoreCase))
+            var literalPrefix = closing ? "</localgpt-self-" : "<localgpt-self-";
+            var encodedPrefix = closing ? "&lt;/localgpt-self-" : "&lt;localgpt-self-";
+            start = -1;
+            end = -1;
+            tag = string.Empty;
+            while (from < text.Length)
             {
-                end += suffix.Length;
-                tag = "localgpt-self-" + name;
-                return true;
+                var literal = text.IndexOf(literalPrefix, from, StringComparison.OrdinalIgnoreCase);
+                var encoded = text.IndexOf(encodedPrefix, from, StringComparison.OrdinalIgnoreCase);
+                if (literal < 0 && encoded < 0)
+                    return false;
+
+                var isEncoded = literal < 0 || (encoded >= 0 && encoded < literal);
+                start = isEncoded ? encoded : literal;
+                var nameStart = start + (isEncoded ? encodedPrefix.Length : literalPrefix.Length);
+                var suffix = isEncoded ? "&gt;" : ">";
+                const string shortName = "assessment";
+                const string annotatedName = "annotated-assessment";
+                var name = text.AsSpan(nameStart).StartsWith(annotatedName, StringComparison.OrdinalIgnoreCase)
+                    ? annotatedName
+                    : text.AsSpan(nameStart).StartsWith(shortName, StringComparison.OrdinalIgnoreCase)
+                        ? shortName
+                        : string.Empty;
+                end = nameStart + name.Length;
+                if (name.Length > 0 && text.AsSpan(end).StartsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                {
+                    end += suffix.Length;
+                    tag = "localgpt-self-" + name;
+                    return true;
+                }
+                from = start + 1;
             }
-            from = start + 1;
+            return false;
         }
-        return false;
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("StructuredTextTranslationService.TryFindAssessmentTag failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -404,129 +428,169 @@ public sealed class StructuredTextTranslationService : IStructuredTextTranslatio
     /// </summary>
     private bool LooksLikeCompleteAssessmentJson(string json)
     {
-        if (json.Length < 2 || (json[0] != '{' && json[0] != '[') ||
-            (json[^1] != '}' && json[^1] != ']'))
-            return false;
-
-        Span<char> openings = stackalloc char[MaximumDepth];
-        var depth = 0;
-        var quoted = false;
-        var escaped = false;
-        var lineComment = false;
-        var blockComment = false;
-        for (var i = 0; i < json.Length; i++)
+        try
         {
-            var ch = json[i];
-            if (lineComment)
+            if (json.Length < 2 || (json[0] != '{' && json[0] != '[') ||
+                (json[^1] != '}' && json[^1] != ']'))
+                return false;
+
+            Span<char> openings = stackalloc char[MaximumDepth];
+            var depth = 0;
+            var quoted = false;
+            var escaped = false;
+            var lineComment = false;
+            var blockComment = false;
+            for (var i = 0; i < json.Length; i++)
             {
-                if (ch is '\r' or '\n') lineComment = false;
-                continue;
-            }
-            if (blockComment)
-            {
-                if (ch == '*' && i + 1 < json.Length && json[i + 1] == '/')
+                var ch = json[i];
+                if (lineComment)
                 {
-                    blockComment = false;
-                    i++;
+                    if (ch is '\r' or '\n') lineComment = false;
+                    continue;
                 }
-                continue;
+                if (blockComment)
+                {
+                    if (ch == '*' && i + 1 < json.Length && json[i + 1] == '/')
+                    {
+                        blockComment = false;
+                        i++;
+                    }
+                    continue;
+                }
+                if (quoted)
+                {
+                    if (escaped) escaped = false;
+                    else if (ch == '\\') escaped = true;
+                    else if (ch == '"') quoted = false;
+                    continue;
+                }
+                if (ch == '"') { quoted = true; continue; }
+                if (char.IsLetter(ch))
+                {
+                    // Outside strings JSON only knows true, false, null and number exponents. Marker text such as
+                    // [[TOURNAMENT_CONTINUE]] is rejected here instead of costing a thrown parser exception.
+                    var wordEnd = i;
+                    while (wordEnd < json.Length && (char.IsLetterOrDigit(json[wordEnd]) || json[wordEnd] == '_'))
+                        wordEnd++;
+                    var word = json.Substring(i, wordEnd - i);
+                    var exponent = (word.Length == 1 || (word.Length > 1 && word[1..].All(char.IsDigit)))
+                        && (word[0] is 'e' or 'E')
+                        && i > 0
+                        && (char.IsDigit(json[i - 1]) || json[i - 1] == '.');
+                    if (!exponent && word is not ("true" or "false" or "null"))
+                        return false;
+                    i = wordEnd - 1;
+                    continue;
+                }
+                if (ch == '/' && i + 1 < json.Length && json[i + 1] == '/')
+                {
+                    lineComment = true;
+                    i++;
+                    continue;
+                }
+                if (ch == '/' && i + 1 < json.Length && json[i + 1] == '*')
+                {
+                    blockComment = true;
+                    i++;
+                    continue;
+                }
+                if (ch is '{' or '[')
+                {
+                    if (depth == MaximumDepth) return false;
+                    openings[depth++] = ch;
+                }
+                else if (ch is '}' or ']')
+                {
+                    if (depth == 0 || (openings[--depth] == '{' ? ch != '}' : ch != ']'))
+                        return false;
+                    if (depth == 0 && i < json.Length - 1)
+                        return false;
+                }
             }
-            if (quoted)
-            {
-                if (escaped) escaped = false;
-                else if (ch == '\\') escaped = true;
-                else if (ch == '"') quoted = false;
-                continue;
-            }
-            if (ch == '"') { quoted = true; continue; }
-            if (char.IsLetter(ch))
-            {
-                // Outside strings JSON only knows true, false, null and number exponents. Marker text such as
-                // [[TOURNAMENT_CONTINUE]] is rejected here instead of costing a thrown parser exception.
-                var wordEnd = i;
-                while (wordEnd < json.Length && (char.IsLetterOrDigit(json[wordEnd]) || json[wordEnd] == '_'))
-                    wordEnd++;
-                var word = json.Substring(i, wordEnd - i);
-                var exponent = (word.Length == 1 || (word.Length > 1 && word[1..].All(char.IsDigit)))
-                    && (word[0] is 'e' or 'E')
-                    && i > 0
-                    && (char.IsDigit(json[i - 1]) || json[i - 1] == '.');
-                if (!exponent && word is not ("true" or "false" or "null"))
-                    return false;
-                i = wordEnd - 1;
-                continue;
-            }
-            if (ch == '/' && i + 1 < json.Length && json[i + 1] == '/')
-            {
-                lineComment = true;
-                i++;
-                continue;
-            }
-            if (ch == '/' && i + 1 < json.Length && json[i + 1] == '*')
-            {
-                blockComment = true;
-                i++;
-                continue;
-            }
-            if (ch is '{' or '[')
-            {
-                if (depth == MaximumDepth) return false;
-                openings[depth++] = ch;
-            }
-            else if (ch is '}' or ']')
-            {
-                if (depth == 0 || (openings[--depth] == '{' ? ch != '}' : ch != ']'))
-                    return false;
-                if (depth == 0 && i < json.Length - 1)
-                    return false;
-            }
+            return depth == 0 && !quoted && !blockComment;
         }
-        return depth == 0 && !quoted && !blockComment;
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("StructuredTextTranslationService.LooksLikeCompleteAssessmentJson failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Checks a bounded negative cache without persisting uploaded or model-owned content.</summary>
     private bool HasRejectedAssessmentJson(string json)
     {
-        var key = GetAssessmentJsonFingerprint(json);
-        lock (rejectedAssessmentJsonGate)
-            return rejectedAssessmentJson.Contains(key);
+        try
+        {
+            var key = GetAssessmentJsonFingerprint(json);
+            lock (rejectedAssessmentJsonGate)
+                return rejectedAssessmentJson.Contains(key);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("StructuredTextTranslationService.HasRejectedAssessmentJson failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Stores a bounded fingerprint only after System.Text.Json confirms invalid syntax.</summary>
     private void RememberRejectedAssessmentJson(string json)
     {
-        var key = GetAssessmentJsonFingerprint(json);
-        lock (rejectedAssessmentJsonGate)
+        try
         {
-            if (rejectedAssessmentJson.Count >= 512)
-                rejectedAssessmentJson.Clear();
-            rejectedAssessmentJson.Add(key);
+            var key = GetAssessmentJsonFingerprint(json);
+            lock (rejectedAssessmentJsonGate)
+            {
+                if (rejectedAssessmentJson.Count >= 512)
+                    rejectedAssessmentJson.Clear();
+                rejectedAssessmentJson.Add(key);
+            }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("StructuredTextTranslationService.RememberRejectedAssessmentJson failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
     /// <summary>Calculates a compact content fingerprint for repeated invalid display-only frames.</summary>
     private (ulong Fingerprint, int Length) GetAssessmentJsonFingerprint(string json)
     {
-        // Non-cryptographic FNV-1a is sufficient for a bounded display-only negative cache.
-        // It is never used for trust decisions, identities, file integrity, or authorization.
-        ulong hash = 14695981039346656037UL;
-        foreach (var ch in json)
+        try
         {
-            hash = unchecked((hash ^ ch) * 1099511628211UL);
+            // Non-cryptographic FNV-1a is sufficient for a bounded display-only negative cache.
+            // It is never used for trust decisions, identities, file integrity, or authorization.
+            ulong hash = 14695981039346656037UL;
+            foreach (var ch in json)
+            {
+                hash = unchecked((hash ^ ch) * 1099511628211UL);
+            }
+            return (hash, json.Length);
         }
-        return (hash, json.Length);
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("StructuredTextTranslationService.GetAssessmentJsonFingerprint failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Samples invalid assessment diagnostics without emitting private model text or recurring exceptions.</summary>
     private void ReportInvalidAssessment(string reason, int payloadLength, int sourceLength, JsonException? exception)
     {
-        var count = Interlocked.Increment(ref invalidAssessmentCount);
-        if (count != 1 && count % 256 != 0)
-            return;
+        try
+        {
+            var count = Interlocked.Increment(ref invalidAssessmentCount);
+            if (count != 1 && count % 256 != 0)
+                return;
 
-        logger.LogWarning(
-            "LocalGPT assessment display received an unparseable payload: reason={Reason}, occurrence={Occurrence}, payloadCharacters={PayloadLength}, transcriptCharacters={SourceLength}, jsonLine={JsonLine}, jsonBytePosition={JsonBytePosition}. Content omitted; rendered as inert source.",
-            reason, count, payloadLength, sourceLength, exception?.LineNumber, exception?.BytePositionInLine);
+            logger.LogWarning(
+                "LocalGPT assessment display received an unparseable payload: reason={Reason}, occurrence={Occurrence}, payloadCharacters={PayloadLength}, transcriptCharacters={SourceLength}, jsonLine={JsonLine}, jsonBytePosition={JsonBytePosition}. Content omitted; rendered as inert source.",
+                reason, count, payloadLength, sourceLength, exception?.LineNumber, exception?.BytePositionInLine);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("StructuredTextTranslationService.ReportInvalidAssessment failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>

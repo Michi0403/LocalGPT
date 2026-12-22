@@ -88,6 +88,7 @@
     </BodyContentTemplate>
 </DxPopup>
 @code {
+    /// <summary>Provides the team presets available for matching.</summary>
     [Parameter] public IReadOnlyList<OrganicCouncilTeamDefinition> Teams { get; set; } = [];
     [Parameter] public IReadOnlyList<ProviderModelReference> Routes { get; set; } = [];
     [Parameter] public EventCallback<OrganicCouncilTeamDefinition> OpenTeam { get; set; }
@@ -97,10 +98,18 @@
 
     protected override void OnParametersSet()
     {
-        if (OpenOnArrival && !opened && Teams.Count > 0)
+        try
         {
-            opened = true;
-            Show();
+            if (OpenOnArrival && !opened && Teams.Count > 0)
+            {
+                opened = true;
+                Show();
+            }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilPresetFinder.OnParametersSet failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
@@ -114,87 +123,129 @@
 
     private void Show()
     {
-        opened = true;
-        platforms = Evidence.EvidencePlatforms();
-        // Use the reference with the greatest coverage of installed tags, without guessing the user's hardware.
-        platform = platforms.FirstOrDefault(x => x == platform) ?? platforms
-            .OrderByDescending(key => Evidence.Results?.Models.Where(m => m.Platform == key && m.Recovery is null &&
-                Routes.Any(route => route.IsReachable && route.IsLocal && route.CanParticipateInChat &&
-                    string.Equals(route.ProviderKind, ProviderModelKinds.Ollama, StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(route.ModelName, m.Model, StringComparison.OrdinalIgnoreCase)))
-                .Select(m => m.Model).Distinct(StringComparer.OrdinalIgnoreCase).Count() ?? 0)
-            .FirstOrDefault() ?? "";
-        consent = false;
-        Compare();
-        visible = true;
+        try
+        {
+            opened = true;
+            platforms = Evidence.EvidencePlatforms();
+            // Use the reference with the greatest coverage of installed tags, without guessing the user's hardware.
+            platform = platforms.FirstOrDefault(x => x == platform) ?? platforms
+                .OrderByDescending(key => Evidence.Results?.Models.Where(m => m.Platform == key && m.Recovery is null &&
+                    Routes.Any(route => route.IsReachable && route.IsLocal && route.CanParticipateInChat &&
+                        string.Equals(route.ProviderKind, ProviderModelKinds.Ollama, StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(route.ModelName, m.Model, StringComparison.OrdinalIgnoreCase)))
+                    .Select(m => m.Model).Distinct(StringComparer.OrdinalIgnoreCase).Count() ?? 0)
+                .FirstOrDefault() ?? "";
+            consent = false;
+            Compare();
+            visible = true;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilPresetFinder.Show failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void Compare()
     {
-        matches = Teams.Where(t => !t.IsDeleted).Select(team => new Match(team,
-            team.Roles.Index().Where(r => r.Item.HumanParticipationMode != HumanParticipationMode.HumanOnly).Select(entry =>
-            {
-                var role = entry.Item;
-                var picks = Evidence.RoleEvidence(team.Key, role, platform, Routes)
-                    .Where(p => p.Eligible && p.Passed > 0)
-                    .DistinctBy(p => p.Model.ModelName, StringComparer.OrdinalIgnoreCase).ToArray();
-                var count = Math.Max(1, role.MaximumAiParticipants);
-                var fill = role.AssignedModelKeys.Count == 0 &&
-                    (role.AiSelectionMode is CouncilRoleAiSelectionMode.AllSelected or CouncilRoleAiSelectionMode.RandomRange) &&
-                    string.IsNullOrWhiteSpace(role.PairedRole) &&
-                    !team.Roles.Any(r => string.Equals(r.PairedRole, role.Role, StringComparison.OrdinalIgnoreCase)) &&
-                    picks.Length >= Math.Max(1, role.MinimumAiParticipants) && role.MinimumAiParticipants > 0;
-                return new Fit(entry.Index, role, picks, count, fill);
-            }).ToArray()))
-            .OrderByDescending(m => m.Team.IsEnabled)
-            .ThenByDescending(m => m.Roles.Any(r => r.Fill))
-            .ThenByDescending(m => m.Roles.Count(r => r.Fill) / (double)Math.Max(1, m.Roles.Length))
-            .ThenByDescending(m => m.Roles.Where(r => r.Fill).SelectMany(r => r.Options.Take(r.Count))
-                .Select(p => (p.First + 1d) / (p.Graded + 2d)).DefaultIfEmpty().Average())
-            .ThenBy(m => m.Roles.Length).ToArray();
-        status = $"{matches.Length} presets compared · {Routes.Count} routes · results through {Evidence.Results?.Through:yyyy-MM-dd}. No teams changed.";
+        try
+        {
+            matches = Teams.Where(t => !t.IsDeleted).Select(team => new Match(team,
+                team.Roles.Index().Where(r => r.Item.HumanParticipationMode != HumanParticipationMode.HumanOnly).Select(entry =>
+                {
+                    var role = entry.Item;
+                    var picks = Evidence.RoleEvidence(team.Key, role, platform, Routes)
+                        .Where(p => p.Eligible && p.Passed > 0)
+                        .DistinctBy(p => p.Model.ModelName, StringComparer.OrdinalIgnoreCase).ToArray();
+                    var count = Math.Max(1, role.MaximumAiParticipants);
+                    var fill = role.AssignedModelKeys.Count == 0 &&
+                        (role.AiSelectionMode is CouncilRoleAiSelectionMode.AllSelected or CouncilRoleAiSelectionMode.RandomRange) &&
+                        string.IsNullOrWhiteSpace(role.PairedRole) &&
+                        !team.Roles.Any(r => string.Equals(r.PairedRole, role.Role, StringComparison.OrdinalIgnoreCase)) &&
+                        picks.Length >= Math.Max(1, role.MinimumAiParticipants) && role.MinimumAiParticipants > 0;
+                    return new Fit(entry.Index, role, picks, count, fill);
+                }).ToArray()))
+                .OrderByDescending(m => m.Team.IsEnabled)
+                .ThenByDescending(m => m.Roles.Any(r => r.Fill))
+                .ThenByDescending(m => m.Roles.Count(r => r.Fill) / (double)Math.Max(1, m.Roles.Length))
+                .ThenByDescending(m => m.Roles.Where(r => r.Fill).SelectMany(r => r.Options.Take(r.Count))
+                    .Select(p => (p.First + 1d) / (p.Graded + 2d)).DefaultIfEmpty().Average())
+                .ThenBy(m => m.Roles.Length).ToArray();
+            status = $"{matches.Length} presets compared · {Routes.Count} routes · results through {Evidence.Results?.Through:yyyy-MM-dd}. No teams changed.";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilPresetFinder.Compare failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task StageAsync(Match match)
     {
-        if (!OpenTeam.HasDelegate || !matches.Contains(match) || !Teams.Contains(match.Team) || busy) return;
-        var draft = System.Text.Json.JsonSerializer.Deserialize<OrganicCouncilTeamDefinition>(
-            System.Text.Json.JsonSerializer.Serialize(match.Team))!;
-        foreach (var fit in match.Roles.Where(r => r.Fill))
+        try
         {
-            var role = draft.Roles[fit.Index];
-            var picks = fit.Options.Take(fit.Count).Select(p => p.Model.SelectionKey).ToList();
-            if (picks.Any(k => !Routes.Any(r => r.SelectionKey == k && r.IsReachable)))
+            if (!OpenTeam.HasDelegate || !matches.Contains(match) || !Teams.Contains(match.Team) || busy) return;
+            var draft = System.Text.Json.JsonSerializer.Deserialize<OrganicCouncilTeamDefinition>(
+                System.Text.Json.JsonSerializer.Serialize(match.Team))!;
+            foreach (var fit in match.Roles.Where(r => r.Fill))
             {
-                Compare();
-                return;
+                var role = draft.Roles[fit.Index];
+                var picks = fit.Options.Take(fit.Count).Select(p => p.Model.SelectionKey).ToList();
+                if (picks.Any(k => !Routes.Any(r => r.SelectionKey == k && r.IsReachable)))
+                {
+                    Compare();
+                    return;
+                }
+                role.AssignedModelKeys = picks;
+                role.AiSelectionMode = role.AiSelectionMode == CouncilRoleAiSelectionMode.RandomRange
+                    ? CouncilRoleAiSelectionMode.AssignedModelsRandomRange : CouncilRoleAiSelectionMode.AssignedModels;
+                if (string.IsNullOrWhiteSpace(role.BenchmarkRoleKey))
+                    role.BenchmarkRoleKey = $"council/{match.Team.Key}/{role.Role}";
+                foreach (var step in draft.WorkflowSteps.Where(s => s.Role == role.Role && string.IsNullOrEmpty(s.ZergEvidencePlatform)))
+                    step.ZergEvidencePlatform = platform;
             }
-            role.AssignedModelKeys = picks;
-            role.AiSelectionMode = role.AiSelectionMode == CouncilRoleAiSelectionMode.RandomRange
-                ? CouncilRoleAiSelectionMode.AssignedModelsRandomRange : CouncilRoleAiSelectionMode.AssignedModels;
-            if (string.IsNullOrWhiteSpace(role.BenchmarkRoleKey))
-                role.BenchmarkRoleKey = $"council/{match.Team.Key}/{role.Role}";
-            foreach (var step in draft.WorkflowSteps.Where(s => s.Role == role.Role && string.IsNullOrEmpty(s.ZergEvidencePlatform)))
-                step.ZergEvidencePlatform = platform;
+            visible = false;
+            await OpenTeam.InvokeAsync(draft);
         }
-        visible = false;
-        await OpenTeam.InvokeAsync(draft);
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilPresetFinder.StageAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task RefreshAsync()
     {
-        if (!consent || busy) return;
-        busy = true;
         try
         {
-            var message = await Evidence.RefreshGridAsync(lifetime.Token);
-            if (!visible || lifetime.IsCancellationRequested) return;
-            Show();
-            status = message + " " + status;
+            if (!consent || busy) return;
+            busy = true;
+            try
+            {
+                var message = await Evidence.RefreshGridAsync(lifetime.Token);
+                if (!visible || lifetime.IsCancellationRequested) return;
+                Show();
+                status = message + " " + status;
+            }
+            catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+            finally { busy = consent = false; }
         }
-        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-        finally { busy = consent = false; }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilPresetFinder.RefreshAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+    public void Dispose() {
+        try
+        {
+            lifetime.Cancel(); lifetime.Dispose();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilPresetFinder.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

@@ -121,12 +121,20 @@ namespace LocalGPT.Components.Pages
 
     private Task ConfirmOllamaListenerStopAsync(OllamaProcessInfo listener)
     {
-        if (pendingOllamaStop != listener)
-            return Task.CompletedTask;
-        pendingOllamaStop = null;
-        return RunOllamaProcessActionAsync(
-            cancellationToken => OllamaProcesses.StopListenerAsync(listener, cancellationToken),
-            $"Stop Ollama PID {listener.ProcessId}");
+        try
+        {
+            if (pendingOllamaStop != listener)
+                return Task.CompletedTask;
+            pendingOllamaStop = null;
+            return RunOllamaProcessActionAsync(
+                cancellationToken => OllamaProcesses.StopListenerAsync(listener, cancellationToken),
+                $"Stop Ollama PID {listener.ProcessId}");
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("Install.ConfirmOllamaListenerStopAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Runs an Ollama action and refreshes the visible process and provider status.</summary>
@@ -1199,24 +1207,52 @@ namespace LocalGPT.Components.Pages
     /// <returns>Status text for the host row.</returns>
     private string HostTestStatus(string? endpoint)
     {
-        if (!hostTestResults.TryGetValue(endpoint?.Trim() ?? string.Empty, out var result))
-            return string.Empty;
-        var verdict = result.Ok
-            ? T("Install.HostTest.Reachable", "Reachable")
-            : T("Install.HostTest.Unreachable", "Not reachable");
-        return $"{verdict} · {result.CheckedAt:HH:mm:ss}" + (result.Ok || string.IsNullOrWhiteSpace(result.Message) ? string.Empty : " · " + result.Message);
+        try
+        {
+            if (!hostTestResults.TryGetValue(endpoint?.Trim() ?? string.Empty, out var result))
+                return string.Empty;
+            var verdict = result.Ok
+                ? T("Install.HostTest.Reachable", "Reachable")
+                : T("Install.HostTest.Unreachable", "Not reachable");
+            return $"{verdict} · {result.CheckedAt:HH:mm:ss}" + (result.Ok || string.IsNullOrWhiteSpace(result.Message) ? string.Empty : " · " + result.Message);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("Install.HostTestStatus failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Returns whether the last test of a host row succeeded; null when it was not tested yet.</summary>
     /// <param name="endpoint">Endpoint text of the host row.</param>
     /// <returns>The last outcome or null.</returns>
     private bool? HostTestOk(string? endpoint)
-        => hostTestResults.TryGetValue(endpoint?.Trim() ?? string.Empty, out var result) ? result.Ok : null;
+    {
+        try
+        {
+            return hostTestResults.TryGetValue(endpoint?.Trim() ?? string.Empty, out var result) ? result.Ok : null;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("Install.HostTestOk failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>Caption of an additional provider host group: the endpoint, or a placeholder for a new empty row.</summary>
     /// <param name="endpoint">Endpoint text of the host row.</param>
     /// <returns>The group caption.</returns>
     private string HostGroupCaption(string? endpoint)
-        => string.IsNullOrWhiteSpace(endpoint) ? T("Install.HostGroup.New", "New host") : endpoint.Trim();
+    {
+        try
+        {
+            return string.IsNullOrWhiteSpace(endpoint) ? T("Install.HostGroup.New", "New host") : endpoint.Trim();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("Install.HostGroupCaption failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     }
 }

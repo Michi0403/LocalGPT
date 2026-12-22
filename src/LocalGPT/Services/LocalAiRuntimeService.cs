@@ -61,8 +61,16 @@ public sealed partial class LocalAiRuntimeService(
 
     private void ReportInstallProgress(IProgress<string>? progress, string message)
     {
-        console.PublishOperatorMessage(message);
-        progress?.Report(message);
+        try
+        {
+            console.PublishOperatorMessage(message);
+            progress?.Report(message);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalAiRuntimeService.ReportInstallProgress failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <inheritdoc />
@@ -108,7 +116,18 @@ public sealed partial class LocalAiRuntimeService(
         };
 
     /// <inheritdoc />
-    public bool SupportsModelCapability(LocalAiCapability capability) => builtInModelAdapters.ContainsKey(capability);
+    public bool SupportsModelCapability(LocalAiCapability capability)
+    {
+        try
+        {
+            return builtInModelAdapters.ContainsKey(capability);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalAiRuntimeService.SupportsModelCapability failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     /// <summary>
     /// Defines the runtime policy profile key constant used by <see cref="LocalAiRuntimeService"/> so callers and internal logic share the same stable value.
     /// </summary>
@@ -553,6 +572,8 @@ public sealed partial class LocalAiRuntimeService(
     private async Task PinInstalledTorchAsync(LocalAiPackageProfile profile, string guidance, IProgress<string>? progress,
         CancellationToken cancellationToken)
     {
+        try
+        {
         var executable = GetManagedPythonExecutable();
         var environmentPath = ResolveEnvironmentPath(CurrentConfig());
         ReportInstallProgress(progress, "Checking the managed PyTorch installation…");
@@ -563,26 +584,40 @@ public sealed partial class LocalAiRuntimeService(
         if (check.ExitCode != 0 || version is null || !Regex.IsMatch(version, @"\A[0-9][A-Za-z0-9.+!_-]{0,127}\z", RegexOptions.CultureInvariant))
             throw new InvalidOperationException(guidance);
         profile.Packages.Add($"torch=={version}");
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalAiRuntimeService.PinInstalledTorchAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Identifies the next setup step from the current runtime status.</summary>
     private string GetRuntimeSetupGuidance(LocalAiRuntimeStatus status)
     {
-        if (status.UseIsolatedWorker)
-            return status.RestartRequired ? "Finish active jobs and restart LocalGPT before probing again." :
-                status.VirtualEnvironmentExists ? "Use Probe Python runtime to check the selected device and managed packages." :
-                "Create the managed Python environment in Install → Local AI runtimes, install PyTorch for this device and probe again.";
-        if ((!status.PythonExecutableExists || !status.PythonRuntimeLibraryExists) && status.VirtualEnvironmentExists)
-            return "For an existing environment, enable Run each media job in a separate process, save the policy and probe again. Otherwise configure the Python shared library.";
-        if (!status.PythonExecutableExists || !status.PythonRuntimeLibraryExists)
-            return "Open /install → Local AI runtimes and detect and configure a compatible Python installation. The executable and shared runtime library must both be available.";
-        if (!status.VirtualEnvironmentExists)
-            return "Create the managed Python environment in /install → Local AI runtimes. Install the PyTorch profile for your hardware and the package profile for your task.";
-        if (!status.PythonNetAvailable)
-            return "Check the LocalGPT installation for its Python.NET runtime component, then probe Python.NET again.";
-        if (status.RestartRequired)
-            return "Wait for active jobs to finish, then restart LocalGPT and probe Python.NET again to verify the new configuration.";
-        return "Run Probe Python.NET in /install → Local AI runtimes to verify the active Python and PyTorch device before using an image, video or speech model.";
+        try
+        {
+            if (status.UseIsolatedWorker)
+                return status.RestartRequired ? "Finish active jobs and restart LocalGPT before probing again." :
+                    status.VirtualEnvironmentExists ? "Use Probe Python runtime to check the selected device and managed packages." :
+                    "Create the managed Python environment in Install → Local AI runtimes, install PyTorch for this device and probe again.";
+            if ((!status.PythonExecutableExists || !status.PythonRuntimeLibraryExists) && status.VirtualEnvironmentExists)
+                return "For an existing environment, enable Run each media job in a separate process, save the policy and probe again. Otherwise configure the Python shared library.";
+            if (!status.PythonExecutableExists || !status.PythonRuntimeLibraryExists)
+                return "Open /install → Local AI runtimes and detect and configure a compatible Python installation. The executable and shared runtime library must both be available.";
+            if (!status.VirtualEnvironmentExists)
+                return "Create the managed Python environment in /install → Local AI runtimes. Install the PyTorch profile for your hardware and the package profile for your task.";
+            if (!status.PythonNetAvailable)
+                return "Check the LocalGPT installation for its Python.NET runtime component, then probe Python.NET again.";
+            if (status.RestartRequired)
+                return "Wait for active jobs to finish, then restart LocalGPT and probe Python.NET again to verify the new configuration.";
+            return "Run Probe Python.NET in /install → Local AI runtimes to verify the active Python and PyTorch device before using an image, video or speech model.";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalAiRuntimeService.GetRuntimeSetupGuidance failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Returns the package profiles available on the current platform.</summary>
@@ -664,24 +699,32 @@ public sealed partial class LocalAiRuntimeService(
     /// <returns>The collection produced by the operation.</returns>
     public IReadOnlyList<LocalAiModelInstallation> GetInstalledModels()
     {
-        var modelRoot = ResolveModelRoot(CurrentConfig());
-        var manifests = Path.Combine(modelRoot, ".localgpt", "manifests");
-        var result = new List<LocalAiModelInstallation>();
-        foreach (var file in Directory.Exists(manifests) ? Directory.EnumerateFiles(manifests, "*.json", SearchOption.TopDirectoryOnly) : Array.Empty<string>())
+        try
         {
-            try
+            var modelRoot = ResolveModelRoot(CurrentConfig());
+            var manifests = Path.Combine(modelRoot, ".localgpt", "manifests");
+            var result = new List<LocalAiModelInstallation>();
+            foreach (var file in Directory.Exists(manifests) ? Directory.EnumerateFiles(manifests, "*.json", SearchOption.TopDirectoryOnly) : Array.Empty<string>())
             {
-                var model = JsonSerializer.Deserialize<LocalAiModelInstallation>(File.ReadAllText(file), JsonOptions);
-                if (model is not null && !string.IsNullOrWhiteSpace(model.InstallationId) && Directory.Exists(model.LocalPath) && platform.IsSameOrDescendantPath(modelRoot, model.LocalPath))
-                    result.Add(model);
+                try
+                {
+                    var model = JsonSerializer.Deserialize<LocalAiModelInstallation>(File.ReadAllText(file), JsonOptions);
+                    if (model is not null && !string.IsNullOrWhiteSpace(model.InstallationId) && Directory.Exists(model.LocalPath) && platform.IsSameOrDescendantPath(modelRoot, model.LocalPath))
+                        result.Add(model);
+                }
+                catch (Exception exception)
+                {
+                    logger.LogWarning("Skipped an unreadable local-AI model manifest after {ExceptionType}; exception text, path and model identity were omitted from logs.", exception.GetType().Name);
+                }
             }
-            catch (Exception exception)
-            {
-                logger.LogWarning("Skipped an unreadable local-AI model manifest after {ExceptionType}; exception text, path and model identity were omitted from logs.", exception.GetType().Name);
-            }
+            AddLinkedModels(modelRoot, result);
+            return result.OrderByDescending(item => item.InstalledAtUtc).ToList();
         }
-        AddLinkedModels(modelRoot, result);
-        return result.OrderByDescending(item => item.InstalledAtUtc).ToList();
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalAiRuntimeService.GetInstalledModels failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -806,6 +849,8 @@ public sealed partial class LocalAiRuntimeService(
         }
         catch
         {
+            logger.LogError("LocalAiRuntimeService.InstallModelAsync failed.");
+
             if (promotedToModelRoot)
                 TryDeleteDirectory(localPath);
             throw;
@@ -1097,31 +1142,39 @@ public sealed partial class LocalAiRuntimeService(
     /// <inheritdoc />
     public async Task<LocalAiRuntimeJobResult> GenerateAudioAsync(LocalAiAudioGenerationRequest request, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        if (string.IsNullOrWhiteSpace(request.Text) || request.Text.Length > 2000)
-            throw new ArgumentException("Audio input must contain between 1 and 2000 characters.", nameof(request));
-
-        await EnsureRuntimePolicyLoadedAsync(cancellationToken).ConfigureAwait(false);
-        var model = FindInstallation(request.ModelInstallationId);
-        if (!model.Capabilities.Contains(LocalAiCapability.SpeechSynthesis) && !model.Capabilities.Contains(LocalAiCapability.AudioGeneration))
-            throw new InvalidOperationException("Choose a model verified for speech synthesis or audio generation in /install → Local AI runtimes.");
-
-        var config = CurrentConfig();
-        var result = await python.ExecuteAsync(new LocalAiRuntimeJobRequest
+        try
         {
-            Operation = "audio_generate",
-            IsolatedPython = CurrentConfig().UseIsolatedWorker,
-            ModelInstallationId = model.InstallationId,
-            ManagedWorkerExecutable = GetManagedPythonExecutable(),
-            Parameters = new Dictionary<string, object?>
+            ArgumentNullException.ThrowIfNull(request);
+            if (string.IsNullOrWhiteSpace(request.Text) || request.Text.Length > 2000)
+                throw new ArgumentException("Audio input must contain between 1 and 2000 characters.", nameof(request));
+
+            await EnsureRuntimePolicyLoadedAsync(cancellationToken).ConfigureAwait(false);
+            var model = FindInstallation(request.ModelInstallationId);
+            if (!model.Capabilities.Contains(LocalAiCapability.SpeechSynthesis) && !model.Capabilities.Contains(LocalAiCapability.AudioGeneration))
+                throw new InvalidOperationException("Choose a model verified for speech synthesis or audio generation in /install → Local AI runtimes.");
+
+            var config = CurrentConfig();
+            var result = await python.ExecuteAsync(new LocalAiRuntimeJobRequest
             {
-                ["model_path"] = model.LocalPath,
-                ["trust_remote_code"] = model.TrustRemoteCode,
-                ["device"] = config.DefaultDevice,
-                ["text"] = request.Text
-            }
-        }, cancellationToken).ConfigureAwait(false);
-        return await PublishGeneratedArtifactAsync(result, "localgpt-audio.wav", cancellationToken).ConfigureAwait(false);
+                Operation = "audio_generate",
+                IsolatedPython = CurrentConfig().UseIsolatedWorker,
+                ModelInstallationId = model.InstallationId,
+                ManagedWorkerExecutable = GetManagedPythonExecutable(),
+                Parameters = new Dictionary<string, object?>
+                {
+                    ["model_path"] = model.LocalPath,
+                    ["trust_remote_code"] = model.TrustRemoteCode,
+                    ["device"] = config.DefaultDevice,
+                    ["text"] = request.Text
+                }
+            }, cancellationToken).ConfigureAwait(false);
+            return await PublishGeneratedArtifactAsync(result, "localgpt-audio.wav", cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalAiRuntimeService.GenerateAudioAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -1571,42 +1624,50 @@ public sealed partial class LocalAiRuntimeService(
 
     private async Task ReportSnapshotDownloadProgressAsync(Task download, string incomingPath, IProgress<string> progress, CancellationToken cancellationToken)
     {
-        long previousMebibytes = 0;
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
         try
         {
-            while (!download.IsCompleted)
+            long previousMebibytes = 0;
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+            try
             {
-                var tick = timer.WaitForNextTickAsync(cancellationToken).AsTask();
-                if (await Task.WhenAny(download, tick).ConfigureAwait(false) == download ||
-                    !await tick.ConfigureAwait(false))
-                    return;
+                while (!download.IsCompleted)
+                {
+                    var tick = timer.WaitForNextTickAsync(cancellationToken).AsTask();
+                    if (await Task.WhenAny(download, tick).ConfigureAwait(false) == download ||
+                        !await tick.ConfigureAwait(false))
+                        return;
 
-                try
-                {
-                    var bytes = new DirectoryInfo(incomingPath)
-                        .EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint })
-                        .Sum(file => file.Length);
-                    var mebibytes = bytes / (1024 * 1024);
-                    if (mebibytes == previousMebibytes)
-                        continue;
+                    try
+                    {
+                        var bytes = new DirectoryInfo(incomingPath)
+                            .EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint })
+                            .Sum(file => file.Length);
+                        var mebibytes = bytes / (1024 * 1024);
+                        if (mebibytes == previousMebibytes)
+                            continue;
 
-                    ReportInstallProgress(progress, $"Downloading the Hugging Face model snapshot… {mebibytes:N0} MiB staged.");
-                    previousMebibytes = mebibytes;
-                }
-                catch (IOException)
-                {
-                    // The downloader may move a staged file while it is being counted.
-                }
-                catch (UnauthorizedAccessException)
-                {
-                    // Progress is advisory. The bridge reports any installation failure.
+                        ReportInstallProgress(progress, $"Downloading the Hugging Face model snapshot… {mebibytes:N0} MiB staged.");
+                        previousMebibytes = mebibytes;
+                    }
+                    catch (IOException)
+                    {
+                        // The downloader may move a staged file while it is being counted.
+                    }
+                    catch (UnauthorizedAccessException)
+                    {
+                        // Progress is advisory. The bridge reports any installation failure.
+                    }
                 }
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // The caller awaits the bridge so it can stop before the staging directory is cleaned up.
+            }
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            // The caller awaits the bridge so it can stop before the staging directory is cleaned up.
+            logger.LogError("LocalAiRuntimeService.ReportSnapshotDownloadProgressAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
@@ -2345,12 +2406,20 @@ public sealed partial class LocalAiRuntimeService(
     /// <inheritdoc />
     public string GetManagedPythonExecutable()
     {
-        var environmentPath = ResolveEnvironmentPath(CurrentConfig());
-        var executable = ResolveEnvironmentPython(environmentPath);
-        executable = RequireExistingFile(executable, "Managed environment Python executable. Create the environment in Install → Toolchains");
-        if (!platform.IsCompatiblePythonBinary(executable))
-            throw new InvalidOperationException("Recreate the managed Python environment with an arm64 or universal interpreter on Apple silicon.");
-        return executable;
+        try
+        {
+            var environmentPath = ResolveEnvironmentPath(CurrentConfig());
+            var executable = ResolveEnvironmentPython(environmentPath);
+            executable = RequireExistingFile(executable, "Managed environment Python executable. Create the environment in Install → Toolchains");
+            if (!platform.IsCompatiblePythonBinary(executable))
+                throw new InvalidOperationException("Recreate the managed Python environment with an arm64 or universal interpreter on Apple silicon.");
+            return executable;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalAiRuntimeService.GetManagedPythonExecutable failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
 
@@ -2494,26 +2563,34 @@ public sealed partial class LocalAiRuntimeService(
 
     private async Task<string> ReadPackageOutputAsync(StreamReader output, string operation, IProgress<string>? progress, CancellationToken cancellationToken)
     {
-        var text = new StringBuilder();
-        string? previousPhase = null;
-        while (await output.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line)
+        try
         {
-            text.AppendLine(line);
-            var phase = line.TrimStart();
-            var status = phase switch
+            var text = new StringBuilder();
+            string? previousPhase = null;
+            while (await output.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line)
             {
-                _ when phase.StartsWith("Downloading ", StringComparison.Ordinal) => "Downloading packages",
-                _ when phase.StartsWith("Building wheel for ", StringComparison.Ordinal) => "Building packages",
-                _ when phase.StartsWith("Installing collected packages", StringComparison.Ordinal) => "Installing packages",
-                _ => null
-            };
-            if (status is not null && status != previousPhase)
-            {
-                ReportInstallProgress(progress, $"{status} for {operation}…");
-                previousPhase = status;
+                text.AppendLine(line);
+                var phase = line.TrimStart();
+                var status = phase switch
+                {
+                    _ when phase.StartsWith("Downloading ", StringComparison.Ordinal) => "Downloading packages",
+                    _ when phase.StartsWith("Building wheel for ", StringComparison.Ordinal) => "Building packages",
+                    _ when phase.StartsWith("Installing collected packages", StringComparison.Ordinal) => "Installing packages",
+                    _ => null
+                };
+                if (status is not null && status != previousPhase)
+                {
+                    ReportInstallProgress(progress, $"{status} for {operation}…");
+                    previousPhase = status;
+                }
             }
+            return text.ToString();
         }
-        return text.ToString();
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalAiRuntimeService.ReadPackageOutputAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>

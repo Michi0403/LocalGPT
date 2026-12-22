@@ -280,7 +280,7 @@ public sealed partial class WindowsHardwarePlatformProbeService(ILogger<WindowsH
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(WindowsHardwarePlatformProbeService), nameof(InferVendor), exception);
+            logger.LogError("WindowsHardwarePlatformProbeService.InferVendor failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -568,7 +568,7 @@ public sealed class UnixHardwarePlatformProbeService(ILogger<UnixHardwarePlatfor
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(UnixHardwarePlatformProbeService), nameof(ProbeMacDisplaysAsync), exception);
+            logger.LogError("UnixHardwarePlatformProbeService.ProbeMacDisplaysAsync failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -597,7 +597,7 @@ public sealed class UnixHardwarePlatformProbeService(ILogger<UnixHardwarePlatfor
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(UnixHardwarePlatformProbeService), nameof(ParseMemoryBytes), exception);
+            logger.LogError("UnixHardwarePlatformProbeService.ParseMemoryBytes failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -747,7 +747,7 @@ public sealed class UnixHardwarePlatformProbeService(ILogger<UnixHardwarePlatfor
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(UnixHardwarePlatformProbeService), nameof(InferVendor), exception);
+            logger.LogError("UnixHardwarePlatformProbeService.InferVendor failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }

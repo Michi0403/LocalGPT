@@ -302,19 +302,27 @@ public sealed class CouncilSpoolerService : ICouncilSpoolerService, IDisposable
     /// <returns>Retained Council headers ordered by status and update time.</returns>
     public IReadOnlyList<CouncilSpoolerRunSummary> GetRecentSummaries(int take = 50)
     {
-        lock (mutationGate)
+        try
         {
-            var running = vocabulary.Get().CouncilSpoolerRunning;
-            return runs.Values.OrderByDescending(item => item.Status == running)
-                .ThenByDescending(item => item.UpdatedAtUtc)
-                .Take(Math.Clamp(take, 1, QueryParameters.CouncilSpoolerMaximum))
-                .Select(item => new CouncilSpoolerRunSummary
-                {
-                    RunId = item.RunId, ChatRunId = item.ChatRunId, StartedAtUtc = item.StartedAtUtc,
-                    ProjectId = item.ProjectId, ProjectRevisionId = item.ProjectRevisionId,
-                    CoordinatedSourceWork = item.CoordinatedSourceWork, DevelopmentArtifactVerified = item.DevelopmentArtifactVerified,
-                    Status = item.Status, Phase = item.Phase, CouncilTeamKey = item.CouncilTeamKey, RecordedStepCount = item.Steps.Count
-                }).ToList();
+            lock (mutationGate)
+            {
+                var running = vocabulary.Get().CouncilSpoolerRunning;
+                return runs.Values.OrderByDescending(item => item.Status == running)
+                    .ThenByDescending(item => item.UpdatedAtUtc)
+                    .Take(Math.Clamp(take, 1, QueryParameters.CouncilSpoolerMaximum))
+                    .Select(item => new CouncilSpoolerRunSummary
+                    {
+                        RunId = item.RunId, ChatRunId = item.ChatRunId, StartedAtUtc = item.StartedAtUtc,
+                        ProjectId = item.ProjectId, ProjectRevisionId = item.ProjectRevisionId,
+                        CoordinatedSourceWork = item.CoordinatedSourceWork, DevelopmentArtifactVerified = item.DevelopmentArtifactVerified,
+                        Status = item.Status, Phase = item.Phase, CouncilTeamKey = item.CouncilTeamKey, RecordedStepCount = item.Steps.Count
+                    }).ToList();
+            }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("CouncilSpoolerService.GetRecentSummaries failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
@@ -448,13 +456,21 @@ public sealed class CouncilSpoolerService : ICouncilSpoolerService, IDisposable
     /// </summary>
     private void NotifyChanged()
     {
-        var listeners = Changed?.GetInvocationList().Cast<Action>().ToArray() ?? [];
-        foreach (var listener in listeners)
+        try
         {
-            try { listener(); }
-            catch (Exception ex) { logger.LogDebug(ex, "A Council spooler UI listener disconnected."); }
+            var listeners = Changed?.GetInvocationList().Cast<Action>().ToArray() ?? [];
+            foreach (var listener in listeners)
+            {
+                try { listener(); }
+                catch (Exception ex) { logger.LogDebug(ex, "A Council spooler UI listener disconnected."); }
+            }
+            SchedulePersist();
         }
-        SchedulePersist();
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("CouncilSpoolerService.NotifyChanged failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -507,19 +523,27 @@ public sealed class CouncilSpoolerService : ICouncilSpoolerService, IDisposable
 
     private void PersistCheckpoint(CancellationToken cancellationToken)
     {
-        lock (persistenceGate)
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var version = Interlocked.Read(ref checkpointVersion);
-            if (version == persistedVersion) return;
-            var snapshots = GetSnapshots(includeCompleted: true, take: QueryParameters.CouncilSpoolerCheckpointCount);
-            Directory.CreateDirectory(Path.GetDirectoryName(CheckpointPath)!);
-            var temporary = CheckpointPath + ".tmp";
-            using (var stream = File.Create(temporary))
-                JsonSerializer.Serialize(stream, snapshots, JsonOptions);
-            cancellationToken.ThrowIfCancellationRequested();
-            File.Move(temporary, CheckpointPath, overwrite: true);
-            persistedVersion = version;
+            lock (persistenceGate)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var version = Interlocked.Read(ref checkpointVersion);
+                if (version == persistedVersion) return;
+                var snapshots = GetSnapshots(includeCompleted: true, take: QueryParameters.CouncilSpoolerCheckpointCount);
+                Directory.CreateDirectory(Path.GetDirectoryName(CheckpointPath)!);
+                var temporary = CheckpointPath + ".tmp";
+                using (var stream = File.Create(temporary))
+                    JsonSerializer.Serialize(stream, snapshots, JsonOptions);
+                cancellationToken.ThrowIfCancellationRequested();
+                File.Move(temporary, CheckpointPath, overwrite: true);
+                persistedVersion = version;
+            }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("CouncilSpoolerService.PersistCheckpoint failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 

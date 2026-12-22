@@ -24,10 +24,18 @@ public sealed class GoalExecutionLedgerService(ILogger<GoalExecutionLedgerServic
     /// <inheritdoc/>
     public async Task<IDisposable> AcquireAsync(Guid goalId, CancellationToken cancellationToken = default)
     {
-        if (goalId == Guid.Empty) throw new ArgumentException("Goal identity must be stable.", nameof(goalId));
-        var gate = goalGates.GetOrAdd(goalId, _ => new SemaphoreSlim(1, 1));
-        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        return new GoalLease(gate);
+        try
+        {
+            if (goalId == Guid.Empty) throw new ArgumentException("Goal identity must be stable.", nameof(goalId));
+            var gate = goalGates.GetOrAdd(goalId, _ => new SemaphoreSlim(1, 1));
+            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            return new GoalLease(gate);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("GoalExecutionLedgerService.AcquireAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <inheritdoc/>
@@ -109,8 +117,18 @@ public sealed class GoalExecutionLedgerService(ILogger<GoalExecutionLedgerServic
     /// <summary>Builds a safe, GUID-only path under configured user-data storage.</summary>
     /// <param name="goalId">Validated goal identity.</param>
     /// <returns>Private checkpoint path.</returns>
-    private string ResolvePath(Guid goalId) =>
-        LocalGptApplicationDataPaths.ResolveUserPath("GoalExecution", goalId.ToString("N") + ".json");
+    private string ResolvePath(Guid goalId)
+    {
+        try
+        {
+            return LocalGptApplicationDataPaths.ResolveUserPath("GoalExecution", goalId.ToString("N") + ".json");
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("GoalExecutionLedgerService.ResolvePath failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>Owns the semaphore acquired for the current goal.</summary>
     /// <param name="gate">Acquired lock to release once.</param>

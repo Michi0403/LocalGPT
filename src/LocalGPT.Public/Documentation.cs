@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.StaticFiles;
 namespace LocalGPT.PublicSite;
 
 // The operator-reviewed Pages payload stays outside wwwroot and is never extracted to disk.
+/// <summary>Indexes the documentation bundled with the public site.</summary>
 internal sealed class Documentation
 {
     private readonly Dictionary<string, (string Type, byte[] Body)> entries = new(StringComparer.Ordinal);

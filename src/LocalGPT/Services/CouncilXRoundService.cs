@@ -220,7 +220,7 @@ public sealed class CouncilXRoundService(ILogger<CouncilXRoundService> logger) :
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.TraceError($"Validating X-Round action failed: {ex.Message}");
+            logger.LogError("CouncilXRoundService.ValidateAction failed ({FailureType}).", ex.GetType().Name);
             throw;
         }
     }
@@ -240,7 +240,7 @@ public sealed class CouncilXRoundService(ILogger<CouncilXRoundService> logger) :
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.TraceError($"Building X-Round execution identity failed: {ex.Message}");
+            logger.LogError("CouncilXRoundService.BuildExecutionKey failed ({FailureType}).", ex.GetType().Name);
             throw;
         }
     }

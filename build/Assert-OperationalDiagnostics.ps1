@@ -174,7 +174,7 @@ Require-Text 'src/LocalGPT/Services/Persistence/LocalGptRuntimePolicyDataService
     'private LocalGptRuntimePolicyDefinition CreateSeedDefinition',
     'private LocalGptRuntimePolicyState BuildState'
 ) 'Non-blocking runtime-policy bootstrap'
-Require-Text 'src/LocalGPT/Services/Persistence/DatabaseInitializationService.cs' @(
+Require-Text 'src/LocalGPT/Services/Persistence/DatabaseInitializationHostedService.cs' @(
     'ILocalGptRuntimePolicyDataService runtimePolicy',
     'await initializer\.InitializeAsync\(stoppingToken\)\.ConfigureAwait\(false\);',
     'runtimePolicy\.Reload\(\);',

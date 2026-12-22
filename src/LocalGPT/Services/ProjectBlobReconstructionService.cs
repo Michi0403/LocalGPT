@@ -181,11 +181,19 @@ public sealed class ProjectBlobReconstructionService(
     /// <returns>The string dir project blob manifest manifest project blob session snapshot snapshot produced by the operation.</returns>
     private async Task<(string Dir, ProjectBlobManifest Manifest, ProjectBlobSessionSnapshot Snapshot)> LoadAsync(Guid sessionId, CancellationToken cancellationToken)
     {
-        var dir = Path.Combine(Root, sessionId.ToString("N"));
-        if (!Directory.Exists(dir)) throw new KeyNotFoundException("Blob reconstruction session was not found.");
-        var manifest = JsonSerializer.Deserialize<ProjectBlobManifest>(await File.ReadAllTextAsync(Path.Combine(dir, "manifest.json"), cancellationToken).ConfigureAwait(false), catalog.JsonOptions) ?? throw new InvalidDataException("Blob reconstruction manifest is invalid.");
-        var snapshot = JsonSerializer.Deserialize<ProjectBlobSessionSnapshot>(await File.ReadAllTextAsync(Path.Combine(dir, "state.json"), cancellationToken).ConfigureAwait(false), catalog.JsonOptions) ?? throw new InvalidDataException("Blob reconstruction state is invalid.");
-        return (dir, manifest, snapshot);
+        try
+        {
+            var dir = Path.Combine(Root, sessionId.ToString("N"));
+            if (!Directory.Exists(dir)) throw new KeyNotFoundException("Blob reconstruction session was not found.");
+            var manifest = JsonSerializer.Deserialize<ProjectBlobManifest>(await File.ReadAllTextAsync(Path.Combine(dir, "manifest.json"), cancellationToken).ConfigureAwait(false), catalog.JsonOptions) ?? throw new InvalidDataException("Blob reconstruction manifest is invalid.");
+            var snapshot = JsonSerializer.Deserialize<ProjectBlobSessionSnapshot>(await File.ReadAllTextAsync(Path.Combine(dir, "state.json"), cancellationToken).ConfigureAwait(false), catalog.JsonOptions) ?? throw new InvalidDataException("Blob reconstruction state is invalid.");
+            return (dir, manifest, snapshot);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ProjectBlobReconstructionService.LoadAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>

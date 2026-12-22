@@ -79,206 +79,356 @@ public partial class NutsBenchmarkScenarioEditor
 
     internal NutsBenchmarkScenario GetScenario()
     {
-        if (loadingPackage || jsonPending)
-            throw new ArgumentException("Complete or discard the pending import before running or saving the scenario.");
-
-        Guid? identity = null;
-        if (!string.IsNullOrWhiteSpace(scenarioId))
+        try
         {
-            if (!Guid.TryParse(scenarioId, out var parsedId))
-                throw new ArgumentException("Enter a valid scenario ID or leave the ID and revision blank.");
-            identity = parsedId;
+            if (loadingPackage || jsonPending)
+                throw new ArgumentException("Complete or discard the pending import before running or saving the scenario.");
+
+            Guid? identity = null;
+            if (!string.IsNullOrWhiteSpace(scenarioId))
+            {
+                if (!Guid.TryParse(scenarioId, out var parsedId))
+                    throw new ArgumentException("Enter a valid scenario ID or leave the ID and revision blank.");
+                identity = parsedId;
+            }
+
+            var scenario = new NutsBenchmarkScenario
+            {
+                Name = scenarioName,
+                ScenarioId = identity,
+                Revision = revision,
+                HeldOut = heldOut,
+                Attachments = attachments?.ToList(),
+                Cases = cases.Select(item => item.ToDefinition()).ToList()
+            };
+            Assessment.ValidateDefinition(scenario);
+            if (Assessment.Serialize(scenario).Length > NutsBenchmarkAssessment.MaximumScenarioCharacters)
+                throw new ArgumentException("The serialized scenario exceeds the benchmark’s size limit.");
+            return scenario;
         }
-
-        var scenario = new NutsBenchmarkScenario
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            Name = scenarioName,
-            ScenarioId = identity,
-            Revision = revision,
-            HeldOut = heldOut,
-            Attachments = attachments?.ToList(),
-            Cases = cases.Select(item => item.ToDefinition()).ToList()
-        };
-        Assessment.ValidateDefinition(scenario);
-        if (Assessment.Serialize(scenario).Length > NutsBenchmarkAssessment.MaximumScenarioCharacters)
-            throw new ArgumentException("The serialized scenario exceeds the benchmark’s size limit.");
-        return scenario;
+            Logger.LogError("NutsBenchmarkScenarioEditor.GetScenario failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     internal void OpenPractice(NutsBenchmarkScenario scenario)
     {
-        var empty = cases.Count == 0 && !loadingPackage && !jsonPending && !heldOut && attachments == null &&
-            revision == null && scenarioId.Length == 0 && scenarioName.Length == 0 && jsonText.Length == 0;
-        previousDraft = empty ? null : GetScenario();
-        LoadDefinition(scenario);
-        jsonText = Assessment.Serialize(scenario);
-        editorMessage = "Opened in the editor only. Check the questions and keys before running.";
-        StateHasChanged();
+        try
+        {
+            var empty = cases.Count == 0 && !loadingPackage && !jsonPending && !heldOut && attachments == null &&
+                revision == null && scenarioId.Length == 0 && scenarioName.Length == 0 && jsonText.Length == 0;
+            previousDraft = empty ? null : GetScenario();
+            LoadDefinition(scenario);
+            jsonText = Assessment.Serialize(scenario);
+            editorMessage = "Opened in the editor only. Check the questions and keys before running.";
+            StateHasChanged();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("NutsBenchmarkScenarioEditor.OpenPractice failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void SwapDrafts()
     {
-        try { if (previousDraft != null) OpenPractice(previousDraft); }
-        catch (ArgumentException ex) { editorMessage = ex.Message; }
+        try
+        {
+            try { if (previousDraft != null) OpenPractice(previousDraft); }
+            catch (ArgumentException ex) { editorMessage = ex.Message; }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("NutsBenchmarkScenarioEditor.SwapDrafts failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void LoadDefinition(NutsBenchmarkScenario scenario)
     {
-        scenarioName = scenario.Name ?? string.Empty;
-        scenarioId = scenario.ScenarioId?.ToString() ?? string.Empty;
-        revision = scenario.Revision;
-        heldOut = scenario.HeldOut;
-        attachments = scenario.Attachments?.ToList();
-        cases = scenario.Cases?.Where(item => item is not null).Select(item => new CaseDraft(item)).ToList() ?? [];
-        selectedCaseId = cases.FirstOrDefault()?.Id ?? Guid.Empty;
+        try
+        {
+            scenarioName = scenario.Name ?? string.Empty;
+            scenarioId = scenario.ScenarioId?.ToString() ?? string.Empty;
+            revision = scenario.Revision;
+            heldOut = scenario.HeldOut;
+            attachments = scenario.Attachments?.ToList();
+            cases = scenario.Cases?.Where(item => item is not null).Select(item => new CaseDraft(item)).ToList() ?? [];
+            selectedCaseId = cases.FirstOrDefault()?.Id ?? Guid.Empty;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("NutsBenchmarkScenarioEditor.LoadDefinition failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private IReadOnlyList<LocalGptSelectionOption<string>> TeamOptions(string selected) => WithSavedOption(
+    private IReadOnlyList<LocalGptSelectionOption<string>> TeamOptions(string selected)
+    {
+        try
+        {
+            return WithSavedOption(
         teams.Select(team => new LocalGptSelectionOption<string>(team.Key, team.DisplayName)), selected);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("NutsBenchmarkScenarioEditor.TeamOptions failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private IReadOnlyList<LocalGptSelectionOption<string>> RoleOptions(CaseDraft item) => WithSavedOption(
+    private IReadOnlyList<LocalGptSelectionOption<string>> RoleOptions(CaseDraft item)
+    {
+        try
+        {
+            return WithSavedOption(
         teams.FirstOrDefault(team => string.Equals(team.Key, item.TeamKey.Trim(), StringComparison.OrdinalIgnoreCase))?.Roles
             .Where(role => role.HumanParticipationMode != HumanParticipationMode.HumanOnly)
             .Select(role => new LocalGptSelectionOption<string>(role.Role, role.Role)) ?? [], item.Role);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("NutsBenchmarkScenarioEditor.RoleOptions failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private IReadOnlyList<LocalGptSelectionOption<string>> WithSavedOption(
         IEnumerable<LocalGptSelectionOption<string>> options, string selected)
     {
-        var items = options.Select(option => string.Equals(option.Value, selected.Trim(), StringComparison.OrdinalIgnoreCase)
-            ? new LocalGptSelectionOption<string>(selected, option.Label) : option).ToList();
-        if (!string.IsNullOrWhiteSpace(selected) && !items.Any(option => option.Value == selected))
-            items.Insert(0, new(selected, $"{selected} (saved selection)"));
-        return items;
+        try
+        {
+            var items = options.Select(option => string.Equals(option.Value, selected.Trim(), StringComparison.OrdinalIgnoreCase)
+                ? new LocalGptSelectionOption<string>(selected, option.Label) : option).ToList();
+            if (!string.IsNullOrWhiteSpace(selected) && !items.Any(option => option.Value == selected))
+                items.Insert(0, new(selected, $"{selected} (saved selection)"));
+            return items;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("NutsBenchmarkScenarioEditor.WithSavedOption failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void ChangeTeam(CaseDraft item, string? key)
     {
-        if (item.TeamKey == key)
-            return;
-        item.TeamKey = key ?? string.Empty;
-        item.Role = string.Empty;
+        try
+        {
+            if (item.TeamKey == key)
+                return;
+            item.TeamKey = key ?? string.Empty;
+            item.Role = string.Empty;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("NutsBenchmarkScenarioEditor.ChangeTeam failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void AddCase()
     {
-        var previous = CurrentCase;
-        var item = new CaseDraft
+        try
         {
-            TeamKey = previous?.TeamKey ?? string.Empty,
-            Role = previous?.Role ?? string.Empty,
-            Answers = [new()]
-        };
-        cases = [..cases, item];
-        selectedCaseId = item.Id;
+            var previous = CurrentCase;
+            var item = new CaseDraft
+            {
+                TeamKey = previous?.TeamKey ?? string.Empty,
+                Role = previous?.Role ?? string.Empty,
+                Answers = [new()]
+            };
+            cases = [..cases, item];
+            selectedCaseId = item.Id;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("NutsBenchmarkScenarioEditor.AddCase failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void DuplicateCase()
     {
-        if (CurrentCase is not { } original)
-            return;
-        var item = new CaseDraft
+        try
         {
-            TeamKey = original.TeamKey,
-            Role = original.Role,
-            Prompt = original.Prompt,
-            Family = original.Family,
-            Difficulty = original.Difficulty,
-            Answers = original.Answers.Select(answer => answer.Copy()).ToList()
-        };
-        cases = [..cases, item];
-        selectedCaseId = item.Id;
+            if (CurrentCase is not { } original)
+                return;
+            var item = new CaseDraft
+            {
+                TeamKey = original.TeamKey,
+                Role = original.Role,
+                Prompt = original.Prompt,
+                Family = original.Family,
+                Difficulty = original.Difficulty,
+                Answers = original.Answers.Select(answer => answer.Copy()).ToList()
+            };
+            cases = [..cases, item];
+            selectedCaseId = item.Id;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("NutsBenchmarkScenarioEditor.DuplicateCase failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void MoveCase(int offset)
     {
-        var from = CurrentIndex;
-        var to = from + offset;
-        if (from < 0 || to < 0 || to >= cases.Count)
-            return;
-        (cases[from], cases[to]) = (cases[to], cases[from]);
-        cases = [..cases];
+        try
+        {
+            var from = CurrentIndex;
+            var to = from + offset;
+            if (from < 0 || to < 0 || to >= cases.Count)
+                return;
+            (cases[from], cases[to]) = (cases[to], cases[from]);
+            cases = [..cases];
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("NutsBenchmarkScenarioEditor.MoveCase failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void RemoveCase()
     {
-        var index = CurrentIndex;
-        if (index < 0)
-            return;
-        cases.RemoveAt(index);
-        cases = [..cases];
-        selectedCaseId = cases.Count == 0 ? Guid.Empty : cases[Math.Min(index, cases.Count - 1)].Id;
+        try
+        {
+            var index = CurrentIndex;
+            if (index < 0)
+                return;
+            cases.RemoveAt(index);
+            cases = [..cases];
+            selectedCaseId = cases.Count == 0 ? Guid.Empty : cases[Math.Min(index, cases.Count - 1)].Id;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("NutsBenchmarkScenarioEditor.RemoveCase failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void AssignIdentity()
     {
-        scenarioId = Guid.NewGuid().ToString();
-        revision = 1;
+        try
+        {
+            scenarioId = Guid.NewGuid().ToString();
+            revision = 1;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("NutsBenchmarkScenarioEditor.AssignIdentity failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void EditJson(string value)
     {
-        jsonText = value;
-        jsonPending = true;
-        editorMessage = "Apply the JSON to the form to use these edits.";
+        try
+        {
+            jsonText = value;
+            jsonPending = true;
+            editorMessage = "Apply the JSON to the form to use these edits.";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("NutsBenchmarkScenarioEditor.EditJson failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void ImportJson()
     {
         try
         {
-            var definition = Assessment.Parse(jsonText);
-            Assessment.ValidateDefinition(definition);
-            LoadDefinition(definition);
-            jsonPending = false;
-            editorMessage = "JSON loaded into the form.";
+            try
+            {
+                var definition = Assessment.Parse(jsonText);
+                Assessment.ValidateDefinition(definition);
+                LoadDefinition(definition);
+                jsonPending = false;
+                editorMessage = "JSON loaded into the form.";
+            }
+            catch (ArgumentException exception)
+            {
+                editorMessage = exception.Message;
+            }
         }
-        catch (ArgumentException exception)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            editorMessage = exception.Message;
+            Logger.LogError("NutsBenchmarkScenarioEditor.ImportJson failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
     private async Task ImportPackageAsync(InputFileChangeEventArgs selection)
     {
-        if (Disabled || loadingPackage) return;
-        loadingPackage = true;
         try
         {
-            await using var input = selection.File.OpenReadStream(NutsBenchmarkAssessment.MaximumScenarioCharacters);
-            using var buffer = new MemoryStream();
-            await input.CopyToAsync(buffer);
-            buffer.Position = 0;
-            LoadDefinition(Assessment.ImportPackage(buffer));
-            jsonPending = false;
-            jsonText = string.Empty;
-            editorMessage = "Scenario ZIP and its verified reference files loaded.";
+            if (Disabled || loadingPackage) return;
+            loadingPackage = true;
+            try
+            {
+                await using var input = selection.File.OpenReadStream(NutsBenchmarkAssessment.MaximumScenarioCharacters);
+                using var buffer = new MemoryStream();
+                await input.CopyToAsync(buffer);
+                buffer.Position = 0;
+                LoadDefinition(Assessment.ImportPackage(buffer));
+                jsonPending = false;
+                jsonText = string.Empty;
+                editorMessage = "Scenario ZIP and its verified reference files loaded.";
+            }
+            catch (Exception exception) when (exception is IOException or ArgumentException or InvalidDataException or InvalidOperationException or NotSupportedException)
+            {
+                jsonPending = true;
+                editorMessage = exception.Message + " Correct the import or discard it to use the previous form.";
+            }
+            finally { loadingPackage = false; }
         }
-        catch (Exception exception) when (exception is IOException or ArgumentException or InvalidDataException or InvalidOperationException or NotSupportedException)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            jsonPending = true;
-            editorMessage = exception.Message + " Correct the import or discard it to use the previous form.";
+            Logger.LogError("NutsBenchmarkScenarioEditor.ImportPackageAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
-        finally { loadingPackage = false; }
     }
 
     private void ExportJson()
     {
         try
         {
-            jsonText = Assessment.Serialize(GetScenario());
-            editorMessage = "JSON generated from the form. You can copy it from the editor.";
+            try
+            {
+                jsonText = Assessment.Serialize(GetScenario());
+                editorMessage = "JSON generated from the form. You can copy it from the editor.";
+            }
+            catch (ArgumentException exception)
+            {
+                editorMessage = exception.Message;
+            }
         }
-        catch (ArgumentException exception)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            editorMessage = exception.Message;
+            Logger.LogError("NutsBenchmarkScenarioEditor.ExportJson failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
     private void DiscardJson()
     {
-        jsonPending = false;
-        jsonText = string.Empty;
-        editorMessage = "Pending import discarded. Your form values are available.";
+        try
+        {
+            jsonPending = false;
+            jsonText = string.Empty;
+            editorMessage = "Pending import discarded. Your form values are available.";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("NutsBenchmarkScenarioEditor.DiscardJson failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private sealed class CaseDraft

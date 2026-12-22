@@ -177,9 +177,17 @@
     [Parameter] public EventCallback<string> StoryRequested { get; set; }
     private async Task ReviewStoryAsync()
     {
-        if (ocrBusy || gate?.DeterministicChecksPassed != true || string.IsNullOrWhiteSpace(ocrText)) return;
-        await StoryRequested.InvokeAsync(ocrText);
-        await CloseReviewAsync();
+        try
+        {
+            if (ocrBusy || gate?.DeterministicChecksPassed != true || string.IsNullOrWhiteSpace(ocrText)) return;
+            await StoryRequested.InvokeAsync(ocrText);
+            await CloseReviewAsync();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("UploadProcessingAdvisor.ReviewStoryAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
     /// <summary>OCR runtime/processing result status.</summary>
     private string ocrStatus = string.Empty;

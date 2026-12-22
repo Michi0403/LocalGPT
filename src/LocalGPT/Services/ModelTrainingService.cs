@@ -57,7 +57,17 @@ public sealed partial class ModelTrainingService(
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The JSON object printed by the trainer probe.</returns>
     public Task<string> ProbeAsync(double? parametersBillions, int? loraRank, CancellationToken cancellationToken = default)
-        => ProbeBackendAsync(parametersBillions, loraRank, ReadTrainingDefaults(), cancellationToken);
+    {
+        try
+        {
+            return ProbeBackendAsync(parametersBillions, loraRank, ReadTrainingDefaults(), cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ModelTrainingService.ProbeAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task<string> ProbeBackendAsync(double? parametersBillions, int? loraRank, JsonObject defaults, CancellationToken cancellationToken)
     {
@@ -225,7 +235,17 @@ public sealed partial class ModelTrainingService(
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The final JSON line printed by the trainer.</returns>
     public Task<string> TrainAsync(string jobFolder, string baseModelFolder, CancellationToken cancellationToken = default)
-        => TrainAsync(jobFolder, new ModelTrainingBaseSelection(baseModelFolder, null, null, null), cancellationToken);
+    {
+        try
+        {
+            return TrainAsync(jobFolder, new ModelTrainingBaseSelection(baseModelFolder, null, null, null), cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ModelTrainingService.TrainAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task<string> TrainCoreAsync(string jobFolder, string baseModelFolder, TrainingBaseReceipt source, CancellationToken cancellationToken,
         OllamaTrainingWeights? gguf = null)
@@ -799,45 +819,63 @@ public sealed partial class ModelTrainingService(
     {
         try
         {
-            using var document = JsonDocument.Parse(line);
-            var value = document.RootElement;
-            if (value.ValueKind != JsonValueKind.Object || !value.TryGetProperty("event", out var name)
-                || name.ValueKind != JsonValueKind.String)
-                return null;
-            int? Number(string key) => value.TryGetProperty(key, out var field) && field.ValueKind == JsonValueKind.Number
-                && field.TryGetInt32(out var number) && number >= 0 ? number : null;
-            if (name.GetString() == "schedule" && Number("effective_step_budget") is int budget
-                && Number("requested_epochs") is int epochs && value.TryGetProperty("mode", out var mode)
-                && mode.ValueKind == JsonValueKind.String)
+            try
             {
-                return new PythonTrainingProgress(FormatTrainingSchedule(budget, epochs, mode.ValueEquals("mlx_iterations")), null, null);
+                using var document = JsonDocument.Parse(line);
+                var value = document.RootElement;
+                if (value.ValueKind != JsonValueKind.Object || !value.TryGetProperty("event", out var name)
+                    || name.ValueKind != JsonValueKind.String)
+                    return null;
+                int? Number(string key) => value.TryGetProperty(key, out var field) && field.ValueKind == JsonValueKind.Number
+                    && field.TryGetInt32(out var number) && number >= 0 ? number : null;
+                if (name.GetString() == "schedule" && Number("effective_step_budget") is int budget
+                    && Number("requested_epochs") is int epochs && value.TryGetProperty("mode", out var mode)
+                    && mode.ValueKind == JsonValueKind.String)
+                {
+                    return new PythonTrainingProgress(FormatTrainingSchedule(budget, epochs, mode.ValueEquals("mlx_iterations")), null, null);
+                }
+                var phase = name.GetString() switch
+                {
+                    "preflight" => "Memory preflight",
+                    "start" => "Starting training",
+                    "loading_model" => "Loading model",
+                    "baseline_eval" => "Evaluating base model",
+                    "progress" => "Training",
+                    "checkpoint" => "Saving checkpoint",
+                    "eval" => "Evaluating adapter",
+                    "verifying_adapter" => "Reloading and verifying the saved adapter",
+                    "exporting_merged_checkpoint" => "Exporting the merged checkpoint on CPU",
+                    "result" => "Adapter ready",
+                    _ => null
+                };
+                if (phase is null)
+                    return null;
+                return new PythonTrainingProgress(phase, Number("step"), Number("max_steps"));
             }
-            var phase = name.GetString() switch
+            catch (JsonException)
             {
-                "preflight" => "Memory preflight",
-                "start" => "Starting training",
-                "loading_model" => "Loading model",
-                "baseline_eval" => "Evaluating base model",
-                "progress" => "Training",
-                "checkpoint" => "Saving checkpoint",
-                "eval" => "Evaluating adapter",
-                "verifying_adapter" => "Reloading and verifying the saved adapter",
-                "exporting_merged_checkpoint" => "Exporting the merged checkpoint on CPU",
-                "result" => "Adapter ready",
-                _ => null
-            };
-            if (phase is null)
                 return null;
-            return new PythonTrainingProgress(phase, Number("step"), Number("max_steps"));
+            }
         }
-        catch (JsonException)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            return null;
+            logger.LogError("ModelTrainingService.TryReadTrainerProgress failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
-    private string FormatTrainingSchedule(int budget, int epochs, bool mlx) =>
-        $"Training step budget is {budget} {(mlx ? "MLX iterations" : "optimizer steps")}. Requested epochs ({epochs}) do not control when training stops.";
+    private string FormatTrainingSchedule(int budget, int epochs, bool mlx)
+    {
+        try
+        {
+            return $"Training step budget is {budget} {(mlx ? "MLX iterations" : "optimizer steps")}. Requested epochs ({epochs}) do not control when training stops.";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ModelTrainingService.FormatTrainingSchedule failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Turns the trainer exit code and last output line into the result JSON or an error that carries the trainer's own error and remedy.

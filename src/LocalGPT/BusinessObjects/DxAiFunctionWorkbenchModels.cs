@@ -2,6 +2,10 @@ using System.Text.Json;
 
 namespace LocalGPT.BusinessObjects;
 
+/// <summary>A recoverable model shape error. Its diagnostic contains no submitted data.</summary>
+internal sealed class ModelInputException() : JsonException(
+    "Return a JSON object mapping each relative file path to its work order. Omit CompletedFiles, hashes and BuildEvidence.");
+
 /// <summary>Policy-filtered search input shared by the chat, API, Council, and DX workbench.</summary>
 public sealed class DxAiFunctionDiscoveryRequest
 {
@@ -145,6 +149,19 @@ public sealed class DxAiFunctionInvocationPreview
 /// <summary>Sanitized durable invocation metadata, not arguments, prompts or tool output.</summary>
 public sealed class DxAiFunctionInvocationAuditEntry
 {
+    /// <summary>Value-free evidence of model input assistance or rejection for this operation.</summary>
+    public string[] InputFeedback { get; set; } = [];
+
+    /// <summary>Shows the reason for assistance without exposing the original arguments.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string InputSummary => InputFeedback is not { Length: > 0 } ? string.Empty
+        : InputFeedback.Contains("InvalidParameters") ? "Check argument format"
+        : string.Join(", ", InputFeedback.Select(code => code switch
+        {
+            "QuotedInteger" => "Read a number from text",
+            "QuotedBoolean" => "Read true or false from text",
+            _ => "Input reviewed"
+        }));
     internal bool IsReadFor(Guid runId) =>
         runId != Guid.Empty && CouncilRunId == runId && OperationId != Guid.Empty &&
         DescriptorReadOnly == true && HandlerDispatched == true &&

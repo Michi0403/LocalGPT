@@ -2,9 +2,14 @@ using LocalGPT.BusinessObjects;
 
 namespace LocalGPT.Services;
 
+/// <summary>Builds the gallery preset for planning and assembling media.</summary>
 public sealed partial class OrganicCouncilBlueprintSeedDataService
 {
-    private OrganicCouncilTeamDefinition CreateGalleryTeam() => new()
+    private OrganicCouncilTeamDefinition CreateGalleryTeam()
+    {
+        try
+        {
+            return new()
     {
         Key = "publisher-gallery",
         DisplayName = "PublisherStudio gallery design",
@@ -26,4 +31,11 @@ public sealed partial class OrganicCouncilBlueprintSeedDataService
                 "Review caption fit, legibility, menu contrast, composition and distinct use cases. Repair issues. Return ONLY the complete JSON object specified by the brief. No prose or Markdown.\nProposals: {{Transcript}}\nBrief: {{UserPrompt}}", "LeaderSingle", producesFinalAnswer: true)
         ]
     };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OrganicCouncilBlueprintSeedDataService.CreateGalleryTeam failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

@@ -50,7 +50,8 @@ public sealed class ReportAiHelpAttemptFunction(
 /// <summary>Automatic, read-only task recovery status function; never restarts work.</summary>
 /// <param name="help">Shared durable recovery service.</param>
 /// <param name="json">Existing structured result binder.</param>
-public sealed class InspectAiHelpAttemptFunction(IAiHelpEscalatorService help, IDxAiFunctionJsonService json) : IDxAiFunctionHandler
+/// <param name="diagnosticLogger">Receives operation failures without user or document content.</param>
+public sealed class InspectAiHelpAttemptFunction(ILogger<InspectAiHelpAttemptFunction> diagnosticLogger, IAiHelpEscalatorService help, IDxAiFunctionJsonService json) : IDxAiFunctionHandler
 {
     /// <summary>Discoverable function descriptor.</summary>
     public DxaichatFunctionInfo Descriptor { get; } = new(
@@ -67,12 +68,20 @@ public sealed class InspectAiHelpAttemptFunction(IAiHelpEscalatorService help, I
     /// <returns>Durable decision without executing any failed tool.</returns>
     public async Task<DxAiFunctionInvocationResult> InvokeAsync(DxAiFunctionInvocationRequest request, CancellationToken cancellationToken = default)
     {
-        var bound = json.Bind<AiHelpStatusRequest>(request.Parameters);
-        if (!bound.Succeeded) return json.InvalidParameters(bound.Error);
-        var decision = bound.Value.CheckHumanResponse
-            ? await help.CheckHumanResponseAsync(bound.Value.TaskId, cancellationToken).ConfigureAwait(false)
-            : await help.InspectAsync(bound.Value.TaskId, cancellationToken).ConfigureAwait(false);
-        return json.Success(decision ?? new AiHelpRecoveryDecision { TaskId = bound.Value.TaskId, Type = "halt", Reason = "No recovery state has been created for this task." });
+        try
+        {
+            var bound = json.Bind<AiHelpStatusRequest>(request.Parameters);
+            if (!bound.Succeeded) return json.InvalidParameters(bound.Error);
+            var decision = bound.Value.CheckHumanResponse
+                ? await help.CheckHumanResponseAsync(bound.Value.TaskId, cancellationToken).ConfigureAwait(false)
+                : await help.InspectAsync(bound.Value.TaskId, cancellationToken).ConfigureAwait(false);
+            return json.Success(decision ?? new AiHelpRecoveryDecision { TaskId = bound.Value.TaskId, Type = "halt", Reason = "No recovery state has been created for this task." });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("InspectAiHelpAttemptFunction.InvokeAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }
 

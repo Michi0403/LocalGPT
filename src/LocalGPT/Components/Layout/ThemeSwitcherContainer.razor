@@ -513,14 +513,22 @@
     /// <returns>The void i disposable produced by the operation.</returns>
     void IDisposable.Dispose()
     {
-        if (disposedValue)
-            return;
+        try
+        {
+            if (disposedValue)
+                return;
 
-        if (ReferenceEquals(Themes.ThemeLoadNotifier, this))
-            Themes.ThemeLoadNotifier = null;
+            if (ReferenceEquals(Themes.ThemeLoadNotifier, this))
+                Themes.ThemeLoadNotifier = null;
 
-        disposedValue = true;
-        GC.SuppressFinalize(this);
+            disposedValue = true;
+            GC.SuppressFinalize(this);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ThemeSwitcherContainer.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>

@@ -97,6 +97,8 @@
         }
         catch (Exception exception)
         {
+            OperationalLoggerFactory.CreateLogger(nameof(OperationalActivityFeed)).LogError("OperationalActivityFeed.OnInitialized failed ({FailureType}).", exception.GetType().Name);
+
             Console.Changed -= OnSourceChanged;
             Activity.Changed -= OnSourceChanged;
             throw new InvalidOperationException("Initializing the combined LocalGPT operational feed failed.", exception);
@@ -193,21 +195,29 @@
     /// <summary>Unsubscribes the shared operational sources when the interactive circuit disposes this child.</summary>
     public async ValueTask DisposeAsync()
     {
-        Logger.LogDebug("Component method OperationalActivityFeed.Dispose completed.");
         try
         {
-            if (disposed)
-                return;
-            disposed = true;
-            Console.Changed -= OnSourceChanged;
-            Activity.Changed -= OnSourceChanged;
-            renderCancellation.Cancel();
-            renderCancellation.Dispose();
-            if (scrollModule is not null)
-                await scrollModule.DisposeAsync();
-            GC.SuppressFinalize(this);
+            Logger.LogDebug("Component method OperationalActivityFeed.Dispose completed.");
+            try
+            {
+                if (disposed)
+                    return;
+                disposed = true;
+                Console.Changed -= OnSourceChanged;
+                Activity.Changed -= OnSourceChanged;
+                renderCancellation.Cancel();
+                renderCancellation.Dispose();
+                if (scrollModule is not null)
+                    await scrollModule.DisposeAsync();
+                GC.SuppressFinalize(this);
+            }
+            catch (ObjectDisposedException) { }
+            catch (JSDisconnectedException) { }
         }
-        catch (ObjectDisposedException) { }
-        catch (JSDisconnectedException) { }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("OperationalActivityFeed.DisposeAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

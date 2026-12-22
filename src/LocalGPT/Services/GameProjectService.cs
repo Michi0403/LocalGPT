@@ -504,15 +504,23 @@ public sealed class GameProjectService(
     /// <returns>An awaitable catalog validation operation.</returns>
     private async Task ValidateSceneRegexCatalogAsync(GameSceneDocument scene, CancellationToken cancellationToken)
     {
-        if (scene.RegexTransitions.Count == 0)
-            return;
-        var approved = (await regexCurator.ListApprovedPatternsAsync(cancellationToken).ConfigureAwait(false))
-            .Select(pattern => pattern.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var name in scene.RegexTransitions.Select(binding => binding.RegexPatternName).Distinct(StringComparer.OrdinalIgnoreCase))
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!approved.Contains(name) || await regexCatalog.GetRegexAsync(name).ConfigureAwait(false) is null)
-                throw new InvalidOperationException($"Scene regex '{name}' must exist and pass independent curator review and user approval before build or launch.");
+            if (scene.RegexTransitions.Count == 0)
+                return;
+            var approved = (await regexCurator.ListApprovedPatternsAsync(cancellationToken).ConfigureAwait(false))
+                .Select(pattern => pattern.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var name in scene.RegexTransitions.Select(binding => binding.RegexPatternName).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!approved.Contains(name) || await regexCatalog.GetRegexAsync(name).ConfigureAwait(false) is null)
+                    throw new InvalidOperationException($"Scene regex '{name}' must exist and pass independent curator review and user approval before build or launch.");
+            }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("GameProjectService.ValidateSceneRegexCatalogAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 

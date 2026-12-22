@@ -14,17 +14,45 @@ public class CompositeChatClient : IChatClient
     // This instance belongs to one chat circuit. Never look up a "last active" browser.
     private BrowserAssignment? pendingBrowser;
 
-    internal void ArmBrowser(BrowserAssignment assignment) =>
-        Interlocked.Exchange(ref pendingBrowser, assignment)?.Dispose();
+    internal void ArmBrowser(BrowserAssignment assignment)
+    {
+        try
+        {
+            Interlocked.Exchange(ref pendingBrowser, assignment)?.Dispose();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            _logger.LogError("CompositeChatClient.ArmBrowser failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    internal void DetachBrowser(BrowserAssignment assignment) =>
-        Interlocked.CompareExchange(ref pendingBrowser, null, assignment);
+    internal void DetachBrowser(BrowserAssignment assignment)
+    {
+        try
+        {
+            Interlocked.CompareExchange(ref pendingBrowser, null, assignment);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            _logger.LogError("CompositeChatClient.DetachBrowser failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     internal BrowserAssignment? TakeBrowser(string route)
     {
-        var job = Volatile.Read(ref pendingBrowser);
-        return job != null && job.Matches(route) &&
-            ReferenceEquals(Interlocked.CompareExchange(ref pendingBrowser, null, job), job) ? job : null;
+        try
+        {
+            var job = Volatile.Read(ref pendingBrowser);
+            return job != null && job.Matches(route) &&
+                ReferenceEquals(Interlocked.CompareExchange(ref pendingBrowser, null, job), job) ? job : null;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            _logger.LogError("CompositeChatClient.TakeBrowser failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
       /// <summary>
@@ -41,15 +69,23 @@ public class CompositeChatClient : IChatClient
     /// <summary>Match chat session names and scheduled provider keys. A legacy model name must identify a single host.</summary>
     internal ChatClientSession? FindSavedProvider(string provider)
     {
-        if (string.IsNullOrWhiteSpace(provider))
-            return null;
-        var named = AvailableChatClients.FirstOrDefault(session => string.Equals(session.Name, provider, StringComparison.OrdinalIgnoreCase));
-        if (named is not null)
-            return named;
-        var matches = AvailableChatClients.Where(session => string.Equals(session.SelectionKey, provider, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(session.ModelName, provider, StringComparison.OrdinalIgnoreCase))
-            .Take(2).ToArray();
-        return matches.Length == 1 ? matches[0] : null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(provider))
+                return null;
+            var named = AvailableChatClients.FirstOrDefault(session => string.Equals(session.Name, provider, StringComparison.OrdinalIgnoreCase));
+            if (named is not null)
+                return named;
+            var matches = AvailableChatClients.Where(session => string.Equals(session.SelectionKey, provider, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(session.ModelName, provider, StringComparison.OrdinalIgnoreCase))
+                .Take(2).ToArray();
+            return matches.Length == 1 ? matches[0] : null;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            _logger.LogError("CompositeChatClient.FindSavedProvider failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
     /// <summary>
     /// Gets or sets the locked session name value that forms part of the composite chat state consumed or produced by the surrounding workflow.
@@ -250,8 +286,15 @@ public class CompositeChatClient : IChatClient
     /// <returns>The i async enumerable chat response update produced by the operation.</returns>
     private async IAsyncEnumerable<ChatResponseUpdate> CreateFailureUpdates(string message)
     {
-        yield return new ChatResponseUpdate(ChatRole.Assistant, [new TextContent(message)]);
-        await Task.CompletedTask.ConfigureAwait(false);
+        try
+        {
+            yield return new ChatResponseUpdate(ChatRole.Assistant, [new TextContent(message)]);
+            await Task.CompletedTask.ConfigureAwait(false);
+        }
+        finally
+        {
+            _logger.LogTrace("CompositeChatClient.CreateFailureUpdates enumeration ended.");
+        }
     }
 
     /// <summary>
@@ -350,37 +393,45 @@ public class CompositeChatClient : IChatClient
         ChatOptions? options,
         CancellationToken cancellationToken)
     {
-        options ??= new ChatOptions();
-        if (options.MaxOutputTokens.HasValue)
-            return options;
-
-        if (ForcedMaxOutputTokens.HasValue)
+        try
         {
-            options.MaxOutputTokens = ForcedMaxOutputTokens.Value;
-            return options;
-        }
+            options ??= new ChatOptions();
+            if (options.MaxOutputTokens.HasValue)
+                return options;
 
-        if (_variableStoreService is not null)
-        {
-            try
+            if (ForcedMaxOutputTokens.HasValue)
             {
-                options.MaxOutputTokens = await _variableStoreService
-                    .GetAsync<int>(_systemVariables.DefaultMaxOutputTokens.Name, cancellationToken)
-                    .ConfigureAwait(false);
+                options.MaxOutputTokens = ForcedMaxOutputTokens.Value;
                 return options;
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "DefaultMaxOutputTokens could not be read from the system-variable store. The emergency default will be used.");
-            }
-        }
 
-        options.MaxOutputTokens = _systemVariables.DefaultMaxOutputTokens.DefaultValue;
-        return options;
+            if (_variableStoreService is not null)
+            {
+                try
+                {
+                    options.MaxOutputTokens = await _variableStoreService
+                        .GetAsync<int>(_systemVariables.DefaultMaxOutputTokens.Name, cancellationToken)
+                        .ConfigureAwait(false);
+                    return options;
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "DefaultMaxOutputTokens could not be read from the system-variable store. The emergency default will be used.");
+                }
+            }
+
+            options.MaxOutputTokens = _systemVariables.DefaultMaxOutputTokens.DefaultValue;
+            return options;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            _logger.LogError("CompositeChatClient.ApplyDefaultOptionsAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private const string UnavailableSessionNotice =
@@ -477,97 +528,40 @@ public class CompositeChatClient : IChatClient
         ChatOptions? options,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        IReadOnlyList<ChatMessage>? enrichedMessages = null;
-        ChatOptions? resolvedOptions = null;
-        string? startupFailure = null;
         try
         {
-            enrichedMessages = await AddBootstrapContextOffDispatcherAsync(messages, session.Client is not CouncilChatClient, cancellationToken).ConfigureAwait(false);
-            resolvedOptions = await ApplyDefaultOptionsAsync(options, cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            yield break;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Could not prepare streaming chat for session {SessionName}.", session.Name);
-            startupFailure = "The selected AI session could not prepare the streaming request. Review LocalGPT application logs and verify the configured provider.";
-        }
-
-        if (startupFailure is not null)
-        {
-            yield return new ChatResponseUpdate(ChatRole.Assistant, [new TextContent(startupFailure)]);
-            yield break;
-        }
-
-        ArgumentNullException.ThrowIfNull(enrichedMessages);
-        ArgumentNullException.ThrowIfNull(resolvedOptions);
-        using var browser = session.Client is CouncilChatClient ? null : TakeBrowser(session.Name);
-        var replies = browser?.Start(cancellationToken);
-        var responseText = new StringBuilder();
-        var sawProviderStatus = false;
-        string? streamFailure = null;
-        var updates = session.Client
-            .GetStreamingResponseAsync(enrichedMessages, resolvedOptions, cancellationToken)
-            .GetAsyncEnumerator(cancellationToken);
-        try
-        {
-            while (true)
-            {
-                ChatResponseUpdate update;
-                try
-                {
-                    if (!await updates.MoveNextAsync().ConfigureAwait(false))
-                        break;
-                    update = updates.Current;
-                }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                {
-                    yield break;
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Streaming chat failed for session {SessionName}.", session.Name);
-                    streamFailure = "The selected AI session stopped streaming unexpectedly. Review LocalGPT application logs and verify the configured provider.";
-                    break;
-                }
-
-                var isProviderStatus = _councilRuntime.IsLocalGptStreamingStatusUpdate(update.Text, _logger);
-                sawProviderStatus |= isProviderStatus;
-                if (!isProviderStatus)
-                    responseText.Append(update.Text);
-                yield return update;
-                foreach (var trace in _councilRuntime.BuildUserVisibleProviderTrace(update, _logger))
-                {
-                    responseText.Append(trace);
-                    yield return new ChatResponseUpdate(ChatRole.Assistant, [new TextContent(trace)]);
-                }
-            }
-        }
-        finally
-        {
+            IReadOnlyList<ChatMessage>? enrichedMessages = null;
+            ChatOptions? resolvedOptions = null;
+            string? startupFailure = null;
             try
             {
-                await updates.DisposeAsync().ConfigureAwait(false);
+                enrichedMessages = await AddBootstrapContextOffDispatcherAsync(messages, session.Client is not CouncilChatClient, cancellationToken).ConfigureAwait(false);
+                resolvedOptions = await ApplyDefaultOptionsAsync(options, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                _logger.LogDebug("Streaming enumerator disposal completed during requested cancellation for session {SessionName}.", session.Name);
+                yield break;
             }
-            catch (ObjectDisposedException)
+            catch (Exception ex)
             {
-                _logger.LogDebug("Streaming enumerator for session {SessionName} was already disposed during teardown.", session.Name);
+                _logger.LogError(ex, "Could not prepare streaming chat for session {SessionName}.", session.Name);
+                startupFailure = "The selected AI session could not prepare the streaming request. Review LocalGPT application logs and verify the configured provider.";
             }
-        }
 
-        if (streamFailure is not null && responseText.Length == 0 && !cancellationToken.IsCancellationRequested)
-        {
-            _logger.LogInformation("Retrying streaming chat once for session {SessionName} because the first attempt produced no output.", session.Name);
-            yield return new ChatResponseUpdate(ChatRole.Assistant, [new TextContent("The provider did not answer. LocalGPT is retrying once…")]);
-            await Task.Delay(TimeSpan.FromMilliseconds(750), cancellationToken).ConfigureAwait(false);
-            streamFailure = null;
-            var retryUpdates = session.Client
+            if (startupFailure is not null)
+            {
+                yield return new ChatResponseUpdate(ChatRole.Assistant, [new TextContent(startupFailure)]);
+                yield break;
+            }
+
+            ArgumentNullException.ThrowIfNull(enrichedMessages);
+            ArgumentNullException.ThrowIfNull(resolvedOptions);
+            using var browser = session.Client is CouncilChatClient ? null : TakeBrowser(session.Name);
+            var replies = browser?.Start(cancellationToken);
+            var responseText = new StringBuilder();
+            var sawProviderStatus = false;
+            string? streamFailure = null;
+            var updates = session.Client
                 .GetStreamingResponseAsync(enrichedMessages, resolvedOptions, cancellationToken)
                 .GetAsyncEnumerator(cancellationToken);
             try
@@ -577,20 +571,18 @@ public class CompositeChatClient : IChatClient
                     ChatResponseUpdate update;
                     try
                     {
-                        if (!await retryUpdates.MoveNextAsync().ConfigureAwait(false))
+                        if (!await updates.MoveNextAsync().ConfigureAwait(false))
                             break;
-                        update = retryUpdates.Current;
+                        update = updates.Current;
                     }
                     catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                     {
                         yield break;
                     }
-                    catch (Exception retryException)
+                    catch (Exception ex)
                     {
-                        _logger.LogError(retryException, "Streaming retry failed for session {SessionName}.", session.Name);
-                        streamFailure = IsConnectionRefused(retryException)
-                            ? "The selected local AI provider is not running or refused the connection. Start Ollama/LM Studio, then refresh models and retry."
-                            : "The selected AI session failed twice. Review LocalGPT application logs and the provider health settings.";
+                        _logger.LogError(ex, "Streaming chat failed for session {SessionName}.", session.Name);
+                        streamFailure = "The selected AI session stopped streaming unexpectedly. Review LocalGPT application logs and verify the configured provider.";
                         break;
                     }
 
@@ -610,45 +602,111 @@ public class CompositeChatClient : IChatClient
             {
                 try
                 {
-                    await retryUpdates.DisposeAsync().ConfigureAwait(false);
+                    await updates.DisposeAsync().ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
-                    _logger.LogDebug("Retry streaming enumerator disposal completed during requested cancellation for session {SessionName}.", session.Name);
+                    _logger.LogDebug("Streaming enumerator disposal completed during requested cancellation for session {SessionName}.", session.Name);
                 }
                 catch (ObjectDisposedException)
                 {
-                    _logger.LogDebug("Retry streaming enumerator for session {SessionName} was already disposed during teardown.", session.Name);
+                    _logger.LogDebug("Streaming enumerator for session {SessionName} was already disposed during teardown.", session.Name);
                 }
             }
-        }
 
-        if (streamFailure is not null)
-        {
-            yield return new ChatResponseUpdate(ChatRole.Assistant, [new TextContent(streamFailure)]);
-            yield break;
-        }
-        if (cancellationToken.IsCancellationRequested)
-            yield break;
+            if (streamFailure is not null && responseText.Length == 0 && !cancellationToken.IsCancellationRequested)
+            {
+                _logger.LogInformation("Retrying streaming chat once for session {SessionName} because the first attempt produced no output.", session.Name);
+                yield return new ChatResponseUpdate(ChatRole.Assistant, [new TextContent("The provider did not answer. LocalGPT is retrying once…")]);
+                await Task.Delay(TimeSpan.FromMilliseconds(750), cancellationToken).ConfigureAwait(false);
+                streamFailure = null;
+                var retryUpdates = session.Client
+                    .GetStreamingResponseAsync(enrichedMessages, resolvedOptions, cancellationToken)
+                    .GetAsyncEnumerator(cancellationToken);
+                try
+                {
+                    while (true)
+                    {
+                        ChatResponseUpdate update;
+                        try
+                        {
+                            if (!await retryUpdates.MoveNextAsync().ConfigureAwait(false))
+                                break;
+                            update = retryUpdates.Current;
+                        }
+                        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                        {
+                            yield break;
+                        }
+                        catch (Exception retryException)
+                        {
+                            _logger.LogError(retryException, "Streaming retry failed for session {SessionName}.", session.Name);
+                            streamFailure = IsConnectionRefused(retryException)
+                                ? "The selected local AI provider is not running or refused the connection. Start Ollama/LM Studio, then refresh models and retry."
+                                : "The selected AI session failed twice. Review LocalGPT application logs and the provider health settings.";
+                            break;
+                        }
 
-        var text = responseText.ToString();
-        if (sawProviderStatus && string.IsNullOrWhiteSpace(text))
-        {
-            yield return new ChatResponseUpdate(ChatRole.Assistant, [new TextContent("The provider closed the stream without returning an answer.")]);
-            yield break;
+                        var isProviderStatus = _councilRuntime.IsLocalGptStreamingStatusUpdate(update.Text, _logger);
+                        sawProviderStatus |= isProviderStatus;
+                        if (!isProviderStatus)
+                            responseText.Append(update.Text);
+                        yield return update;
+                        foreach (var trace in _councilRuntime.BuildUserVisibleProviderTrace(update, _logger))
+                        {
+                            responseText.Append(trace);
+                            yield return new ChatResponseUpdate(ChatRole.Assistant, [new TextContent(trace)]);
+                        }
+                    }
+                }
+                finally
+                {
+                    try
+                    {
+                        await retryUpdates.DisposeAsync().ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        _logger.LogDebug("Retry streaming enumerator disposal completed during requested cancellation for session {SessionName}.", session.Name);
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                        _logger.LogDebug("Retry streaming enumerator for session {SessionName} was already disposed during teardown.", session.Name);
+                    }
+                }
+            }
+
+            if (streamFailure is not null)
+            {
+                yield return new ChatResponseUpdate(ChatRole.Assistant, [new TextContent(streamFailure)]);
+                yield break;
+            }
+            if (cancellationToken.IsCancellationRequested)
+                yield break;
+
+            var text = responseText.ToString();
+            if (sawProviderStatus && string.IsNullOrWhiteSpace(text))
+            {
+                yield return new ChatResponseUpdate(ChatRole.Assistant, [new TextContent("The provider closed the stream without returning an answer.")]);
+                yield break;
+            }
+            try
+            {
+                if (session.Client is not CouncilChatClient)
+                    await WriteMissingFeatureReportIfNeededAsync(session.Name, text, cancellationToken).ConfigureAwait(false);
+                await WriteKnowledgeRequestsIfNeededAsync(session.Name, text, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+            }
+            if (browser != null && replies != null && !cancellationToken.IsCancellationRequested)
+                yield return new ChatResponseUpdate(ChatRole.Assistant,
+                    [new TextContent(await browser.JoinChatAsync(replies, cancellationToken).ConfigureAwait(false))]);
         }
-        try
+        finally
         {
-            if (session.Client is not CouncilChatClient)
-                await WriteMissingFeatureReportIfNeededAsync(session.Name, text, cancellationToken).ConfigureAwait(false);
-            await WriteKnowledgeRequestsIfNeededAsync(session.Name, text, cancellationToken).ConfigureAwait(false);
+            _logger.LogTrace("CompositeChatClient.GetStreamingResponseAndReportAsync enumeration ended.");
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-        }
-        if (browser != null && replies != null && !cancellationToken.IsCancellationRequested)
-            yield return new ChatResponseUpdate(ChatRole.Assistant,
-                [new TextContent(await browser.JoinChatAsync(replies, cancellationToken).ConfigureAwait(false))]);
     }
 
     /// <summary>

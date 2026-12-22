@@ -20,20 +20,50 @@ public sealed class LocalizationController(ILocalGptLocalizationService localiza
     /// <returns>The effective localization dictionary.</returns>
     [HttpGet("current")]
     public ActionResult<IReadOnlyDictionary<string, string>> Current()
-        => Ok(localization.GetStrings(CultureInfo.CurrentUICulture.Name));
+    {
+        try
+        {
+            return Ok(localization.GetStrings(CultureInfo.CurrentUICulture.Name));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalizationController.Current failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>Returns effective strings for a requested culture.</summary>
     /// <param name="culture">Requested .NET culture name.</param>
     /// <returns>The merged localization dictionary.</returns>
     [HttpGet("{culture}")]
     public ActionResult<IReadOnlyDictionary<string, string>> Get(string culture)
-        => Ok(localization.GetStrings(culture));
+    {
+        try
+        {
+            return Ok(localization.GetStrings(culture));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalizationController.Get failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>Returns built-in and user-supplied localization catalog descriptors.</summary>
     /// <returns>The available catalog list.</returns>
     [HttpGet("catalogs")]
     public ActionResult<IReadOnlyList<LocalizationCatalogDescriptor>> Catalogs()
-        => Ok(localization.GetCatalogs());
+    {
+        try
+        {
+            return Ok(localization.GetCatalogs());
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalizationController.Catalogs failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Returns the import projection for the localization API surface, obtaining current application state from the controller's collaborators and translating it into the HTTP-facing result.
@@ -64,26 +94,34 @@ public sealed class LocalizationController(ILocalGptLocalizationService localiza
     [HttpGet("select")]
     public IActionResult Select([FromQuery] string culture, [FromQuery] string? returnUrl = "/")
     {
-        var selected = localization.ResolveAvailableCulture(culture);
-        Response.Headers["Cache-Control"] = "no-store, no-cache, must-revalidate";
-        Response.Headers["Pragma"] = "no-cache";
-        Response.Cookies.Append(
-            CookieRequestCultureProvider.DefaultCookieName,
-            CookieRequestCultureProvider.MakeCookieValue(new RequestCulture(selected)),
-            new CookieOptions
-            {
-                IsEssential = true,
-                HttpOnly = false,
-                SameSite = SameSiteMode.Lax,
-                Secure = Request.IsHttps,
-                Path = "/",
-                MaxAge = TimeSpan.FromDays(365),
-                Expires = DateTimeOffset.UtcNow.AddYears(1)
-            });
-        var localReturnUrl = string.IsNullOrWhiteSpace(returnUrl) || !Url.IsLocalUrl(returnUrl) ? "/" : returnUrl;
-        var redirectUrl = localization.BuildCultureRedirectUrl(localReturnUrl, selected);
-        logger.LogInformation("LocalGPT UI culture changed to {Culture}; reloading {ReturnUrl} with an explicit request culture.", selected, redirectUrl);
-        return LocalRedirect(redirectUrl);
+        try
+        {
+            var selected = localization.ResolveAvailableCulture(culture);
+            Response.Headers["Cache-Control"] = "no-store, no-cache, must-revalidate";
+            Response.Headers["Pragma"] = "no-cache";
+            Response.Cookies.Append(
+                CookieRequestCultureProvider.DefaultCookieName,
+                CookieRequestCultureProvider.MakeCookieValue(new RequestCulture(selected)),
+                new CookieOptions
+                {
+                    IsEssential = true,
+                    HttpOnly = false,
+                    SameSite = SameSiteMode.Lax,
+                    Secure = Request.IsHttps,
+                    Path = "/",
+                    MaxAge = TimeSpan.FromDays(365),
+                    Expires = DateTimeOffset.UtcNow.AddYears(1)
+                });
+            var localReturnUrl = string.IsNullOrWhiteSpace(returnUrl) || !Url.IsLocalUrl(returnUrl) ? "/" : returnUrl;
+            var redirectUrl = localization.BuildCultureRedirectUrl(localReturnUrl, selected);
+            logger.LogInformation("LocalGPT UI culture changed to {Culture}; reloading {ReturnUrl} with an explicit request culture.", selected, redirectUrl);
+            return LocalRedirect(redirectUrl);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalizationController.Select failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }
 

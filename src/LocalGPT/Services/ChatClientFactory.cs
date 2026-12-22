@@ -102,7 +102,7 @@ namespace LocalGPT.Services
                         functionCallRecovery: functionCallRecovery,
                         sessionContext: sessionContext, toolScopes: toolScopes);
 
-                    sessions.Add(new ChatClientSession(
+                    sessions.Add(new ChatClientSession(logger,
                         new LoggingChatClient(ollamaChat, loggerFactory.CreateLogger("AI.Ollama")),
                         new ProviderModelIdentity().CreateSelectionKey("Ollama", ollama.Uri, ollama.ModelName), "Ollama", ollama.ModelName, ollama.Uri
                     ));
@@ -128,7 +128,7 @@ namespace LocalGPT.Services
                         .GetChatClient(az.DeploymentName)
                         .AsIChatClient();
 
-                    sessions.Add(new ChatClientSession(
+                    sessions.Add(new ChatClientSession(logger,
                         new LoggingChatClient(azureClient, loggerFactory.CreateLogger("AI.AzureOpenAI")),
                         new ProviderModelIdentity().CreateSelectionKey("Azure OpenAI", az.Endpoint, az.DeploymentName), "Azure OpenAI", az.DeploymentName, az.Endpoint
                     ));
@@ -161,7 +161,7 @@ namespace LocalGPT.Services
 
                     var modelChat = oai.GetChatClient(openai.ModelName).AsIChatClient();
 
-                    sessions.Add(new ChatClientSession(
+                    sessions.Add(new ChatClientSession(logger,
                         new LoggingChatClient(modelChat, loggerFactory.CreateLogger("AI.OpenAI")),
                         new ProviderModelIdentity().CreateSelectionKey("OpenAI", endpoint, openai.ModelName), "OpenAI", openai.ModelName, endpoint
                     ));
@@ -206,7 +206,7 @@ namespace LocalGPT.Services
 
                     var localChat = localClient.GetChatClient(resolvedModel).AsIChatClient();
                     var providerName = GetLocalProviderName(configuredEndpoint);
-                    sessions.Add(new ChatClientSession(
+                    sessions.Add(new ChatClientSession(logger,
                         new LoggingChatClient(localChat, loggerFactory.CreateLogger("AI.LocalOpenAI")),
                         new ProviderModelIdentity().CreateSelectionKey(providerName, configuredEndpoint, resolvedModel),
                         providerName, resolvedModel, configuredEndpoint));

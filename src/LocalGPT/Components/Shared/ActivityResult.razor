@@ -122,6 +122,7 @@
 </div>
 
 @code {
+    /// <summary>Identifies the activity whose result is displayed.</summary>
     [Parameter, EditorRequired] public ActivityEntry Entry { get; set; } = default!;
     [Parameter] public EventCallback OnCheck { get; set; }
     [Parameter] public EventCallback OnEdit { get; set; }
@@ -175,5 +176,15 @@
         finally { busy = false; }
     }
 
-    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+    public void Dispose() {
+        try
+        {
+            lifetime.Cancel(); lifetime.Dispose();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ActivityResult.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

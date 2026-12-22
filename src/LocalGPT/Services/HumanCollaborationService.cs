@@ -14,15 +14,35 @@ namespace LocalGPT.Services;
 public sealed partial class HumanCollaborationService : IHumanCollaborationService
     {
         /// <inheritdoc />
-        public bool IsSingleUseRemoteOperation(string? operationKey) =>
-            operationKey?.StartsWith("dxai.function.ssh.", StringComparison.OrdinalIgnoreCase) == true ||
+        public bool IsSingleUseRemoteOperation(string? operationKey)
+        {
+            try
+            {
+                return operationKey?.StartsWith("dxai.function.ssh.", StringComparison.OrdinalIgnoreCase) == true ||
             operationKey?.StartsWith("dxai.function.sftp.", StringComparison.OrdinalIgnoreCase) == true;
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                logger.LogError("HumanCollaborationService.IsSingleUseRemoteOperation failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
+        }
 
         private const string ModelHealthExclusionPrefix = "council.model.exclude-next-run.";
 
         /// <inheritdoc />
-        public bool IsOneRunModelHealthOperation(string? operationKey) =>
-            operationKey?.StartsWith(ModelHealthExclusionPrefix, StringComparison.OrdinalIgnoreCase) == true;
+        public bool IsOneRunModelHealthOperation(string? operationKey)
+        {
+            try
+            {
+                return operationKey?.StartsWith(ModelHealthExclusionPrefix, StringComparison.OrdinalIgnoreCase) == true;
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                logger.LogError("HumanCollaborationService.IsOneRunModelHealthOperation failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
+        }
 
         /// <summary>
         /// Stores the local GPT vocabulary service dependency used by <see cref="HumanCollaborationService"/> to delegate that application responsibility to its owning collaborator.
@@ -114,8 +134,16 @@ public sealed partial class HumanCollaborationService : IHumanCollaborationServi
     /// <inheritdoc />
     public void NotifyDeferredActionQueued(string functionName)
     {
-        if (functionName is DeferredDxAiInvocationService.OrganicBrokerFunction or SourceReviewFunction)
-            NotifyChanged();
+        try
+        {
+            if (functionName is DeferredDxAiInvocationService.OrganicBrokerFunction or SourceReviewFunction)
+                NotifyChanged();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("HumanCollaborationService.NotifyDeferredActionQueued failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Reads the local inbox and the queue state of its pending and declined Council reviews.</summary>

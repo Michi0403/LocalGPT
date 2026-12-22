@@ -102,6 +102,7 @@
 </div>
 
 @code {
+    /// <summary>Receives the activity draft for model selection.</summary>
     [Parameter, EditorRequired] public CouncilActivityPlan Draft { get; set; } = default!;
     private bool DispatchChat => Council || Draft.Kind == ScheduledActivityKind.SoloChat;
     private bool Council => Draft.Kind == ScheduledActivityKind.Council || Draft.CouncilReview;
@@ -129,41 +130,68 @@
 
     private async Task ChangeContextAsync(ScheduledChatContext mode)
     {
-        Draft.Context = mode;
-        Draft.ConversationId = null;
-        if (mode == ScheduledChatContext.Selected) await LoadAsync();
-        else chats = [];
+        try
+        {
+            Draft.Context = mode;
+            Draft.ConversationId = null;
+            if (mode == ScheduledChatContext.Selected) await LoadAsync();
+            else chats = [];
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ActivityModelPicker.ChangeContextAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void CopySettings()
     {
-        var config = Configurations.GetPreparation();
-        if (config == null) { copyStatus = "Prepare a Council session in Chat first."; return; }
-        var members = available.Where(x => config.ModelNames.Contains(x.Value.Key, StringComparer.OrdinalIgnoreCase)).ToList();
-        if (members.Count != config.ModelNames.Count || !teams.Any(t => t.Key == config.CouncilTeamKey))
+        try
         {
-            copyStatus = "The saved team or a model is unavailable. Your choices are unchanged.";
-            return;
+            var config = Configurations.GetPreparation();
+            if (config == null) { copyStatus = "Prepare a Council session in Chat first."; return; }
+            var members = available.Where(x => config.ModelNames.Contains(x.Value.Key, StringComparer.OrdinalIgnoreCase)).ToList();
+            if (members.Count != config.ModelNames.Count || !teams.Any(t => t.Key == config.CouncilTeamKey))
+            {
+                copyStatus = "The saved team or a model is unavailable. Your choices are unchanged.";
+                return;
+            }
+            Draft.TeamKey = config.CouncilTeamKey;
+            Draft.Models = config.ModelNames.Select(key => members.Single(m => key.Equals(m.Value.Key, StringComparison.OrdinalIgnoreCase)).Value).ToList();
+            Draft.ResourceLoadPercent = config.ResourceLoadPercent;
+            Draft.MaxOutputTokens = config.MaxOutputTokens;
+            Draft.MaxContextTokens = config.MaxContextTokens;
+            Draft.ModelTimeoutSeconds = config.ModelTimeoutSeconds;
+            Draft.ParallelRoads = config.AllowParallelHardwareRoads;
+            Draft.MaxParallelModels = config.MaxParallelModels;
+            Draft.GpuLayers = config.OllamaNumGpu;
+            Draft.Rounds = config.CritiqueRounds;
+            Draft.IncludeMemory = config.IncludeMemory;
+            Draft.Routes = config.ModelRoutes.ToList();
+            copyStatus = "Copied the team, models, memory and runtime settings. Review MCP access and session context separately.";
         }
-        Draft.TeamKey = config.CouncilTeamKey;
-        Draft.Models = config.ModelNames.Select(key => members.Single(m => key.Equals(m.Value.Key, StringComparison.OrdinalIgnoreCase)).Value).ToList();
-        Draft.ResourceLoadPercent = config.ResourceLoadPercent;
-        Draft.MaxOutputTokens = config.MaxOutputTokens;
-        Draft.MaxContextTokens = config.MaxContextTokens;
-        Draft.ModelTimeoutSeconds = config.ModelTimeoutSeconds;
-        Draft.ParallelRoads = config.AllowParallelHardwareRoads;
-        Draft.MaxParallelModels = config.MaxParallelModels;
-        Draft.GpuLayers = config.OllamaNumGpu;
-        Draft.Rounds = config.CritiqueRounds;
-        Draft.IncludeMemory = config.IncludeMemory;
-        Draft.Routes = config.ModelRoutes.ToList();
-        copyStatus = "Copied the team, models, memory and runtime settings. Review MCP access and session context separately.";
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ActivityModelPicker.CopySettings failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private bool loading;
     private bool failure;
 
-    protected override Task OnInitializedAsync() => LoadAsync();
+    protected override Task OnInitializedAsync()
+    {
+        try
+        {
+            return LoadAsync();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ActivityModelPicker.OnInitializedAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task LoadAsync()
     {
@@ -186,10 +214,28 @@
 
     private void Choose(ScheduledModel model, bool include)
     {
-        if (Single && include) Draft.Models.Clear();
-        Draft.Models.RemoveAll(m => m.Key == model.Key);
-        if (include) Draft.Models.Add(model);
+        try
+        {
+            if (Single && include) Draft.Models.Clear();
+            Draft.Models.RemoveAll(m => m.Key == model.Key);
+            if (include) Draft.Models.Add(model);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ActivityModelPicker.Choose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+    public void Dispose() {
+        try
+        {
+            lifetime.Cancel(); lifetime.Dispose();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ActivityModelPicker.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

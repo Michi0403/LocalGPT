@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -7,9 +8,11 @@ using System.Threading.Tasks;
 using LocalGPT.PluginContracts;
 
 // LocalGPT loads this entry point after review. Keep filesystem privileges out of the example.
+/// <summary>Reviews proposed text replacements in memory without granting the plugin filesystem access.</summary>
 public sealed class LocalGptUserRuntimePlugin : ILocalGptRuntimePlugin
 {
-    private readonly FileReviewService review = new();
+    // Standalone plug-ins reference only the BCL and the public plug-in contracts.
+    private readonly FileReviewService review = new(new TraceSource(nameof(FileReviewService)));
 
     public Task<string> ExecuteAsync(JsonElement parameters, CancellationToken cancellationToken = default)
     {
@@ -40,26 +43,34 @@ public sealed class LocalGptUserRuntimePlugin : ILocalGptRuntimePlugin
     }
 }
 
-internal sealed class FileReviewService
+internal sealed class FileReviewService(TraceSource diagnosticLogger)
 {
     public string Preview(string source, string find, string replacement)
     {
-        var offset = source.IndexOf(find, StringComparison.Ordinal);
-        // Start one code unit later so overlapping matches also require clarification.
-        if (offset < 0 || source.IndexOf(find, offset + 1, StringComparison.Ordinal) >= 0 || find == replacement)
+        try
+        {
+            var offset = source.IndexOf(find, StringComparison.Ordinal);
+            // Start one code unit later so overlapping matches also require clarification.
+            if (offset < 0 || source.IndexOf(find, offset + 1, StringComparison.Ordinal) >= 0 || find == replacement)
+                return JsonSerializer.Serialize(new
+                {
+                    status = offset < 0 ? "missing" : find == replacement ? "unchanged" : "ambiguous",
+                    applied = false
+                });
+
+            var candidate = source.Remove(offset, find.Length).Insert(offset, replacement);
             return JsonSerializer.Serialize(new
             {
-                status = offset < 0 ? "missing" : find == replacement ? "unchanged" : "ambiguous",
-                applied = false
+                status = "review", applied = false, offsetUtf16 = offset,
+                before = find, after = replacement,
+                sourceTextSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source))),
+                proposedTextSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(candidate)))
             });
-
-        var candidate = source.Remove(offset, find.Length).Insert(offset, replacement);
-        return JsonSerializer.Serialize(new
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            status = "review", applied = false, offsetUtf16 = offset,
-            before = find, after = replacement,
-            sourceTextSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source))),
-            proposedTextSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(candidate)))
-        });
+            diagnosticLogger.TraceEvent(TraceEventType.Error, 1, "FileReviewService.Preview failed ({0}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

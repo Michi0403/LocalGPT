@@ -235,7 +235,7 @@ public sealed class LocalGptRuntimePolicyDataService : ILocalGptRuntimePolicyDat
                 added++;
             }
             if (added > 0)
-                logger.LogInformation("Runtime value {Key} was missing {Count} shipped default entr(y/ies); they were merged in memory and the stored value was left unchanged.", key, added);
+                logger.LogInformation($"Merged {added} missing defaults for runtime setting {key} in memory. Stored values are unchanged.");
             return result;
         }
         catch (Exception exception)

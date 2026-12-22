@@ -149,11 +149,19 @@ public partial class HumanCollaborationRequestCard
     /// <summary>Saves the explicit model health choice through the same approval path as other requests.</summary>
     private Task SubmitModelHealthAsync(bool exclude)
     {
-        if (isSubmitting)
-            return Task.CompletedTask;
+        try
+        {
+            if (isSubmitting)
+                return Task.CompletedTask;
 
-        response = exclude ? "Exclude for one run" : "Keep available and retry";
-        return SubmitAsync(exclude);
+            response = exclude ? "Exclude for one run" : "Keep available and retry";
+            return SubmitAsync(exclude);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("HumanCollaborationRequestCard.SubmitModelHealthAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Persists exactly one human decision through the application's canonical approval store.</summary>

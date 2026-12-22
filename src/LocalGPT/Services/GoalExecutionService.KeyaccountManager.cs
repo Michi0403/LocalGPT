@@ -175,62 +175,70 @@ public sealed partial class GoalExecutionService
     /// <returns>The first valid review object, or null if no such object exists.</returns>
     private JsonDocument? ReadKeyaccountReviewObject(string text)
     {
-        // The reviewer is restricted to 512 output tokens. The explicit cap also bounds
-        // defensive scanning if a provider ignores that limit.
-        if (string.IsNullOrWhiteSpace(text))
-            return null;
-        var limit = Math.Min(text.Length, 32768);
-        var start = -1;
-        var depth = 0;
-        var quoted = false;
-        var escaped = false;
-        for (var cursor = 0; cursor < limit; cursor++)
+        try
         {
-            var character = text[cursor];
-            if (start < 0)
+            // The reviewer is restricted to 512 output tokens. The explicit cap also bounds
+            // defensive scanning if a provider ignores that limit.
+            if (string.IsNullOrWhiteSpace(text))
+                return null;
+            var limit = Math.Min(text.Length, 32768);
+            var start = -1;
+            var depth = 0;
+            var quoted = false;
+            var escaped = false;
+            for (var cursor = 0; cursor < limit; cursor++)
             {
-                if (character != '{') continue;
-                start = cursor;
-                depth = 1;
-                quoted = false;
-                escaped = false;
-                continue;
-            }
-            if (quoted)
-            {
-                if (escaped) escaped = false;
-                else if (character == '\\') escaped = true;
-                else if (character == '"') quoted = false;
-                continue;
-            }
-            if (character == '"') { quoted = true; continue; }
-            if (character == '{') depth++;
-            else if (character == '}' && --depth == 0)
-            {
-                // A single balanced object is a candidate; prose after it is not JSON.
-                // Avoid speculative parser exceptions for obvious pseudo-JSON such as {v:1}.
-                var bodyStart = start + 1;
-                while (bodyStart < cursor && char.IsWhiteSpace(text[bodyStart])) bodyStart++;
-                if (bodyStart == cursor || text[bodyStart] == '"')
+                var character = text[cursor];
+                if (start < 0)
                 {
-                    try
-                    {
-                        var candidate = JsonDocument.Parse(text.AsMemory(start, cursor - start + 1));
-                        if (candidate.RootElement.ValueKind == JsonValueKind.Object &&
-                            candidate.RootElement.TryGetProperty("complete", out var complete) &&
-                            complete.ValueKind is JsonValueKind.True or JsonValueKind.False)
-                            return candidate;
-                        candidate.Dispose();
-                    }
-                    catch (JsonException)
-                    {
-                        // A malformed LLM review is not completion evidence or an operation crash.
-                    }
+                    if (character != '{') continue;
+                    start = cursor;
+                    depth = 1;
+                    quoted = false;
+                    escaped = false;
+                    continue;
                 }
-                start = -1;
+                if (quoted)
+                {
+                    if (escaped) escaped = false;
+                    else if (character == '\\') escaped = true;
+                    else if (character == '"') quoted = false;
+                    continue;
+                }
+                if (character == '"') { quoted = true; continue; }
+                if (character == '{') depth++;
+                else if (character == '}' && --depth == 0)
+                {
+                    // A single balanced object is a candidate; prose after it is not JSON.
+                    // Avoid speculative parser exceptions for obvious pseudo-JSON such as {v:1}.
+                    var bodyStart = start + 1;
+                    while (bodyStart < cursor && char.IsWhiteSpace(text[bodyStart])) bodyStart++;
+                    if (bodyStart == cursor || text[bodyStart] == '"')
+                    {
+                        try
+                        {
+                            var candidate = JsonDocument.Parse(text.AsMemory(start, cursor - start + 1));
+                            if (candidate.RootElement.ValueKind == JsonValueKind.Object &&
+                                candidate.RootElement.TryGetProperty("complete", out var complete) &&
+                                complete.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                                return candidate;
+                            candidate.Dispose();
+                        }
+                        catch (JsonException)
+                        {
+                            // A malformed LLM review is not completion evidence or an operation crash.
+                        }
+                    }
+                    start = -1;
+                }
             }
+            return null;
         }
-        return null;
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("GoalExecutionService.ReadKeyaccountReviewObject failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Extracts a bounded, untrusted reviewer JSON string without trusting it as a capability.</summary>
@@ -240,9 +248,17 @@ public sealed partial class GoalExecutionService
     /// <returns>Sanitized reviewer text, or empty when absent.</returns>
     private string ReadString(JsonElement value, string property, int maxLength)
     {
-        if (!value.TryGetProperty(property, out var field) || field.ValueKind != JsonValueKind.String)
-            return string.Empty;
-        var text = (field.GetString() ?? string.Empty).Trim();
-        return text.Length <= maxLength ? text : text[..maxLength];
+        try
+        {
+            if (!value.TryGetProperty(property, out var field) || field.ValueKind != JsonValueKind.String)
+                return string.Empty;
+            var text = (field.GetString() ?? string.Empty).Trim();
+            return text.Length <= maxLength ? text : text[..maxLength];
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("GoalExecutionService.ReadString failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

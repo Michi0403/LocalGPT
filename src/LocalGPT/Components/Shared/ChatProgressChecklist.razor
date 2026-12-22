@@ -121,6 +121,10 @@
                 {
                     <div class="d-flex flex-wrap gap-2" @key="read.OperationId">
                         <span>@(read.Succeeded ? "✓" : "!") @read.FunctionName</span>
+                        @if (read.InputSummary.Length > 0)
+                        {
+                            <small class="fw-semibold">Nurse · @read.InputSummary</small>
+                        }
                         <small>@read.CreatedAtUtc.ToLocalTime().ToString("T") · @read.Status · @read.OperationId.ToString("N")[..8]</small>
                     </div>
                 }
@@ -186,53 +190,96 @@
 
     protected override void OnInitialized()
     {
-        Sessions.Changed += OnCouncilChanged;
-        Orders.DocumentAvailable += OnDelivery;
+        try
+        {
+            Sessions.Changed += OnCouncilChanged;
+            Orders.DocumentAvailable += OnDelivery;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ChatProgressChecklist.OnInitialized failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void OnDelivery(Guid chat)
     {
-        if (lifetime.IsCancellationRequested || !visible || chat != deliveryChat) return;
-        TaskRunner.Run(nameof(ChatProgressChecklist), nameof(OnDelivery), _ => InvokeAsync(async () =>
+        try
         {
             if (lifetime.IsCancellationRequested || !visible || chat != deliveryChat) return;
-            lastRead = null;
-            await RefreshReadsAsync();
-            StateHasChanged();
-        }), lifetime.Token);
+            TaskRunner.Run(nameof(ChatProgressChecklist), nameof(OnDelivery), _ => InvokeAsync(async () =>
+            {
+                if (lifetime.IsCancellationRequested || !visible || chat != deliveryChat) return;
+                lastRead = null;
+                await RefreshReadsAsync();
+                StateHasChanged();
+            }), lifetime.Token);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ChatProgressChecklist.OnDelivery failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void OnCouncilChanged(Guid run)
     {
-        // Chat can own the live stream without rendering its children on each delta.
-        // Use the session's coalesced updates. No extra heartbeat or polling loop.
-        if (lifetime.IsCancellationRequested || !visible || run != displayedRun) return;
-        TaskRunner.Run(nameof(ChatProgressChecklist), nameof(OnCouncilChanged),
-            token => InvokeAsync(async () =>
-            {
-                if (token.IsCancellationRequested || !visible || run != RunId) return;
-                await UpdateProgressAsync();
-                if (!token.IsCancellationRequested) StateHasChanged();
-            }), lifetime.Token);
+        try
+        {
+            // Chat can own the live stream without rendering its children on each delta.
+            // Use the session's coalesced updates. No extra heartbeat or polling loop.
+            if (lifetime.IsCancellationRequested || !visible || run != displayedRun) return;
+            TaskRunner.Run(nameof(ChatProgressChecklist), nameof(OnCouncilChanged),
+                token => InvokeAsync(async () =>
+                {
+                    if (token.IsCancellationRequested || !visible || run != RunId) return;
+                    await UpdateProgressAsync();
+                    if (!token.IsCancellationRequested) StateHasChanged();
+                }), lifetime.Token);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ChatProgressChecklist.OnCouncilChanged failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    protected override Task OnParametersSetAsync() => UpdateProgressAsync();
+    protected override Task OnParametersSetAsync()
+    {
+        try
+        {
+            return UpdateProgressAsync();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ChatProgressChecklist.OnParametersSetAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task UpdateProgressAsync()
     {
-        if (displayedRun != RunId)
+        try
         {
-            displayedRun = RunId;
-            files = [];
-            countRequired = verifiedCount = 0;
-            lastRead = null;
-            reads = [];
+            if (displayedRun != RunId)
+            {
+                displayedRun = RunId;
+                files = [];
+                countRequired = verifiedCount = 0;
+                lastRead = null;
+                reads = [];
+            }
+            currentSession = RunId is Guid owner ? Sessions.GetSummary(owner) : null;
+            currentSession ??= Session?.RunId == RunId ? Session : null;
+            tasks = RunId is Guid id ? Sessions.GetTaskProgress(id) : [];
+            totals = new(tasks.Select(task => task.State));
+            if (visible && !busy) await RefreshReadsAsync();
         }
-        currentSession = RunId is Guid owner ? Sessions.GetSummary(owner) : null;
-        currentSession ??= Session?.RunId == RunId ? Session : null;
-        tasks = RunId is Guid id ? Sessions.GetTaskProgress(id) : [];
-        totals = new(tasks.Select(task => task.State));
-        if (visible && !busy) await RefreshReadsAsync();
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ChatProgressChecklist.UpdateProgressAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task RefreshReadsAsync()
@@ -283,9 +330,17 @@
 
     private Task OpenAsync()
     {
-        visible = true;
-        currentOnly = true;
-        return ReloadAsync();
+        try
+        {
+            visible = true;
+            currentOnly = true;
+            return ReloadAsync();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ChatProgressChecklist.OpenAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task ReloadAsync()
@@ -313,9 +368,17 @@
 
     public void Dispose()
     {
-        Sessions.Changed -= OnCouncilChanged;
-        Orders.DocumentAvailable -= OnDelivery;
-        lifetime.Cancel();
-        lifetime.Dispose();
+        try
+        {
+            Sessions.Changed -= OnCouncilChanged;
+            Orders.DocumentAvailable -= OnDelivery;
+            lifetime.Cancel();
+            lifetime.Dispose();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ChatProgressChecklist.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

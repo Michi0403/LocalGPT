@@ -43,7 +43,11 @@ public sealed class OneWireController(
     /// </summary>
     /// <returns>The HTTP-facing result produced for the caller.</returns>
     [HttpGet("status")]
-    public IActionResult Status() => Ok(new
+    public IActionResult Status()
+    {
+        try
+        {
+            return Ok(new
     {
         Program.Port,
         Program.BaseUrl,
@@ -53,6 +57,13 @@ public sealed class OneWireController(
         ConnectedPeers = peers.GetPeers().Count(peer => connections.IsConnected(peer.PeerId)),
         PendingWork = work.GetSnapshot().Count(item => item.Status is OneWireWorkStatus.Queued or OneWireWorkStatus.Running or OneWireWorkStatus.PendingApproval)
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OneWireController.Status failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
 
     /// <summary>
@@ -108,22 +119,54 @@ public sealed class OneWireController(
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The HTTP-facing result produced for the caller.</returns>
     [HttpGet("capabilities")]
-    public async Task<ActionResult<IReadOnlyList<OneWireCapabilityDescriptor>>> Capabilities(CancellationToken cancellationToken) =>
-        Ok(await capabilities.GetLocalCapabilitiesAsync(cancellationToken).ConfigureAwait(false));
+    public async Task<ActionResult<IReadOnlyList<OneWireCapabilityDescriptor>>> Capabilities(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await capabilities.GetLocalCapabilitiesAsync(cancellationToken).ConfigureAwait(false));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OneWireController.Capabilities failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Returns the peers projection for the one wire API surface, obtaining current application state from the controller's collaborators and translating it into the HTTP-facing result.
     /// </summary>
     /// <returns>The HTTP-facing result produced for the caller.</returns>
     [HttpGet("peers")]
-    public ActionResult<IReadOnlyList<OneWirePeerAdvertisement>> Peers() => Ok(peers.GetPeers());
+    public ActionResult<IReadOnlyList<OneWirePeerAdvertisement>> Peers()
+    {
+        try
+        {
+            return Ok(peers.GetPeers());
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OneWireController.Peers failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Returns the work projection for the one wire API surface, obtaining current application state from the controller's collaborators and translating it into the HTTP-facing result.
     /// </summary>
     /// <returns>The HTTP-facing result produced for the caller.</returns>
     [HttpGet("work")]
-    public ActionResult<IReadOnlyList<OneWireWorkItem>> Work() => Ok(work.GetSnapshot());
+    public ActionResult<IReadOnlyList<OneWireWorkItem>> Work()
+    {
+        try
+        {
+            return Ok(work.GetSnapshot());
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OneWireController.Work failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Returns the work projection for the one wire API surface, obtaining current application state from the controller's collaborators and translating it into the HTTP-facing result.
@@ -131,7 +174,18 @@ public sealed class OneWireController(
     /// <param name="id">Identifier of the resource to use for this operation.</param>
     /// <returns>The HTTP-facing result produced for the caller.</returns>
     [HttpGet("work/{id:guid}")]
-    public ActionResult<OneWireWorkItem> Work(Guid id) => work.Get(id) is { } item ? Ok(item) : NotFound();
+    public ActionResult<OneWireWorkItem> Work(Guid id)
+    {
+        try
+        {
+            return work.Get(id) is { } item ? Ok(item) : NotFound();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OneWireController.Work failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>Downloads the document returned by a completed PublisherStudio work item.</summary>
     /// <param name="id">Identifier of the approved work item.</param>
@@ -139,31 +193,39 @@ public sealed class OneWireController(
     [HttpGet("work/{id:guid}/document")]
     public IActionResult WorkDocument(Guid id)
     {
-        if (!transportSecurityPolicy.IsLoopback(HttpContext.Connection.RemoteIpAddress))
-            return NotFound();
-        if (work.GetDownload(id) is not { Status: OneWireWorkStatus.Completed, DocumentBytes: { Length: > 0 } bytes } item ||
-            (item.DocumentKind == "pdf" && !item.SupportsPdfPreview))
-            return NotFound();
-
-        Response.Headers["Cache-Control"] = "private, no-store";
-        return item.DocumentKind switch
+        try
         {
-            "spreadsheet" => File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "PublisherStudio.xlsx"),
-            "text" => File(bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "PublisherStudio.docx"),
-            "pdf" => File(bytes, "application/pdf", "PublisherStudio.pdf"),
-            "rtf" => File(bytes, "application/rtf", "PublisherStudio.rtf"),
-            "odt" => File(bytes, "application/vnd.oasis.opendocument.text", "PublisherStudio.odt"),
-            "html" => File(bytes, "text/html; charset=utf-8", "PublisherStudio.html"),
-            "txt" => File(bytes, "text/plain; charset=utf-8", "PublisherStudio.txt"),
-            "epub" => File(bytes, "application/epub+zip", "PublisherStudio.epub"),
-            "doc" => File(bytes, "application/msword", "PublisherStudio.doc"),
-            "xls" => File(bytes, "application/vnd.ms-excel", "PublisherStudio.xls"),
-            "csv" => File(bytes, "text/csv; charset=utf-8", "PublisherStudio.csv"),
-            "mht" => File(bytes, "multipart/related", "PublisherStudio.mht"),
-            // Media and export files were verified against their declared MIME type when they arrived.
-            _ when item.DocumentMimeType is { Length: > 0 } mimeType => File(bytes, mimeType, item.DocumentFileName ?? $"PublisherStudio.{item.DocumentKind}"),
-            _ => NotFound()
-        };
+            if (!transportSecurityPolicy.IsLoopback(HttpContext.Connection.RemoteIpAddress))
+                return NotFound();
+            if (work.GetDownload(id) is not { Status: OneWireWorkStatus.Completed, DocumentBytes: { Length: > 0 } bytes } item ||
+                (item.DocumentKind == "pdf" && !item.SupportsPdfPreview))
+                return NotFound();
+
+            Response.Headers["Cache-Control"] = "private, no-store";
+            return item.DocumentKind switch
+            {
+                "spreadsheet" => File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "PublisherStudio.xlsx"),
+                "text" => File(bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "PublisherStudio.docx"),
+                "pdf" => File(bytes, "application/pdf", "PublisherStudio.pdf"),
+                "rtf" => File(bytes, "application/rtf", "PublisherStudio.rtf"),
+                "odt" => File(bytes, "application/vnd.oasis.opendocument.text", "PublisherStudio.odt"),
+                "html" => File(bytes, "text/html; charset=utf-8", "PublisherStudio.html"),
+                "txt" => File(bytes, "text/plain; charset=utf-8", "PublisherStudio.txt"),
+                "epub" => File(bytes, "application/epub+zip", "PublisherStudio.epub"),
+                "doc" => File(bytes, "application/msword", "PublisherStudio.doc"),
+                "xls" => File(bytes, "application/vnd.ms-excel", "PublisherStudio.xls"),
+                "csv" => File(bytes, "text/csv; charset=utf-8", "PublisherStudio.csv"),
+                "mht" => File(bytes, "multipart/related", "PublisherStudio.mht"),
+                // Media and export files were verified against their declared MIME type when they arrived.
+                _ when item.DocumentMimeType is { Length: > 0 } mimeType => File(bytes, mimeType, item.DocumentFileName ?? $"PublisherStudio.{item.DocumentKind}"),
+                _ => NotFound()
+            };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OneWireController.WorkDocument failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Streams a verified raster image, video or audio result for the local Chat preview.</summary>
@@ -172,15 +234,23 @@ public sealed class OneWireController(
     [HttpGet("work/{id:guid}/media")]
     public IActionResult WorkMedia(Guid id)
     {
-        if (!transportSecurityPolicy.IsLoopback(HttpContext.Connection.RemoteIpAddress) ||
-            work.GetDownload(id) is not { Status: OneWireWorkStatus.Completed, DocumentBytes: { Length: > 0 } bytes } item ||
-            !(item.SupportsPdfPreview || item.SupportsImagePreview || item.SupportsVideoPreview || item.SupportsAudioPreview))
-            return NotFound();
+        try
+        {
+            if (!transportSecurityPolicy.IsLoopback(HttpContext.Connection.RemoteIpAddress) ||
+                work.GetDownload(id) is not { Status: OneWireWorkStatus.Completed, DocumentBytes: { Length: > 0 } bytes } item ||
+                !(item.SupportsPdfPreview || item.SupportsImagePreview || item.SupportsVideoPreview || item.SupportsAudioPreview))
+                return NotFound();
 
-        Response.Headers["Cache-Control"] = "private, no-store";
-        Response.Headers["X-Content-Type-Options"] = "nosniff";
-        if (item.SupportsPdfPreview) Response.Headers["Content-Disposition"] = "inline; filename=\"PublisherStudio.pdf\"";
-        return File(bytes, item.SupportsPdfPreview ? "application/pdf" : item.DocumentMimeType!, enableRangeProcessing: true);
+            Response.Headers["Cache-Control"] = "private, no-store";
+            Response.Headers["X-Content-Type-Options"] = "nosniff";
+            if (item.SupportsPdfPreview) Response.Headers["Content-Disposition"] = "inline; filename=\"PublisherStudio.pdf\"";
+            return File(bytes, item.SupportsPdfPreview ? "application/pdf" : item.DocumentMimeType!, enableRangeProcessing: true);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OneWireController.WorkMedia failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -189,8 +259,18 @@ public sealed class OneWireController(
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The HTTP-facing result produced for the caller.</returns>
     [HttpGet("council/teams")]
-    public async Task<ActionResult<IReadOnlyList<OrganicCouncilTeamDefinition>>> CouncilTeams(CancellationToken cancellationToken) =>
-        Ok(await teams.GetTeamsAsync(cancellationToken).ConfigureAwait(false));
+    public async Task<ActionResult<IReadOnlyList<OrganicCouncilTeamDefinition>>> CouncilTeams(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await teams.GetTeamsAsync(cancellationToken).ConfigureAwait(false));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OneWireController.CouncilTeams failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Persists council team for the one wire API operation, delegating application logic to the controller's services and returning the resulting HTTP-facing value.
@@ -231,12 +311,20 @@ public sealed class OneWireController(
     [HttpPost("dispatch")]
     public async Task<IActionResult> Dispatch([FromBody] OneWireEnvelope envelope, CancellationToken cancellationToken)
     {
-        if (!transportSecurityPolicy.IsLoopback(HttpContext.Connection.RemoteIpAddress))
-            return NotFound();
+        try
+        {
+            if (!transportSecurityPolicy.IsLoopback(HttpContext.Connection.RemoteIpAddress))
+                return NotFound();
 
-        envelope.SourcePeerId = "localgpt";
-        var response = await dispatcher.DispatchAsync(envelope, dispatchContextFactory.CreateInternal("local-http-ui"), cancellationToken).ConfigureAwait(false);
-        return response is null ? Accepted() : Ok(response);
+            envelope.SourcePeerId = "localgpt";
+            var response = await dispatcher.DispatchAsync(envelope, dispatchContextFactory.CreateInternal("local-http-ui"), cancellationToken).ConfigureAwait(false);
+            return response is null ? Accepted() : Ok(response);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OneWireController.Dispatch failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -291,9 +379,20 @@ public sealed class OneWireController(
     /// <param name="envelope">Envelope to validate against the current 1-Wire codec contract.</param>
     /// <returns>The HTTP-facing result produced for the caller.</returns>
     [HttpPost("validate")]
-    public IActionResult Validate([FromBody] OneWireEnvelope envelope) => codec.Validate(envelope, out var error)
+    public IActionResult Validate([FromBody] OneWireEnvelope envelope)
+    {
+        try
+        {
+            return codec.Validate(envelope, out var error)
         ? Ok(new { valid = true })
         : BadRequest(new { valid = false, error });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OneWireController.Validate failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }
 
 /// <summary>
@@ -315,8 +414,18 @@ public sealed class ProjectOrganicContextController(
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The HTTP-facing result produced for the caller.</returns>
     [HttpGet]
-    public async Task<ActionResult<ProjectOrganicContext>> Get(Guid projectId, [FromQuery] Guid? revisionId, CancellationToken cancellationToken) =>
-        Ok(await context.GetAsync(projectId, revisionId, cancellationToken).ConfigureAwait(false));
+    public async Task<ActionResult<ProjectOrganicContext>> Get(Guid projectId, [FromQuery] Guid? revisionId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await context.GetAsync(projectId, revisionId, cancellationToken).ConfigureAwait(false));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ProjectOrganicContextController.Get failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Returns the save projection for the project organic context API surface, obtaining current application state from the controller's collaborators and translating it into the HTTP-facing result.

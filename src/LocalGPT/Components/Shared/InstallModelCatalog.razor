@@ -125,6 +125,7 @@
 </div>
 
 @code {
+    /// <summary>Requests navigation to the selected installation section.</summary>
     [Parameter] public EventCallback<string> OpenSection { get; set; }
 
     private static readonly string[] Licenses = ["Apache-2.0", "CC0-1.0", "CC-BY-4.0", "MIT"];

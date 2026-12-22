@@ -259,35 +259,43 @@ public sealed class CouncilTextPatternDataService(
     /// <returns>The regex produced by the operation.</returns>
     private Regex GetRequired(string name)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        lock (_sync)
+        try
         {
-            try
+            ArgumentException.ThrowIfNullOrWhiteSpace(name);
+            lock (_sync)
             {
-                databaseInitializer.InitializeAsync().ConfigureAwait(false).GetAwaiter().GetResult();
-                using var db = dbContextFactory.CreateDbContext();
-                var row = db.RegexPatterns.AsNoTracking().SingleOrDefault(item => item.Name == name)
-                    ?? throw new KeyNotFoundException($"Required database regex '{name}' was not found.");
-                var timeoutMilliseconds = ReadTimeoutMilliseconds(db);
-                var flags = row.Flags ?? string.Empty;
-                if (_cache.TryGetValue(name, out var cached) &&
-                    cached.Pattern.Equals(row.Pattern, StringComparison.Ordinal) &&
-                    cached.Flags.Equals(flags, StringComparison.Ordinal) &&
-                    cached.TimeoutMilliseconds == timeoutMilliseconds)
+                try
                 {
-                    return cached.Regex;
-                }
+                    databaseInitializer.InitializeAsync().ConfigureAwait(false).GetAwaiter().GetResult();
+                    using var db = dbContextFactory.CreateDbContext();
+                    var row = db.RegexPatterns.AsNoTracking().SingleOrDefault(item => item.Name == name)
+                        ?? throw new KeyNotFoundException($"Required database regex '{name}' was not found.");
+                    var timeoutMilliseconds = ReadTimeoutMilliseconds(db);
+                    var flags = row.Flags ?? string.Empty;
+                    if (_cache.TryGetValue(name, out var cached) &&
+                        cached.Pattern.Equals(row.Pattern, StringComparison.Ordinal) &&
+                        cached.Flags.Equals(flags, StringComparison.Ordinal) &&
+                        cached.TimeoutMilliseconds == timeoutMilliseconds)
+                    {
+                        return cached.Regex;
+                    }
 
-                var compiled = regexCompiler.Compile(row.Pattern, flags, TimeSpan.FromMilliseconds(timeoutMilliseconds), name);
-                _cache[name] = new CouncilTextCachedPattern(row.Pattern, flags, timeoutMilliseconds, compiled);
-                logger.LogDebug($"Loaded Council text regex {{RegexName}} from the database-backed catalog; pattern content omitted.", name);
-                return compiled;
+                    var compiled = regexCompiler.Compile(row.Pattern, flags, TimeSpan.FromMilliseconds(timeoutMilliseconds), name);
+                    _cache[name] = new CouncilTextCachedPattern(row.Pattern, flags, timeoutMilliseconds, compiled);
+                    logger.LogDebug($"Loaded Council text regex {{RegexName}} from the database-backed catalog; pattern content omitted.", name);
+                    return compiled;
+                }
+                catch (Exception exception)
+                {
+                    logger.LogError(exception, $"Council text regex {{RegexName}} could not be loaded from the database-backed catalog.", name);
+                    throw;
+                }
             }
-            catch (Exception exception)
-            {
-                logger.LogError(exception, $"Council text regex {{RegexName}} could not be loaded from the database-backed catalog.", name);
-                throw;
-            }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("CouncilTextPatternDataService.GetRequired failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 

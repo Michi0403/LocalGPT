@@ -1,3 +1,5 @@
+@using Microsoft.Extensions.Logging
+@inject ILogger<LearningExchangePanel> diagnosticLogger
 @using PackageAction = LocalGPT.Services.LearningExchange.Operation
 @inject LearningExchange Exchange
 @inject TextExchangeTrial Trial
@@ -265,6 +267,7 @@
 </details>
 
 @code {
+    /// <summary>Tracks the selected learning exchange option.</summary>
     private sealed record Choice(string Id, string Label, bool RequiresTextReview = false, string? Format = null);
     private readonly CancellationTokenSource lifetime = new();
     private readonly List<string> layers = [];
@@ -277,7 +280,11 @@
     private ModelTrainingExchangeReview? split;
     private string? preparedFolder;
 
-    private string Confirmation(PackageAction action) => action switch
+    private string Confirmation(PackageAction action)
+    {
+        try
+        {
+            return action switch
     {
         PackageAction.Import => "Confirm import to library",
         PackageAction.Export => "Confirm copy to outgoing",
@@ -287,11 +294,22 @@
         PackageAction.PinText => "Confirm local copy with current templates",
         _ => throw new InvalidOperationException()
     };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("LearningExchangePanel.Confirmation failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     private string? modelId, folder, package, artifact;
     private string author = "", license = "", origin = "", parent = "", prompt = "", format = "manifest", status = "";
     private LocalAiModelInstallation? Selected => Runtime.GetInstalledModels().SingleOrDefault(m => m.InstallationId == modelId);
 
-    private Task RefreshAsync() => RunAsync(() =>
+    private Task RefreshAsync()
+    {
+        try
+        {
+            return RunAsync(() =>
     {
         Reset();
         Exchange.Prepare();
@@ -306,8 +324,19 @@
             : $"{incoming.Count} incoming folders. Select a pinned checkpoint to see matching library packages.";
         return Task.CompletedTask;
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("LearningExchangePanel.RefreshAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private Task SetIncomingAsync(TrainingReceipt receipt) => RunAsync(() =>
+    private Task SetIncomingAsync(TrainingReceipt receipt)
+    {
+        try
+        {
+            return RunAsync(() =>
     {
         if (receipt.InstallationId != modelId || review != null) return Task.CompletedTask;
         ClearReview();
@@ -321,8 +350,19 @@
         status = "Verified download in incoming. Check the files, model and source before Preview import.";
         return Task.CompletedTask;
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("LearningExchangePanel.SetIncomingAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private Task ChangeModelAsync() => RunAsync(async () =>
+    private Task ChangeModelAsync()
+    {
+        try
+        {
+            return RunAsync(async () =>
     {
         Reset();
         folder = null;
@@ -333,8 +373,19 @@
         libraryStatus = "";
         if (Selected is { } model) await BrowseAsync(model);
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("LearningExchangePanel.ChangeModelAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private Task ChangeLibraryAsync() => RunAsync(async () =>
+    private Task ChangeLibraryAsync()
+    {
+        try
+        {
+            return RunAsync(async () =>
     {
         ClearReview();
         library = [];
@@ -342,26 +393,45 @@
         libraryStatus = "";
         if (Selected is { } model) await BrowseAsync(model);
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("LearningExchangePanel.ChangeLibraryAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task BrowseAsync(LocalAiModelInstallation model)
     {
-        status = "Matching package manifests to the installed model files…";
-        var view = await Exchange.BrowseAsync(model, archived, lifetime.Token);
-        library = view.Items.Select(item => new Choice(item.Id,
-            $"{item.Format} · {item.Author} · {item.Id[..12]}" +
-            (item.Parent is { } previous ? $" · parent {previous[..12]}" : "") +
-            (item.RequiresTextReview ? " · review templates" : ""), item.RequiresTextReview, item.Format)).ToList();
-        libraryStatus = (library.Count == 1 ? "1 matching manifest." : $"{library.Count} matching manifests.") +
-            " Review checks the package files before use." + (view.Unreadable switch
-            {
-                0 => "",
-                1 => " Skipped 1 unreadable manifest.",
-                _ => $" Skipped {view.Unreadable} unreadable manifests."
-            });
-        status = "";
+        try
+        {
+            status = "Matching package manifests to the installed model files…";
+            var view = await Exchange.BrowseAsync(model, archived, lifetime.Token);
+            library = view.Items.Select(item => new Choice(item.Id,
+                $"{item.Format} · {item.Author} · {item.Id[..12]}" +
+                (item.Parent is { } previous ? $" · parent {previous[..12]}" : "") +
+                (item.RequiresTextReview ? " · review templates" : ""), item.RequiresTextReview, item.Format)).ToList();
+            libraryStatus = (library.Count == 1 ? "1 matching manifest." : $"{library.Count} matching manifests.") +
+                " Review checks the package files before use." + (view.Unreadable switch
+                {
+                    0 => "",
+                    1 => " Skipped 1 unreadable manifest.",
+                    _ => $" Skipped {view.Unreadable} unreadable manifests."
+                });
+            status = "";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("LearningExchangePanel.BrowseAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private Task PreviewAsync(PackageAction action) => RunAsync(async () =>
+    private Task PreviewAsync(PackageAction action)
+    {
+        try
+        {
+            return RunAsync(async () =>
     {
         ClearReview();
         var raw = action != PackageAction.Import || format == "manifest" ? null : new LearningExchange.Source(format, author.Trim(),
@@ -369,16 +439,35 @@
         review = await Exchange.PreviewAsync(Selected!, (action == PackageAction.Import ? folder : package)!, action, raw, lifetime.Token);
         status = "Check the identity with the author. A digest alone cannot establish trust.";
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("LearningExchangePanel.PreviewAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private void BeginPreparation()
     {
-        consent = preparationConsent = false;
-        split = null;
-        preparing = true;
-        status = "Use an existing private review or create a blank file. No training starts here.";
+        try
+        {
+            consent = preparationConsent = false;
+            split = null;
+            preparing = true;
+            status = "Use an existing private review or create a blank file. No training starts here.";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("LearningExchangePanel.BeginPreparation failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private Task CreateTemplateAsync() => RunAsync(async () =>
+    private Task CreateTemplateAsync()
+    {
+        try
+        {
+            return RunAsync(async () =>
     {
         try
         {
@@ -390,8 +479,19 @@
             status = "The private file already exists or could not be written. Check the existing file and permissions.";
         }
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("LearningExchangePanel.CreateTemplateAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private Task CheckSplitAsync() => RunAsync(async () =>
+    private Task CheckSplitAsync()
+    {
+        try
+        {
+            return RunAsync(async () =>
     {
         preparationConsent = false;
         split = null;
@@ -405,8 +505,19 @@
             status = exception.Message;
         }
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("LearningExchangePanel.CheckSplitAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private Task PrepareDatasetAsync() => RunAsync(async () =>
+    private Task PrepareDatasetAsync()
+    {
+        try
+        {
+            return RunAsync(async () =>
     {
         if (!preparing || split is null || !preparationConsent || split.PackageId != review?.Id || split.InstallationId != modelId)
             throw new InvalidOperationException("Review the selected data before preparing a dataset.");
@@ -415,8 +526,19 @@
         preparedFolder = folder;
         status = "Prepared a private dataset. No training or export occurred.";
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("LearningExchangePanel.PrepareDatasetAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private Task CommitAsync() => RunAsync(async () =>
+    private Task CommitAsync()
+    {
+        try
+        {
+            return RunAsync(async () =>
     {
         var item = review!;
         var model = Selected!;
@@ -445,8 +567,19 @@
             _ => "Imported into the library. Nothing was activated."
         };
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("LearningExchangePanel.CommitAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private Task SelectLayerAsync() => RunAsync(async () =>
+    private Task SelectLayerAsync()
+    {
+        try
+        {
+            return RunAsync(async () =>
     {
         var id = review!.Id;
         await Exchange.ResolveAsync(Selected!, [.. layers, id], lifetime.Token);
@@ -454,8 +587,19 @@
         ClearReview();
         status = "Ready for a single render.";
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("LearningExchangePanel.SelectLayerAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private Task RenderAsync() => RunAsync(async () =>
+    private Task RenderAsync()
+    {
+        try
+        {
+            return RunAsync(async () =>
     {
         artifact = null;
         var result = await Runtime.GenerateImageAsync(new LocalAiImageGenerationRequest
@@ -465,6 +609,13 @@
         status = result.Succeeded ? "Render complete." : "Generation failed. Check the local runtime and selected adapters.";
         if (result.Succeeded) artifact = result.ArtifactUrl;
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("LearningExchangePanel.RenderAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private IReadOnlyList<Choice> AdditionalAdapters => library.Where(option =>
         option.Format == review?.Package.Source.Format && !option.RequiresTextReview && option.Id != review?.Id).ToArray();
@@ -477,20 +628,51 @@
 
     private void ResetTrial()
     {
-        trialReview = null;
-        trialConsent = false;
-        comparison = null;
+        try
+        {
+            trialReview = null;
+            trialConsent = false;
+            comparison = null;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("LearningExchangePanel.ResetTrial failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void EditTrial()
     {
-        ResetTrial();
-        status = "";
+        try
+        {
+            ResetTrial();
+            status = "";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("LearningExchangePanel.EditTrial failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private void CancelTrial() => trialCancellation?.Cancel();
+    private void CancelTrial()
+    {
+        try
+        {
+            trialCancellation?.Cancel();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("LearningExchangePanel.CancelTrial failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private Task RunTrialAsync(bool compare) => RunAsync(async () =>
+    private Task RunTrialAsync(bool compare)
+    {
+        try
+        {
+            return RunAsync(async () =>
     {
         if (review is not { Action: PackageAction.Export } item || modelId is null || !Trial.Supports(item.Package.Source.Format))
             throw new InvalidOperationException("Review a local text adapter first.");
@@ -533,19 +715,54 @@
         }
         finally { trialCancellation = null; }
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("LearningExchangePanel.RunTrialAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private void ClearReview()
     {
-        ResetTrial();
-        trialPrompt = "";
-        secondPackage = null;
-        review = null;
-        split = null;
-        preparedFolder = null;
-        consent = preparing = preparationConsent = false;
+        try
+        {
+            ResetTrial();
+            trialPrompt = "";
+            secondPackage = null;
+            review = null;
+            split = null;
+            preparedFolder = null;
+            consent = preparing = preparationConsent = false;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("LearningExchangePanel.ClearReview failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
-    private void Reset() { ClearReview(); layers.Clear(); artifact = null; prompt = ""; status = ""; }
-    private void RemoveLayer(string layer) { layers.Remove(layer); artifact = null; status = ""; }
+    private void Reset() {
+        try
+        {
+            ClearReview(); layers.Clear(); artifact = null; prompt = ""; status = "";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("LearningExchangePanel.Reset failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
+    private void RemoveLayer(string layer) {
+        try
+        {
+            layers.Remove(layer); artifact = null; status = "";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("LearningExchangePanel.RemoveLayer failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task RunAsync(Func<Task> action)
     {
@@ -567,7 +784,15 @@
 
     public void Dispose()
     {
-        lifetime.Cancel();
-        lifetime.Dispose();
+        try
+        {
+            lifetime.Cancel();
+            lifetime.Dispose();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("LearningExchangePanel.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

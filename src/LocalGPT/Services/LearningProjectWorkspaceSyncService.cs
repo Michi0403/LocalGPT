@@ -706,41 +706,49 @@ public sealed class LearningProjectWorkspaceSyncService(
     /// <returns>The string name string version produced by the operation.</returns>
     private (string Name, string Version) ReadGenericProjectIdentity(string preferred, string repositoryRoot)
     {
-        var name = Path.GetFileName(repositoryRoot);
-        var version = "0.0.0-source";
         try
         {
-            var fileName = Path.GetFileName(preferred);
-            var text = File.ReadAllText(preferred);
-            if (fileName.Equals("package.json", StringComparison.OrdinalIgnoreCase) || fileName.Equals("fabric.mod.json", StringComparison.OrdinalIgnoreCase))
+            var name = Path.GetFileName(repositoryRoot);
+            var version = "0.0.0-source";
+            try
             {
-                using var json = JsonDocument.Parse(text);
-                if (json.RootElement.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String) name = n.GetString()?.Trim() ?? name;
-                if (json.RootElement.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(name)) name = id.GetString()?.Trim() ?? name;
-                if (json.RootElement.TryGetProperty("version", out var v) && v.ValueKind == JsonValueKind.String) version = v.GetString()?.Trim() ?? version;
+                var fileName = Path.GetFileName(preferred);
+                var text = File.ReadAllText(preferred);
+                if (fileName.Equals("package.json", StringComparison.OrdinalIgnoreCase) || fileName.Equals("fabric.mod.json", StringComparison.OrdinalIgnoreCase))
+                {
+                    using var json = JsonDocument.Parse(text);
+                    if (json.RootElement.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String) name = n.GetString()?.Trim() ?? name;
+                    if (json.RootElement.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(name)) name = id.GetString()?.Trim() ?? name;
+                    if (json.RootElement.TryGetProperty("version", out var v) && v.ValueKind == JsonValueKind.String) version = v.GetString()?.Trim() ?? version;
+                }
+                else if (fileName.Equals("pom.xml", StringComparison.OrdinalIgnoreCase))
+                {
+                    var doc = XDocument.Parse(text);
+                    name = doc.Descendants().FirstOrDefault(element => element.Name.LocalName == "artifactId")?.Value?.Trim() ?? name;
+                    version = doc.Descendants().FirstOrDefault(element => element.Name.LocalName == "version")?.Value?.Trim() ?? version;
+                }
+                else if (fileName.Equals("Cargo.toml", StringComparison.OrdinalIgnoreCase) || fileName.Equals("pyproject.toml", StringComparison.OrdinalIgnoreCase))
+                {
+                    var nameMatch = runtimePolicy.GetPattern("runtime.project.toml-package-name").Match(text);
+                    var versionMatch = runtimePolicy.GetPattern("runtime.project.toml-package-version").Match(text);
+                    if (nameMatch.Success) name = nameMatch.Groups[1].Value.Trim();
+                    if (versionMatch.Success) version = versionMatch.Groups[1].Value.Trim();
+                }
+                else if (fileName.Equals("go.mod", StringComparison.OrdinalIgnoreCase))
+                {
+                    var module = runtimePolicy.GetPattern("runtime.project.go-module").Match(text);
+                    if (module.Success) name = module.Groups[1].Value.Split('/').Last();
+                }
             }
-            else if (fileName.Equals("pom.xml", StringComparison.OrdinalIgnoreCase))
-            {
-                var doc = XDocument.Parse(text);
-                name = doc.Descendants().FirstOrDefault(element => element.Name.LocalName == "artifactId")?.Value?.Trim() ?? name;
-                version = doc.Descendants().FirstOrDefault(element => element.Name.LocalName == "version")?.Value?.Trim() ?? version;
-            }
-            else if (fileName.Equals("Cargo.toml", StringComparison.OrdinalIgnoreCase) || fileName.Equals("pyproject.toml", StringComparison.OrdinalIgnoreCase))
-            {
-                var nameMatch = runtimePolicy.GetPattern("runtime.project.toml-package-name").Match(text);
-                var versionMatch = runtimePolicy.GetPattern("runtime.project.toml-package-version").Match(text);
-                if (nameMatch.Success) name = nameMatch.Groups[1].Value.Trim();
-                if (versionMatch.Success) version = versionMatch.Groups[1].Value.Trim();
-            }
-            else if (fileName.Equals("go.mod", StringComparison.OrdinalIgnoreCase))
-            {
-                var module = runtimePolicy.GetPattern("runtime.project.go-module").Match(text);
-                if (module.Success) name = module.Groups[1].Value.Split('/').Last();
-            }
+            catch { }
+            if (string.IsNullOrWhiteSpace(name)) name = "ImportedProject";
+            return (name, version);
         }
-        catch { }
-        if (string.IsNullOrWhiteSpace(name)) name = "ImportedProject";
-        return (name, version);
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LearningProjectWorkspaceSyncService.ReadGenericProjectIdentity failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>

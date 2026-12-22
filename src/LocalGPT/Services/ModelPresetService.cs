@@ -65,73 +65,81 @@ public sealed class ModelPresetService(
     /// <returns>The council model preset produced by the operation.</returns>
     public async Task<CouncilModelPreset> SavePresetAsync(CouncilModelPreset preset, bool userConfirmed, CancellationToken cancellationToken = default)
     {
-        if (!userConfirmed)
-            throw new InvalidOperationException("Fresh human confirmation is required before saving a model preset.");
-        ArgumentException.ThrowIfNullOrWhiteSpace(preset.Name);
-        var models = JsonSerializer.Deserialize<List<string>>(preset.ModelNamesJson) ?? [];
-        models = models.Where(item => !string.IsNullOrWhiteSpace(item)).Select(item => item.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        if (models.Count == 0)
-            throw new InvalidOperationException("A model preset must contain at least one model.");
-        List<OneWireCouncilModelRoute> routes;
         try
         {
-            routes = JsonSerializer.Deserialize<List<OneWireCouncilModelRoute>>(preset.ModelRoutesJson) ?? [];
-        }
-        catch (JsonException ex)
-        {
-            throw new InvalidOperationException("ModelRoutesJson is not valid 1-Wire model-route JSON.", ex);
-        }
-        routes = routes
-            .Where(route => !string.IsNullOrWhiteSpace(route.ModelName) && models.Contains(route.ModelName, StringComparer.OrdinalIgnoreCase))
-            .GroupBy(route => route.ModelName, StringComparer.OrdinalIgnoreCase)
-            .Select(group => NormalizeRoute(group.First()))
-            .ToList();
+            if (!userConfirmed)
+                throw new InvalidOperationException("Fresh human confirmation is required before saving a model preset.");
+            ArgumentException.ThrowIfNullOrWhiteSpace(preset.Name);
+            var models = JsonSerializer.Deserialize<List<string>>(preset.ModelNamesJson) ?? [];
+            models = models.Where(item => !string.IsNullOrWhiteSpace(item)).Select(item => item.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (models.Count == 0)
+                throw new InvalidOperationException("A model preset must contain at least one model.");
+            List<OneWireCouncilModelRoute> routes;
+            try
+            {
+                routes = JsonSerializer.Deserialize<List<OneWireCouncilModelRoute>>(preset.ModelRoutesJson) ?? [];
+            }
+            catch (JsonException ex)
+            {
+                throw new InvalidOperationException("ModelRoutesJson is not valid 1-Wire model-route JSON.", ex);
+            }
+            routes = routes
+                .Where(route => !string.IsNullOrWhiteSpace(route.ModelName) && models.Contains(route.ModelName, StringComparer.OrdinalIgnoreCase))
+                .GroupBy(route => route.ModelName, StringComparer.OrdinalIgnoreCase)
+                .Select(group => NormalizeRoute(group.First()))
+                .ToList();
 
-        await databaseInitializer.InitializeAsync(cancellationToken).ConfigureAwait(false);
-        var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        await using var configuredDbAsyncDisposal = db.ConfigureAwait(false);
-        var normalizedName = preset.Name.Trim();
-        var entity = preset.Id == Guid.Empty
-            ? null
-            : await db.CouncilModelPresets.SingleOrDefaultAsync(item => item.Id == preset.Id, cancellationToken).ConfigureAwait(false);
-        entity ??= await db.CouncilModelPresets.SingleOrDefaultAsync(item => item.Name == normalizedName, cancellationToken).ConfigureAwait(false);
-        if (entity is null)
-        {
-            entity = new CouncilModelPreset { Id = preset.Id == Guid.Empty ? Guid.NewGuid() : preset.Id, CreatedAtUtc = DateTime.UtcNow };
-            db.CouncilModelPresets.Add(entity);
-        }
-        else if (await db.CouncilModelPresets.AnyAsync(item => item.Id != entity.Id && item.Name == normalizedName, cancellationToken).ConfigureAwait(false))
-        {
-            throw new InvalidOperationException("Another model preset already uses this name.");
-        }
+            await databaseInitializer.InitializeAsync(cancellationToken).ConfigureAwait(false);
+            var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+            await using var configuredDbAsyncDisposal = db.ConfigureAwait(false);
+            var normalizedName = preset.Name.Trim();
+            var entity = preset.Id == Guid.Empty
+                ? null
+                : await db.CouncilModelPresets.SingleOrDefaultAsync(item => item.Id == preset.Id, cancellationToken).ConfigureAwait(false);
+            entity ??= await db.CouncilModelPresets.SingleOrDefaultAsync(item => item.Name == normalizedName, cancellationToken).ConfigureAwait(false);
+            if (entity is null)
+            {
+                entity = new CouncilModelPreset { Id = preset.Id == Guid.Empty ? Guid.NewGuid() : preset.Id, CreatedAtUtc = DateTime.UtcNow };
+                db.CouncilModelPresets.Add(entity);
+            }
+            else if (await db.CouncilModelPresets.AnyAsync(item => item.Id != entity.Id && item.Name == normalizedName, cancellationToken).ConfigureAwait(false))
+            {
+                throw new InvalidOperationException("Another model preset already uses this name.");
+            }
 
-        if (preset.IsDefault)
-        {
-            var defaults = await db.CouncilModelPresets.Where(item => item.IsDefault && item.Id != entity.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
-            foreach (var item in defaults)
-                item.IsDefault = false;
-        }
+            if (preset.IsDefault)
+            {
+                var defaults = await db.CouncilModelPresets.Where(item => item.IsDefault && item.Id != entity.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+                foreach (var item in defaults)
+                    item.IsDefault = false;
+            }
 
-        entity.Name = normalizedName.Length <= 160 ? normalizedName : normalizedName[..160];
-        entity.Description = preset.Description?.Trim() ?? string.Empty;
-        entity.ModelNamesJson = JsonSerializer.Serialize(models);
-        entity.ModelRoutesJson = JsonSerializer.Serialize(routes);
-        entity.AllowParallelHardwareRoads = preset.AllowParallelHardwareRoads;
-        var parameters = runtimePolicy.GetJson<ModelPresetRuntimeParameters>("ModelPresetRuntimeParametersJson");
-        entity.MaxOutputTokens = Math.Clamp(preset.MaxOutputTokens, parameters.MinimumPresetOutputTokens, parameters.MaximumPresetOutputTokens);
-        entity.MaxContextTokens = Math.Clamp(preset.MaxContextTokens, parameters.MinimumPresetContextTokens, parameters.MaximumPresetContextTokens);
-        entity.MaxParallelModels = Math.Max(1, preset.MaxParallelModels);
-        entity.OllamaNumGpu = preset.OllamaNumGpu is < 0 ? 0 : preset.OllamaNumGpu;
-        entity.IncludeMemory = preset.IncludeMemory;
-        entity.GenerateArtifacts = preset.GenerateArtifacts;
-        entity.CreateProjectPerRun = preset.CreateProjectPerRun;
-        entity.IsDefault = preset.IsDefault;
-        entity.IsArchived = false;
-        entity.IsUserApproved = true;
-        entity.UpdatedAtUtc = DateTime.UtcNow;
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        logger.LogInformation("Saved council model preset {PresetId} ({PresetName}) with {ModelCount} model(s).", entity.Id, entity.Name, models.Count);
-        return entity;
+            entity.Name = normalizedName.Length <= 160 ? normalizedName : normalizedName[..160];
+            entity.Description = preset.Description?.Trim() ?? string.Empty;
+            entity.ModelNamesJson = JsonSerializer.Serialize(models);
+            entity.ModelRoutesJson = JsonSerializer.Serialize(routes);
+            entity.AllowParallelHardwareRoads = preset.AllowParallelHardwareRoads;
+            var parameters = runtimePolicy.GetJson<ModelPresetRuntimeParameters>("ModelPresetRuntimeParametersJson");
+            entity.MaxOutputTokens = Math.Clamp(preset.MaxOutputTokens, parameters.MinimumPresetOutputTokens, parameters.MaximumPresetOutputTokens);
+            entity.MaxContextTokens = Math.Clamp(preset.MaxContextTokens, parameters.MinimumPresetContextTokens, parameters.MaximumPresetContextTokens);
+            entity.MaxParallelModels = Math.Max(1, preset.MaxParallelModels);
+            entity.OllamaNumGpu = preset.OllamaNumGpu is < 0 ? 0 : preset.OllamaNumGpu;
+            entity.IncludeMemory = preset.IncludeMemory;
+            entity.GenerateArtifacts = preset.GenerateArtifacts;
+            entity.CreateProjectPerRun = preset.CreateProjectPerRun;
+            entity.IsDefault = preset.IsDefault;
+            entity.IsArchived = false;
+            entity.IsUserApproved = true;
+            entity.UpdatedAtUtc = DateTime.UtcNow;
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            logger.LogInformation("Saved council model preset {PresetId} ({PresetName}) with {ModelCount} model(s).", entity.Id, entity.Name, models.Count);
+            return entity;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ModelPresetService.SavePresetAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>

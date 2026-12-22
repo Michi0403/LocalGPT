@@ -4,15 +4,20 @@ using Microsoft.Net.Http.Headers;
 
 namespace LocalGPT.PublicSite;
 
+/// <summary>Validates the training catalog before exposing its files.</summary>
 internal sealed class PublicTraining
 {
-    private readonly byte[] index = Read("training/catalog.json");
+    private readonly byte[] index;
     private readonly Dictionary<string, EntityTagHeaderValue> files = new();
     internal TrainingCatalog Catalog { get; }
     internal Dictionary<TrainingPack, (string Prompt, string Completion)> Preview { get; } = [];
 
-    public PublicTraining()
+    private readonly ILogger<PublicTraining> diagnosticLogger;
+
+    public PublicTraining(ILogger<PublicTraining> diagnosticLogger)
     {
+        this.diagnosticLogger = diagnosticLogger;
+        index = Read("training/catalog.json");
         Catalog = TrainingCatalog.Parse(index);
         foreach (var pack in Catalog.Packs)
         foreach (var file in pack.Files)
@@ -27,29 +32,53 @@ internal sealed class PublicTraining
         }
     }
 
-    private static Stream Open(string resource)
+    private Stream Open(string resource)
     {
-        var assembly = typeof(PublicTraining).Assembly;
-        var name = assembly.GetManifestResourceNames().Single(n => n.Replace('\\', '/') == resource);
-        return assembly.GetManifestResourceStream(name)!;
+        try
+        {
+            var assembly = typeof(PublicTraining).Assembly;
+            var name = assembly.GetManifestResourceNames().Single(n => n.Replace('\\', '/') == resource);
+            return assembly.GetManifestResourceStream(name)!;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("PublicTraining.Open failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private static byte[] Read(string resource)
+    private byte[] Read(string resource)
     {
-        using var stream = Open(resource);
-        using var buffer = new MemoryStream();
-        stream.CopyTo(buffer);
-        return buffer.ToArray();
+        try
+        {
+            using var stream = Open(resource);
+            using var buffer = new MemoryStream();
+            stream.CopyTo(buffer);
+            return buffer.ToArray();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("PublicTraining.Read failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     internal void Map(WebApplication app)
     {
-        app.MapMethods("/training", ["HEAD"], () => Results.Content(string.Empty, "text/html"));
-        app.MapMethods("/training/catalog.json", ["GET", "HEAD"], () => Results.Bytes(index, "application/json"));
-        foreach (var (path, tag) in files)
+        try
         {
-            app.MapMethods("/training/" + path, ["GET", "HEAD"], () =>
-                Results.File(Open("Training/" + path), "application/octet-stream", Path.GetFileName(path), enableRangeProcessing: true, entityTag: tag));
+            app.MapMethods("/training", ["HEAD"], () => Results.Content(string.Empty, "text/html"));
+            app.MapMethods("/training/catalog.json", ["GET", "HEAD"], () => Results.Bytes(index, "application/json"));
+            foreach (var (path, tag) in files)
+            {
+                app.MapMethods("/training/" + path, ["GET", "HEAD"], () =>
+                    Results.File(Open("Training/" + path), "application/octet-stream", Path.GetFileName(path), enableRangeProcessing: true, entityTag: tag));
+            }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("PublicTraining.Map failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 }

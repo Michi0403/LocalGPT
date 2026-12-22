@@ -137,17 +137,25 @@ public class ServiceMethodLoggingDispatchProxy : DispatchProxy
         string operation,
         Stopwatch stopwatch)
     {
-        // DispatchProxy creates a generated subclass at runtime. GetType() therefore points to
-        // generatedProxy_N, whose reflection surface does not include private methods declared
-        // on this base type. Resolve observers from their actual declaring type instead.
-        var method = typeof(ServiceMethodLoggingDispatchProxy)
-            .GetMethods(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
-            .Single(candidate =>
-                candidate.Name == methodName
-                && candidate.IsGenericMethodDefinition
-                && candidate.GetGenericArguments().Length == 1);
-        return method.MakeGenericMethod(resultType)
-            .Invoke(this, [result, currentLogger, operation, stopwatch])!;
+        try
+        {
+            // DispatchProxy creates a generated subclass at runtime. GetType() therefore points to
+            // generatedProxy_N, whose reflection surface does not include private methods declared
+            // on this base type. Resolve observers from their actual declaring type instead.
+            var method = typeof(ServiceMethodLoggingDispatchProxy)
+                .GetMethods(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
+                .Single(candidate =>
+                    candidate.Name == methodName
+                    && candidate.IsGenericMethodDefinition
+                    && candidate.GetGenericArguments().Length == 1);
+            return method.MakeGenericMethod(resultType)
+                .Invoke(this, [result, currentLogger, operation, stopwatch])!;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            System.Diagnostics.Trace.TraceError("ServiceMethodLoggingDispatchProxy.InvokeGenericObserver failed ({0}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -369,12 +377,20 @@ public class ServiceMethodLoggingDispatchProxy : DispatchProxy
     /// <param name="operation">Operation value supplied to the service method logging dispatch proxy operation and used when producing its result.</param>
     private void LogStarted(ILogger currentLogger, string operation)
     {
-        // Per-call diagnostics remain available at Trace, while the normal Development log receives
-        // bounded aggregate summaries. This prevents hot property getters and formatting helpers from
-        // monopolising the log pipeline without discarding call counts or timing information.
-        currentLogger.LogTrace(
-            "Service operation {Operation} started; arguments and payload content were omitted.",
-            operation);
+        try
+        {
+            // Per-call diagnostics remain available at Trace, while the normal Development log receives
+            // bounded aggregate summaries. This prevents hot property getters and formatting helpers from
+            // monopolising the log pipeline without discarding call counts or timing information.
+            currentLogger.LogTrace(
+                "Service operation {Operation} started; arguments and payload content were omitted.",
+                operation);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            System.Diagnostics.Trace.TraceError("ServiceMethodLoggingDispatchProxy.LogStarted failed ({0}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -385,12 +401,20 @@ public class ServiceMethodLoggingDispatchProxy : DispatchProxy
     /// <param name="elapsedMilliseconds">Elapsed milliseconds value supplied to the service method logging dispatch proxy operation and used when producing its result.</param>
     private void LogCompleted(ILogger currentLogger, string operation, long elapsedMilliseconds)
     {
-        currentLogger.LogTrace(
-            "Service operation {Operation} completed in {ElapsedMilliseconds} ms.",
-            operation,
-            elapsedMilliseconds);
+        try
+        {
+            currentLogger.LogTrace(
+                "Service operation {Operation} completed in {ElapsedMilliseconds} ms.",
+                operation,
+                elapsedMilliseconds);
 
-        RecordSuccessfulCall(currentLogger, operation, elapsedMilliseconds, forceFlush: false);
+            RecordSuccessfulCall(currentLogger, operation, elapsedMilliseconds, forceFlush: false);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            System.Diagnostics.Trace.TraceError("ServiceMethodLoggingDispatchProxy.LogCompleted failed ({0}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -402,11 +426,19 @@ public class ServiceMethodLoggingDispatchProxy : DispatchProxy
     /// <param name="exception">Exception value supplied to the service method logging dispatch proxy operation and used when producing its result.</param>
     private void LogCancellation(ILogger currentLogger, string operation, long elapsedMilliseconds, OperationCanceledException exception)
     {
-        FlushBatch(currentLogger, operation);
-        currentLogger.LogInformation(
-            "Service operation {Operation} was cancelled after {ElapsedMilliseconds} ms.",
-            operation,
-            elapsedMilliseconds);
+        try
+        {
+            FlushBatch(currentLogger, operation);
+            currentLogger.LogInformation(
+                "Service operation {Operation} was cancelled after {ElapsedMilliseconds} ms.",
+                operation,
+                elapsedMilliseconds);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            System.Diagnostics.Trace.TraceError("ServiceMethodLoggingDispatchProxy.LogCancellation failed ({0}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -418,18 +450,26 @@ public class ServiceMethodLoggingDispatchProxy : DispatchProxy
     /// <param name="exception">Exception value supplied to the service method logging dispatch proxy operation and used when producing its result.</param>
     private void LogFailure(ILogger currentLogger, string operation, long elapsedMilliseconds, Exception exception)
     {
-        if (exception is OperationCanceledException cancellation)
+        try
         {
-            LogCancellation(currentLogger, operation, elapsedMilliseconds, cancellation);
-            return;
-        }
+            if (exception is OperationCanceledException cancellation)
+            {
+                LogCancellation(currentLogger, operation, elapsedMilliseconds, cancellation);
+                return;
+            }
 
-        FlushBatch(currentLogger, operation);
-        currentLogger.LogError(
-            exception,
-            "Service operation {Operation} failed after {ElapsedMilliseconds} ms; arguments, return values and payload content were omitted.",
-            operation,
-            elapsedMilliseconds);
+            FlushBatch(currentLogger, operation);
+            currentLogger.LogError(
+                exception,
+                "Service operation {Operation} failed after {ElapsedMilliseconds} ms; arguments, return values and payload content were omitted.",
+                operation,
+                elapsedMilliseconds);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            System.Diagnostics.Trace.TraceError("ServiceMethodLoggingDispatchProxy.LogFailure failed ({0}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -445,32 +485,40 @@ public class ServiceMethodLoggingDispatchProxy : DispatchProxy
         long elapsedMilliseconds,
         bool forceFlush)
     {
-        var batch = operationBatches.GetOrAdd(operation, _ => new ServiceOperationBatch());
-        ServiceOperationBatchSnapshot? snapshot = null;
-        lock (batch.SyncRoot)
+        try
         {
-            var now = DateTimeOffset.UtcNow;
-            if (batch.Count == 0)
-                batch.StartedAtUtc = now;
-
-            batch.Count++;
-            batch.TotalElapsedMilliseconds += elapsedMilliseconds;
-            batch.MaximumElapsedMilliseconds = Math.Max(batch.MaximumElapsedMilliseconds, elapsedMilliseconds);
-
-            if (forceFlush || batch.Count >= BatchSize || now - batch.StartedAtUtc >= batchWindow)
+            var batch = operationBatches.GetOrAdd(operation, _ => new ServiceOperationBatch());
+            ServiceOperationBatchSnapshot? snapshot = null;
+            lock (batch.SyncRoot)
             {
-                snapshot = new ServiceOperationBatchSnapshot(
-                    batch.Count,
-                    batch.TotalElapsedMilliseconds,
-                    batch.MaximumElapsedMilliseconds,
-                    batch.StartedAtUtc,
-                    now);
-                ResetBatch(batch);
-            }
-        }
+                var now = DateTimeOffset.UtcNow;
+                if (batch.Count == 0)
+                    batch.StartedAtUtc = now;
 
-        if (snapshot is not null)
-            WriteBatch(currentLogger, operation, snapshot);
+                batch.Count++;
+                batch.TotalElapsedMilliseconds += elapsedMilliseconds;
+                batch.MaximumElapsedMilliseconds = Math.Max(batch.MaximumElapsedMilliseconds, elapsedMilliseconds);
+
+                if (forceFlush || batch.Count >= BatchSize || now - batch.StartedAtUtc >= batchWindow)
+                {
+                    snapshot = new ServiceOperationBatchSnapshot(
+                        batch.Count,
+                        batch.TotalElapsedMilliseconds,
+                        batch.MaximumElapsedMilliseconds,
+                        batch.StartedAtUtc,
+                        now);
+                    ResetBatch(batch);
+                }
+            }
+
+            if (snapshot is not null)
+                WriteBatch(currentLogger, operation, snapshot);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            System.Diagnostics.Trace.TraceError("ServiceMethodLoggingDispatchProxy.RecordSuccessfulCall failed ({0}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -480,27 +528,35 @@ public class ServiceMethodLoggingDispatchProxy : DispatchProxy
     /// <param name="operation">Operation value supplied to the service method logging dispatch proxy operation and used when producing its result.</param>
     private void FlushBatch(ILogger currentLogger, string operation)
     {
-        if (!operationBatches.TryGetValue(operation, out var batch))
-            return;
-
-        ServiceOperationBatchSnapshot? snapshot = null;
-        lock (batch.SyncRoot)
+        try
         {
-            if (batch.Count > 0)
-            {
-                var now = DateTimeOffset.UtcNow;
-                snapshot = new ServiceOperationBatchSnapshot(
-                    batch.Count,
-                    batch.TotalElapsedMilliseconds,
-                    batch.MaximumElapsedMilliseconds,
-                    batch.StartedAtUtc,
-                    now);
-                ResetBatch(batch);
-            }
-        }
+            if (!operationBatches.TryGetValue(operation, out var batch))
+                return;
 
-        if (snapshot is not null)
-            WriteBatch(currentLogger, operation, snapshot);
+            ServiceOperationBatchSnapshot? snapshot = null;
+            lock (batch.SyncRoot)
+            {
+                if (batch.Count > 0)
+                {
+                    var now = DateTimeOffset.UtcNow;
+                    snapshot = new ServiceOperationBatchSnapshot(
+                        batch.Count,
+                        batch.TotalElapsedMilliseconds,
+                        batch.MaximumElapsedMilliseconds,
+                        batch.StartedAtUtc,
+                        now);
+                    ResetBatch(batch);
+                }
+            }
+
+            if (snapshot is not null)
+                WriteBatch(currentLogger, operation, snapshot);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            System.Diagnostics.Trace.TraceError("ServiceMethodLoggingDispatchProxy.FlushBatch failed ({0}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -509,10 +565,18 @@ public class ServiceMethodLoggingDispatchProxy : DispatchProxy
     /// <param name="batch">Batch value supplied to the service method logging dispatch proxy operation and used when producing its result.</param>
     private void ResetBatch(ServiceOperationBatch batch)
     {
-        batch.Count = 0;
-        batch.TotalElapsedMilliseconds = 0;
-        batch.MaximumElapsedMilliseconds = 0;
-        batch.StartedAtUtc = default;
+        try
+        {
+            batch.Count = 0;
+            batch.TotalElapsedMilliseconds = 0;
+            batch.MaximumElapsedMilliseconds = 0;
+            batch.StartedAtUtc = default;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            System.Diagnostics.Trace.TraceError("ServiceMethodLoggingDispatchProxy.ResetBatch failed ({0}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -523,16 +587,24 @@ public class ServiceMethodLoggingDispatchProxy : DispatchProxy
     /// <param name="snapshot">Snapshot value supplied to the service method logging dispatch proxy operation and used when producing its result.</param>
     private void WriteBatch(ILogger currentLogger, string operation, ServiceOperationBatchSnapshot snapshot)
     {
-        var average = snapshot.Count == 0
-            ? 0d
-            : (double)snapshot.TotalElapsedMilliseconds / snapshot.Count;
-        currentLogger.LogInformation(
-            "Service operation batch {Operation}: {InvocationCount} successful call(s) in {BatchDurationMilliseconds} ms; aggregate {TotalElapsedMilliseconds} ms, average {AverageElapsedMilliseconds:F2} ms, maximum {MaximumElapsedMilliseconds} ms. Arguments and payload content were omitted.",
-            operation,
-            snapshot.Count,
-            Math.Max(0, (long)(snapshot.EndedAtUtc - snapshot.StartedAtUtc).TotalMilliseconds),
-            snapshot.TotalElapsedMilliseconds,
-            average,
-            snapshot.MaximumElapsedMilliseconds);
+        try
+        {
+            var average = snapshot.Count == 0
+                ? 0d
+                : (double)snapshot.TotalElapsedMilliseconds / snapshot.Count;
+            currentLogger.LogInformation(
+                "Service operation batch {Operation}: {InvocationCount} successful call(s) in {BatchDurationMilliseconds} ms; aggregate {TotalElapsedMilliseconds} ms, average {AverageElapsedMilliseconds:F2} ms, maximum {MaximumElapsedMilliseconds} ms. Arguments and payload content were omitted.",
+                operation,
+                snapshot.Count,
+                Math.Max(0, (long)(snapshot.EndedAtUtc - snapshot.StartedAtUtc).TotalMilliseconds),
+                snapshot.TotalElapsedMilliseconds,
+                average,
+                snapshot.MaximumElapsedMilliseconds);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            System.Diagnostics.Trace.TraceError("ServiceMethodLoggingDispatchProxy.WriteBatch failed ({0}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

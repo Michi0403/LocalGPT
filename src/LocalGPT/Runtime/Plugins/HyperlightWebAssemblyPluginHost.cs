@@ -11,7 +11,8 @@ namespace LocalGPT.Runtime.Plugins;
 /// <param name="sandbox">Backend-owned MicroVM executor.</param>
 /// <param name="definitionSupport">Validates supplied module bytes.</param>
 /// <param name="hyperlight">Resolves the verified compiler in the installed Hyperlight bundle.</param>
-public sealed class HyperlightWebAssemblyPluginHost(SessionSandboxExecutionService sandbox, RuntimePluginDefinitionSupport definitionSupport,
+/// <param name="diagnosticLogger">Receives operation failures without user or document content.</param>
+public sealed class HyperlightWebAssemblyPluginHost(ILogger<HyperlightWebAssemblyPluginHost> diagnosticLogger, SessionSandboxExecutionService sandbox, RuntimePluginDefinitionSupport definitionSupport,
     HyperlightRuntimeBundle hyperlight)
 {
     internal const int MaximumModuleBytes = 40 * 1024;
@@ -48,6 +49,8 @@ public sealed class HyperlightWebAssemblyPluginHost(SessionSandboxExecutionServi
     internal async Task<(RuntimePluginBuildResult Result, string? Payload)> BuildAsync(
         RuntimePluginDefinition definition, CancellationToken cancellationToken)
     {
+        try
+        {
         var compiler = string.Empty;
         var build = string.Empty;
         if (!string.IsNullOrWhiteSpace(definition.SourceCode))
@@ -103,11 +106,19 @@ public sealed class HyperlightWebAssemblyPluginHost(SessionSandboxExecutionServi
         result.Status = "Loaded";
         result.Message = $"Verified WASI Preview 1 module in Hyperlight run {run.RunId:D}. SHA-256 {Convert.ToHexString(SHA256.HashData(module))}.";
         return (result, payload);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("HyperlightWebAssemblyPluginHost.BuildAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     internal Task<SessionSandboxRunSnapshot> InvokeAsync(RuntimePluginDefinition definition,
         JsonElement parameters, DxAiFunctionInvocationRequest request, CancellationToken cancellationToken)
     {
+        try
+        {
         if (!definitionSupport.TryReadWebAssemblyModule(definition.PackagePayloadBase64, out var module))
             throw new InvalidOperationException("The saved WebAssembly module is missing or invalid.");
         var arguments = parameters.GetRawText();
@@ -125,16 +136,41 @@ public sealed class HyperlightWebAssemblyPluginHost(SessionSandboxExecutionServi
             """;
         return sandbox.RunWebAssemblyAsync(request.ConversationId ?? request.OperationId ?? definition.Id, source,
             compiling: false, cancellationToken, request.ConversationId, request.ProjectId);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("HyperlightWebAssemblyPluginHost.InvokeAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task<string> ReadVerifiedCompilerAsync(CancellationToken cancellationToken)
     {
-        var path = hyperlight.ResolveCompiler();
-        var bytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
-        if (!string.Equals(Convert.ToHexString(SHA256.HashData(bytes)), HyperlightRuntimeBundle.CompilerSha256, StringComparison.Ordinal))
-            throw new InvalidOperationException("The Hyperlight WAT compiler failed SHA-256 verification.");
-        return Encoding.UTF8.GetString(bytes);
+        try
+        {
+            var path = hyperlight.ResolveCompiler();
+            var bytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+            if (!string.Equals(Convert.ToHexString(SHA256.HashData(bytes)), HyperlightRuntimeBundle.CompilerSha256, StringComparison.Ordinal))
+                throw new InvalidOperationException("The Hyperlight WAT compiler failed SHA-256 verification.");
+            return Encoding.UTF8.GetString(bytes);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("HyperlightWebAssemblyPluginHost.ReadVerifiedCompilerAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private string Encode(string value) => Convert.ToBase64String(Encoding.UTF8.GetBytes(value));
+    private string Encode(string value)
+    {
+        try
+        {
+            return Convert.ToBase64String(Encoding.UTF8.GetBytes(value));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("HyperlightWebAssemblyPluginHost.Encode failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

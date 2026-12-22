@@ -8,7 +8,8 @@ namespace LocalGPT.Services;
 /// </summary>
 /// <param name="catalog">Embedded hardware catalog service dependency used by the get embedded hardware catalog function workflow to provide the corresponding application capability.</param>
 /// <param name="json">Devexpress ai function json service dependency used by the get embedded hardware catalog function workflow to provide the corresponding application capability.</param>
-public sealed class GetEmbeddedHardwareCatalogFunction(
+/// <param name="diagnosticLogger">Receives operation failures without user or document content.</param>
+public sealed class GetEmbeddedHardwareCatalogFunction(ILogger<GetEmbeddedHardwareCatalogFunction> diagnosticLogger,
     IEmbeddedHardwareCatalogService catalog,
     IDxAiFunctionJsonService json) : IDxAiFunctionHandler
 {
@@ -37,7 +38,7 @@ public sealed class GetEmbeddedHardwareCatalogFunction(
     }
     catch (Exception __serviceMethodException)
     {
-        System.Diagnostics.Trace.TraceError($"Service method GetEmbeddedHardwareCatalogFunction.InvokeAsync failed: {__serviceMethodException}");
+        diagnosticLogger.LogError("GetEmbeddedHardwareCatalogFunction.InvokeAsync failed ({FailureType}).", __serviceMethodException.GetType().Name);
         throw;
     }
 }
@@ -48,7 +49,8 @@ public sealed class GetEmbeddedHardwareCatalogFunction(
 /// </summary>
 /// <param name="json">Devexpress ai function json service dependency used by the create embedded wiring draft function workflow to provide the corresponding application capability.</param>
 /// <param name="wiring">Embedded wiring service dependency used by the create embedded wiring draft function workflow to provide the corresponding application capability.</param>
-public sealed class CreateEmbeddedWiringDraftFunction(
+/// <param name="diagnosticLogger">Receives operation failures without user or document content.</param>
+public sealed class CreateEmbeddedWiringDraftFunction(ILogger<CreateEmbeddedWiringDraftFunction> diagnosticLogger,
     IDxAiFunctionJsonService json,
     IEmbeddedWiringService wiring) : IDxAiFunctionHandler
 {
@@ -81,7 +83,7 @@ public sealed class CreateEmbeddedWiringDraftFunction(
     }
     catch (Exception __serviceMethodException)
     {
-        System.Diagnostics.Trace.TraceError($"Service method CreateEmbeddedWiringDraftFunction.InvokeAsync failed: {__serviceMethodException}");
+        diagnosticLogger.LogError("CreateEmbeddedWiringDraftFunction.InvokeAsync failed ({FailureType}).", __serviceMethodException.GetType().Name);
         throw;
     }
 }
@@ -92,7 +94,8 @@ public sealed class CreateEmbeddedWiringDraftFunction(
 /// </summary>
 /// <param name="json">Devexpress ai function json service dependency used by the validate embedded wiring function workflow to provide the corresponding application capability.</param>
 /// <param name="wiring">Embedded wiring service dependency used by the validate embedded wiring function workflow to provide the corresponding application capability.</param>
-public sealed class ValidateEmbeddedWiringFunction(
+/// <param name="diagnosticLogger">Receives operation failures without user or document content.</param>
+public sealed class ValidateEmbeddedWiringFunction(ILogger<ValidateEmbeddedWiringFunction> diagnosticLogger,
     IDxAiFunctionJsonService json,
     IEmbeddedWiringService wiring) : IDxAiFunctionHandler
 {
@@ -125,7 +128,7 @@ public sealed class ValidateEmbeddedWiringFunction(
     }
     catch (Exception __serviceMethodException)
     {
-        System.Diagnostics.Trace.TraceError($"Service method ValidateEmbeddedWiringFunction.InvokeAsync failed: {__serviceMethodException}");
+        diagnosticLogger.LogError("ValidateEmbeddedWiringFunction.InvokeAsync failed ({FailureType}).", __serviceMethodException.GetType().Name);
         throw;
     }
 }
@@ -238,7 +241,8 @@ public sealed class CreateEmbeddedFirmwareArtifactsFunction(
 /// </summary>
 /// <param name="json">Devexpress ai function json service dependency used by the preview embedded telemetry function workflow to provide the corresponding application capability.</param>
 /// <param name="bridge">Embedded telemetry bridge service dependency used by the preview embedded telemetry function workflow to provide the corresponding application capability.</param>
-public sealed class PreviewEmbeddedTelemetryFunction(
+/// <param name="diagnosticLogger">Receives operation failures without user or document content.</param>
+public sealed class PreviewEmbeddedTelemetryFunction(ILogger<PreviewEmbeddedTelemetryFunction> diagnosticLogger,
     IDxAiFunctionJsonService json,
     IEmbeddedTelemetryBridgeService bridge) : IDxAiFunctionHandler
 {
@@ -271,7 +275,7 @@ public sealed class PreviewEmbeddedTelemetryFunction(
     }
     catch (Exception __serviceMethodException)
     {
-        System.Diagnostics.Trace.TraceError($"Service method PreviewEmbeddedTelemetryFunction.InvokeAsync failed: {__serviceMethodException}");
+        diagnosticLogger.LogError("PreviewEmbeddedTelemetryFunction.InvokeAsync failed ({FailureType}).", __serviceMethodException.GetType().Name);
         throw;
     }
 }
@@ -282,7 +286,8 @@ public sealed class PreviewEmbeddedTelemetryFunction(
 /// </summary>
 /// <param name="json">Devexpress ai function json service dependency used by the preview embedded one wire envelope function workflow to provide the corresponding application capability.</param>
 /// <param name="bridge">Embedded telemetry bridge service dependency used by the preview embedded one wire envelope function workflow to provide the corresponding application capability.</param>
-public sealed class PreviewEmbeddedOneWireEnvelopeFunction(
+/// <param name="diagnosticLogger">Receives operation failures without user or document content.</param>
+public sealed class PreviewEmbeddedOneWireEnvelopeFunction(ILogger<PreviewEmbeddedOneWireEnvelopeFunction> diagnosticLogger,
     IDxAiFunctionJsonService json,
     IEmbeddedTelemetryBridgeService bridge) : IDxAiFunctionHandler
 {
@@ -315,7 +320,7 @@ public sealed class PreviewEmbeddedOneWireEnvelopeFunction(
     }
     catch (Exception __serviceMethodException)
     {
-        System.Diagnostics.Trace.TraceError($"Service method PreviewEmbeddedOneWireEnvelopeFunction.InvokeAsync failed: {__serviceMethodException}");
+        diagnosticLogger.LogError("PreviewEmbeddedOneWireEnvelopeFunction.InvokeAsync failed ({FailureType}).", __serviceMethodException.GetType().Name);
         throw;
     }
 }
@@ -326,7 +331,8 @@ public sealed class PreviewEmbeddedOneWireEnvelopeFunction(
 /// </summary>
 /// <param name="json">Devexpress ai function json service dependency used by the publish embedded telemetry function workflow to provide the corresponding application capability.</param>
 /// <param name="ingress">Embedded telemetry ingress service dependency used by the publish embedded telemetry function workflow to provide the corresponding application capability.</param>
-public sealed class PublishEmbeddedTelemetryFunction(
+/// <param name="diagnosticLogger">Receives operation failures without user or document content.</param>
+public sealed class PublishEmbeddedTelemetryFunction(ILogger<PublishEmbeddedTelemetryFunction> diagnosticLogger,
     IDxAiFunctionJsonService json,
     IEmbeddedTelemetryIngressService ingress) : IDxAiFunctionHandler
 {
@@ -359,7 +365,7 @@ public sealed class PublishEmbeddedTelemetryFunction(
     }
     catch (Exception __serviceMethodException)
     {
-        System.Diagnostics.Trace.TraceError($"Service method PublishEmbeddedTelemetryFunction.InvokeAsync failed: {__serviceMethodException}");
+        diagnosticLogger.LogError("PublishEmbeddedTelemetryFunction.InvokeAsync failed ({FailureType}).", __serviceMethodException.GetType().Name);
         throw;
     }
 }

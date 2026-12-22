@@ -71,6 +71,7 @@
 </div>
 
 @code {
+    /// <summary>Provides the installed model selected for a media benchmark.</summary>
     [Parameter] public LocalAiModelInstallation? BenchmarkModel { get; set; }
     private MediaRunService.TaskKind[] Operations => Runs.Kinds.Where(k => BenchmarkModel == null || Runs.Compatible(k, BenchmarkModel)).ToArray();
     [Parameter] public Guid? ConversationId { get; set; }
@@ -87,7 +88,18 @@
         (!kind.Input || files.Contains(draft.File)) &&
         (kind.Capability == LocalAiCapability.SpeechRecognition || !string.IsNullOrWhiteSpace(draft.Prompt));
 
-    protected override void OnInitialized() => Select(Operations.FirstOrDefault() ?? Runs.Kinds[0]);
+    protected override void OnInitialized()
+    {
+        try
+        {
+            Select(Operations.FirstOrDefault() ?? Runs.Kinds[0]);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("MediaRequest.OnInitialized failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private void Select(MediaRunService.TaskKind choice)
     {
@@ -104,7 +116,9 @@
             if (kind.Input) spaces = Runs.Workspaces();
             SelectWorkspace(draft.Workspace);
         }
-        catch (Exception ex) { Unavailable(ex); }
+        catch (Exception ex) {
+            OperationalLoggerFactory.CreateLogger(nameof(MediaRequest)).LogDebug("MediaRequest.Select handled an exception ({FailureType}).", ex.GetType().Name);
+             Unavailable(ex); }
     }
 
     private void SelectWorkspace(string workspace)
@@ -113,13 +127,23 @@
         draft.File = "";
         files = [];
         try { files = Runs.Inputs(kind, draft.Workspace); }
-        catch (Exception ex) { Unavailable(ex); }
+        catch (Exception ex) {
+            OperationalLoggerFactory.CreateLogger(nameof(MediaRequest)).LogDebug("MediaRequest.SelectWorkspace handled an exception ({FailureType}).", ex.GetType().Name);
+             Unavailable(ex); }
     }
 
     private void Unavailable(Exception ex)
     {
-        Logger.LogWarning("Media options unavailable ({Reason}).", ex.GetType().Name);
-        status = "Check your installation or upload workspace and reload the options.";
+        try
+        {
+            Logger.LogWarning("Media options unavailable ({Reason}).", ex.GetType().Name);
+            status = "Check your installation or upload workspace and reload the options.";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("MediaRequest.Unavailable failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task RequestAsync()
@@ -147,5 +171,15 @@
         finally { busy = false; }
     }
 
-    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+    public void Dispose() {
+        try
+        {
+            lifetime.Cancel(); lifetime.Dispose();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("MediaRequest.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

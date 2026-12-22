@@ -63,7 +63,7 @@ public sealed class CouncilXRoundStatusFunction(
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.TraceError($"Building a completed Council X-Round status result failed: {ex.Message}");
+            logger.LogError("CouncilXRoundStatusFunction.Completed failed ({FailureType}).", ex.GetType().Name);
             throw;
         }
     }
@@ -81,7 +81,7 @@ public sealed class CouncilXRoundStatusFunction(
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.TraceError($"Building a rejected Council X-Round result failed: {ex.Message}");
+            logger.LogError("CouncilXRoundStatusFunction.Failed failed ({FailureType}).", ex.GetType().Name);
             throw;
         }
     }
@@ -153,7 +153,7 @@ public sealed class CouncilXRoundRevisitFunction(
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.TraceError($"Reading X-Round function parameter '{name}' failed: {ex.Message}");
+            logger.LogError("CouncilXRoundRevisitFunction.ReadString failed ({FailureType}).", ex.GetType().Name);
             throw;
         }
     }
@@ -171,7 +171,7 @@ public sealed class CouncilXRoundRevisitFunction(
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.TraceError($"Building an accepted Council X-Round result failed: {ex.Message}");
+            logger.LogError("CouncilXRoundRevisitFunction.Completed failed ({FailureType}).", ex.GetType().Name);
             throw;
         }
     }
@@ -189,7 +189,7 @@ public sealed class CouncilXRoundRevisitFunction(
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.TraceError($"Building a rejected Council X-Round result failed: {ex.Message}");
+            logger.LogError("CouncilXRoundRevisitFunction.Failed failed ({FailureType}).", ex.GetType().Name);
             throw;
         }
     }
@@ -258,7 +258,7 @@ public sealed class CouncilXRoundReturnTextFunction(
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.TraceError($"Reading X-Round function parameter '{name}' failed: {ex.Message}");
+            logger.LogError("CouncilXRoundReturnTextFunction.ReadString failed ({FailureType}).", ex.GetType().Name);
             throw;
         }
     }
@@ -276,7 +276,7 @@ public sealed class CouncilXRoundReturnTextFunction(
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.TraceError($"Building an accepted Council X-Round result failed: {ex.Message}");
+            logger.LogError("CouncilXRoundReturnTextFunction.Completed failed ({FailureType}).", ex.GetType().Name);
             throw;
         }
     }
@@ -294,7 +294,7 @@ public sealed class CouncilXRoundReturnTextFunction(
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.TraceError($"Building a rejected Council X-Round result failed: {ex.Message}");
+            logger.LogError("CouncilXRoundReturnTextFunction.Failed failed ({FailureType}).", ex.GetType().Name);
             throw;
         }
     }
@@ -364,7 +364,7 @@ public sealed class CouncilXRoundStartSingleModelFunction(
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.TraceError($"Reading X-Round function parameter '{name}' failed: {ex.Message}");
+            logger.LogError("CouncilXRoundStartSingleModelFunction.ReadString failed ({FailureType}).", ex.GetType().Name);
             throw;
         }
     }
@@ -382,7 +382,7 @@ public sealed class CouncilXRoundStartSingleModelFunction(
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.TraceError($"Building an accepted Council X-Round result failed: {ex.Message}");
+            logger.LogError("CouncilXRoundStartSingleModelFunction.Completed failed ({FailureType}).", ex.GetType().Name);
             throw;
         }
     }
@@ -400,7 +400,7 @@ public sealed class CouncilXRoundStartSingleModelFunction(
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.TraceError($"Building a rejected Council X-Round result failed: {ex.Message}");
+            logger.LogError("CouncilXRoundStartSingleModelFunction.Failed failed ({FailureType}).", ex.GetType().Name);
             throw;
         }
     }
@@ -470,7 +470,7 @@ public sealed class CouncilXRoundStartCouncilFunction(
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.TraceError($"Reading X-Round function parameter '{name}' failed: {ex.Message}");
+            logger.LogError("CouncilXRoundStartCouncilFunction.ReadString failed ({FailureType}).", ex.GetType().Name);
             throw;
         }
     }
@@ -488,7 +488,7 @@ public sealed class CouncilXRoundStartCouncilFunction(
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.TraceError($"Building an accepted Council X-Round result failed: {ex.Message}");
+            logger.LogError("CouncilXRoundStartCouncilFunction.Completed failed ({FailureType}).", ex.GetType().Name);
             throw;
         }
     }
@@ -506,7 +506,7 @@ public sealed class CouncilXRoundStartCouncilFunction(
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.TraceError($"Building a rejected Council X-Round result failed: {ex.Message}");
+            logger.LogError("CouncilXRoundStartCouncilFunction.Failed failed ({FailureType}).", ex.GetType().Name);
             throw;
         }
     }

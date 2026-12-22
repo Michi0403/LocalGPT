@@ -3,7 +3,7 @@ using LocalGPT.Interfaces;
 namespace LocalGPT.Services;
 
 /// <summary>Shared LM Studio/llmster CLI discovery across explicit platform candidate paths plus inherited PATH.</summary>
-public abstract class LmStudioPlatformServiceBase : ILmStudioPlatformService
+public abstract class LmStudioPlatformServiceBase(ILogger<LmStudioPlatformServiceBase> diagnosticLogger) : ILmStudioPlatformService
 {
     /// <summary>
     /// Gets the platform name value that forms part of the lm studio platform service base state consumed or produced by the surrounding workflow.
@@ -47,7 +47,7 @@ public abstract class LmStudioPlatformServiceBase : ILmStudioPlatformService
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("LM Studio CLI executable discovery failed: {0}", exception);
+            diagnosticLogger.LogError("LmStudioPlatformServiceBase.ResolveExecutable failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -68,14 +68,14 @@ public abstract class LmStudioPlatformServiceBase : ILmStudioPlatformService
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("LM Studio home-path expansion failed: {0}", exception);
+            diagnosticLogger.LogError("LmStudioPlatformServiceBase.ExpandHome failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
 }
 
 /// <summary>Resolves Windows LM Studio/llmster CLI installations from user-scoped locations and PATH.</summary>
-public sealed class WindowsLmStudioPlatformService : LmStudioPlatformServiceBase
+public sealed class WindowsLmStudioPlatformService(ILogger<WindowsLmStudioPlatformService> diagnosticLogger) : LmStudioPlatformServiceBase(diagnosticLogger)
 {
     /// <summary>
     /// Gets the platform name value that forms part of the windows lm studio platform state consumed or produced by the surrounding workflow.
@@ -112,14 +112,14 @@ public sealed class WindowsLmStudioPlatformService : LmStudioPlatformServiceBase
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("Windows LM Studio candidate discovery failed: {0}", exception);
+            diagnosticLogger.LogError("WindowsLmStudioPlatformService.GetKnownExecutableCandidates failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
 }
 
 /// <summary>Resolves macOS LM Studio/llmster CLI installations from the documented user-scoped CLI home and common command locations.</summary>
-public sealed class MacOsLmStudioPlatformService : LmStudioPlatformServiceBase
+public sealed class MacOsLmStudioPlatformService(ILogger<MacOsLmStudioPlatformService> diagnosticLogger) : LmStudioPlatformServiceBase(diagnosticLogger)
 {
     /// <summary>
     /// Gets the platform name value that forms part of the mac OS lm studio platform state consumed or produced by the surrounding workflow.
@@ -144,14 +144,14 @@ public sealed class MacOsLmStudioPlatformService : LmStudioPlatformServiceBase
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("macOS LM Studio candidate discovery failed: {0}", exception);
+            diagnosticLogger.LogError("MacOsLmStudioPlatformService.GetKnownExecutableCandidates failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
 }
 
 /// <summary>Resolves Linux LM Studio/llmster CLI installations from the documented user-scoped CLI home and common command locations.</summary>
-public sealed class LinuxLmStudioPlatformService : LmStudioPlatformServiceBase
+public sealed class LinuxLmStudioPlatformService(ILogger<LinuxLmStudioPlatformService> diagnosticLogger) : LmStudioPlatformServiceBase(diagnosticLogger)
 {
     /// <summary>
     /// Gets the platform name value that forms part of the linux lm studio platform state consumed or produced by the surrounding workflow.
@@ -177,14 +177,14 @@ public sealed class LinuxLmStudioPlatformService : LmStudioPlatformServiceBase
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("Linux LM Studio candidate discovery failed: {0}", exception);
+            diagnosticLogger.LogError("LinuxLmStudioPlatformService.GetKnownExecutableCandidates failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
 }
 
 /// <summary>Fallback LM Studio/llmster CLI discovery that restricts lookup to PATH.</summary>
-public sealed class GenericLmStudioPlatformService : LmStudioPlatformServiceBase
+public sealed class GenericLmStudioPlatformService(ILogger<GenericLmStudioPlatformService> diagnosticLogger) : LmStudioPlatformServiceBase(diagnosticLogger)
 {
     /// <summary>
     /// Gets the platform name value that forms part of the generic lm studio platform state consumed or produced by the surrounding workflow.
@@ -203,7 +203,7 @@ public sealed class GenericLmStudioPlatformService : LmStudioPlatformServiceBase
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("Generic LM Studio candidate discovery failed: {0}", exception);
+            diagnosticLogger.LogError("GenericLmStudioPlatformService.GetKnownExecutableCandidates failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }

@@ -71,7 +71,7 @@ Before a Council step calls a function, it identifies the project/revision, maps
 
 ## Migration compatibility sequence
 
-Older owner databases can contain application tables before EF migration history was complete. Compatibility handling therefore performs SQLite health checks, schema inspection, stale-lock handling, and a **SQLite online backup** before adopting history or migrating a compatible logging table. A history row is inserted only when the migration's **complete signature** is present. **Refuse partially applied ambiguous schemas** and report the missing markers plus the backup path instead of guessing.
+Older owner databases can contain application tables before EF migration history was complete. Compatibility handling therefore performs SQLite health checks, schema inspection, stale-lock handling, and a **SQLite online backup** before adopting history or migrating a compatible logging table. Insert a history row only for a migration whose complete signature is already present. Clear only a parseable lock older than ten minutes. The compatibility service can adopt only explicitly described legacy schema changes. EF owns all other migrations, including data updates and index changes. The initializer checks for pending migrations after EF returns and before column retirement or seeding. **Refuse partially applied ambiguous schemas** and report the missing markers plus the backup path instead of guessing.
 
 ### Dropping columns on SQLite
 

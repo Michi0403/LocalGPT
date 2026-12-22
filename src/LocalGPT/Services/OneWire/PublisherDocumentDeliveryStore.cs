@@ -41,133 +41,188 @@ public sealed class PublisherDocumentDeliveryStore
     {
         this.directory = Path.GetFullPath(directory);
         this.logger = logger;
-        this.workbookPolicy = workbookPolicy ?? new AcornWorkbookPolicy();
+        this.workbookPolicy = workbookPolicy ?? new AcornWorkbookPolicy(logger);
         protector = protection.CreateProtector("LocalGPT.OneWire.PublisherDocumentDeliveries.v1");
         downloads = protection.CreateProtector("LocalGPT.OneWire.ChatDocument.v1");
     }
 
     internal bool HasTranscriptDispatch(Guid requestId)
     {
-        lock (gate)
-            return Read(requestId)?.TranscriptTarget is not null;
+        try
+        {
+            lock (gate)
+                return Read(requestId)?.TranscriptTarget is not null;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PublisherDocumentDeliveryStore.HasTranscriptDispatch failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    internal void RecordOutgoing(string peerId, OneWireEnvelope request) => RecordDispatch(peerId, request);
+    internal void RecordOutgoing(string peerId, OneWireEnvelope request)
+    {
+        try
+        {
+            RecordDispatch(peerId, request);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PublisherDocumentDeliveryStore.RecordOutgoing failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    internal bool RecordApprovedWorkbook(string peerId, OneWireEnvelope request, Guid? conversationId) =>
-        RecordDispatch(peerId, request, claimedWorkbook: true, conversationId);
+    internal bool RecordApprovedWorkbook(string peerId, OneWireEnvelope request, Guid? conversationId)
+    {
+        try
+        {
+            return RecordDispatch(peerId, request, claimedWorkbook: true, conversationId);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PublisherDocumentDeliveryStore.RecordApprovedWorkbook failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    internal bool RecordApprovedTranscript(string peerId, OneWireEnvelope request, Guid? conversationId) =>
-        RecordDispatch(peerId, request, conversationId: conversationId, claimedTranscript: true);
+    internal bool RecordApprovedTranscript(string peerId, OneWireEnvelope request, Guid? conversationId)
+    {
+        try
+        {
+            return RecordDispatch(peerId, request, conversationId: conversationId, claimedTranscript: true);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PublisherDocumentDeliveryStore.RecordApprovedTranscript failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private bool RecordDispatch(string peerId, OneWireEnvelope request, bool claimedWorkbook = false, Guid? conversationId = null,
         bool claimedTranscript = false)
     {
-        if (request.MessageType != OneWireMessageType.Invoke || request.CapabilityKey != Capability ||
-            !string.Equals(request.SourcePeerId, "localgpt", StringComparison.OrdinalIgnoreCase) ||
-            !string.Equals(peerId, request.TargetPeerId, StringComparison.OrdinalIgnoreCase))
+        try
         {
-            if (claimedWorkbook || claimedTranscript)
-                throw new InvalidOperationException("The approved document does not have a valid request and receiver.");
-            return false;
-        }
-
-        if (request.MessageId == Guid.Empty || request.CorrelationId == Guid.Empty ||
-            request.Properties is null || !request.Properties.TryGetValue("Parameters", out var parameters) ||
-            parameters.ValueKind != JsonValueKind.Object)
-            throw new InvalidDataException("A document creation requires complete delivery identifiers and parameters.");
-
-        var requestedSession = Guid.Empty;
-        if (parameters.TryGetProperty("sessionId", out var session) && session.ValueKind == JsonValueKind.String &&
-            session.GetString() is { } value && !string.IsNullOrWhiteSpace(value) &&
-            (!Guid.TryParse(value, out requestedSession) || requestedSession == Guid.Empty))
-            throw new InvalidDataException("A document creation requires a valid requested editor session.");
-
-        TranscriptDestination? transcriptTarget = null;
-        if (parameters.TryGetProperty("transcript", out var transcript))
-        {
-            if (requestedSession == Guid.Empty ||
-                !parameters.TryGetProperty("publicationId", out var publication) || publication.ValueKind != JsonValueKind.String ||
-                !publication.TryGetGuid(out var publicationId) || publicationId == Guid.Empty ||
-                !parameters.TryGetProperty("page", out var page) || !page.TryGetInt32(out var pageNumber) || pageNumber < 1 ||
-                transcript.Deserialize<PublisherGraftTranscript>(wireReceiptOptions) is not { } source)
-                throw new InvalidDataException("A verified transcript requires exact source and destination identities.");
-            transcriptTarget = new(publicationId, pageNumber, source);
-        }
-
-        var decision = workbookPolicy.TryGetWorkbook(parameters, out var workbook)
-            ? workbookPolicy.Decide(request.MessageId, peerId, workbook)
-            : null;
-        var attempt = decision is null ? null : new ZergAttempt(request.MessageId, decision.Id, null,
-            "delivery", "dispatched", DateTimeOffset.UtcNow);
-        PageDestination? pageTarget = null;
-        if (parameters.TryGetProperty("targetPageId", out var target))
-        {
-            if (requestedSession == Guid.Empty || target.ValueKind != JsonValueKind.String || !target.TryGetGuid(out var pageId) ||
-                pageId == Guid.Empty || !parameters.TryGetProperty("publicationId", out var pub) || pub.ValueKind != JsonValueKind.String ||
-                !pub.TryGetGuid(out var pubId) || pubId == Guid.Empty || !parameters.TryGetProperty("page", out var position) ||
-                position.ValueKind != JsonValueKind.Number || !position.TryGetInt32(out var index) || index < 1)
-                throw new InvalidDataException("A bound delivery needs an exact session, publication and page.");
-            pageTarget = new(pubId, pageId, index);
-        }
-        var expected = new Delivery(request.MessageId, request.CorrelationId, peerId, requestedSession, null,
-            decision, attempt, decision is null && transcriptTarget is null && pageTarget is null ? null : workbookPolicy.Hash(parameters),
-            WorkbookOwnerRecorded: claimedWorkbook, ConversationId: conversationId, TranscriptTarget: transcriptTarget, PageTarget: pageTarget);
-        if (claimedWorkbook && decision is null)
-            throw new InvalidOperationException("The approved operation does not contain a typed workbook.");
-        if (claimedTranscript && (transcriptTarget is null || decision is not null))
-            throw new InvalidOperationException("The approved operation does not contain an exact verified transcript.");
-        lock (gate)
-        {
-            var existing = Read(request.MessageId);
-            if (existing is null)
+            if (request.MessageType != OneWireMessageType.Invoke || request.CapabilityKey != Capability ||
+                !string.Equals(request.SourcePeerId, "localgpt", StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(peerId, request.TargetPeerId, StringComparison.OrdinalIgnoreCase))
             {
-                if (transcriptTarget is not null && !claimedTranscript)
-                    throw new InvalidOperationException("Verified transcript provenance must come from the approved LocalGPT Whisper action.");
-                Write(expected, overwrite: false);
+                if (claimedWorkbook || claimedTranscript)
+                    throw new InvalidOperationException("The approved document does not have a valid request and receiver.");
                 return false;
             }
-            if (!Matches(existing, peerId, expected.CorrelationId, requestedSession) ||
-                existing.ApprovedPayloadSha256 != expected.ApprovedPayloadSha256 || existing.TranscriptTarget != transcriptTarget || existing.PageTarget != pageTarget ||
-                (claimedWorkbook && existing.WorkbookOwnerRecorded && existing.ConversationId != conversationId))
-                throw new InvalidOperationException("The original document creation request already has a different owner or payload.");
-            if (claimedWorkbook && !existing.WorkbookOwnerRecorded)
-                Write(existing with { WorkbookOwnerRecorded = true, ConversationId = conversationId }, overwrite: true);
-            return true;
+
+            if (request.MessageId == Guid.Empty || request.CorrelationId == Guid.Empty ||
+                request.Properties is null || !request.Properties.TryGetValue("Parameters", out var parameters) ||
+                parameters.ValueKind != JsonValueKind.Object)
+                throw new InvalidDataException("A document creation requires complete delivery identifiers and parameters.");
+
+            var requestedSession = Guid.Empty;
+            if (parameters.TryGetProperty("sessionId", out var session) && session.ValueKind == JsonValueKind.String &&
+                session.GetString() is { } value && !string.IsNullOrWhiteSpace(value) &&
+                (!Guid.TryParse(value, out requestedSession) || requestedSession == Guid.Empty))
+                throw new InvalidDataException("A document creation requires a valid requested editor session.");
+
+            TranscriptDestination? transcriptTarget = null;
+            if (parameters.TryGetProperty("transcript", out var transcript))
+            {
+                if (requestedSession == Guid.Empty ||
+                    !parameters.TryGetProperty("publicationId", out var publication) || publication.ValueKind != JsonValueKind.String ||
+                    !publication.TryGetGuid(out var publicationId) || publicationId == Guid.Empty ||
+                    !parameters.TryGetProperty("page", out var page) || !page.TryGetInt32(out var pageNumber) || pageNumber < 1 ||
+                    transcript.Deserialize<PublisherGraftTranscript>(wireReceiptOptions) is not { } source)
+                    throw new InvalidDataException("A verified transcript requires exact source and destination identities.");
+                transcriptTarget = new(publicationId, pageNumber, source);
+            }
+
+            var decision = workbookPolicy.TryGetWorkbook(parameters, out var workbook)
+                ? workbookPolicy.Decide(request.MessageId, peerId, workbook)
+                : null;
+            var attempt = decision is null ? null : new ZergAttempt(request.MessageId, decision.Id, null,
+                "delivery", "dispatched", DateTimeOffset.UtcNow);
+            PageDestination? pageTarget = null;
+            if (parameters.TryGetProperty("targetPageId", out var target))
+            {
+                if (requestedSession == Guid.Empty || target.ValueKind != JsonValueKind.String || !target.TryGetGuid(out var pageId) ||
+                    pageId == Guid.Empty || !parameters.TryGetProperty("publicationId", out var pub) || pub.ValueKind != JsonValueKind.String ||
+                    !pub.TryGetGuid(out var pubId) || pubId == Guid.Empty || !parameters.TryGetProperty("page", out var position) ||
+                    position.ValueKind != JsonValueKind.Number || !position.TryGetInt32(out var index) || index < 1)
+                    throw new InvalidDataException("A bound delivery needs an exact session, publication and page.");
+                pageTarget = new(pubId, pageId, index);
+            }
+            var expected = new Delivery(request.MessageId, request.CorrelationId, peerId, requestedSession, null,
+                decision, attempt, decision is null && transcriptTarget is null && pageTarget is null ? null : workbookPolicy.Hash(parameters),
+                WorkbookOwnerRecorded: claimedWorkbook, ConversationId: conversationId, TranscriptTarget: transcriptTarget, PageTarget: pageTarget);
+            if (claimedWorkbook && decision is null)
+                throw new InvalidOperationException("The approved operation does not contain a typed workbook.");
+            if (claimedTranscript && (transcriptTarget is null || decision is not null))
+                throw new InvalidOperationException("The approved operation does not contain an exact verified transcript.");
+            lock (gate)
+            {
+                var existing = Read(request.MessageId);
+                if (existing is null)
+                {
+                    if (transcriptTarget is not null && !claimedTranscript)
+                        throw new InvalidOperationException("Verified transcript provenance must come from the approved LocalGPT Whisper action.");
+                    Write(expected, overwrite: false);
+                    return false;
+                }
+                if (!Matches(existing, peerId, expected.CorrelationId, requestedSession) ||
+                    existing.ApprovedPayloadSha256 != expected.ApprovedPayloadSha256 || existing.TranscriptTarget != transcriptTarget || existing.PageTarget != pageTarget ||
+                    (claimedWorkbook && existing.WorkbookOwnerRecorded && existing.ConversationId != conversationId))
+                    throw new InvalidOperationException("The original document creation request already has a different owner or payload.");
+                if (claimedWorkbook && !existing.WorkbookOwnerRecorded)
+                    Write(existing with { WorkbookOwnerRecorded = true, ConversationId = conversationId }, overwrite: true);
+                return true;
+            }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PublisherDocumentDeliveryStore.RecordDispatch failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
     internal OneWireWorkItem? ReadWorkbookForReconciliation(Guid id, Guid? conversationId)
     {
-        lock (gate)
+        try
         {
-            var delivery = Read(id);
-            if (delivery is not { WorkbookOwnerRecorded: true, ApprovedPayloadSha256: { } parametersHash } ||
-                delivery.ConversationId != conversationId || delivery.Decision is null)
-                return null;
-            var rejected = IsRejectedWorksheet(delivery);
-            return new OneWireWorkItem
+            lock (gate)
             {
-                Id = delivery.RequestMessageId,
-                CorrelationId = delivery.CorrelationId,
-                SourcePeerId = "localgpt",
-                CapabilityKey = Capability,
-                RequestType = OneWireMessageType.Invoke,
-                Status = rejected ? OneWireWorkStatus.Failed : OneWireWorkStatus.Running,
-                Error = rejected ? WorksheetRejected : string.Empty,
-                DocumentConversationId = conversationId,
-                ApprovedDocumentKind = "spreadsheet",
-                ApprovedWorkbookParametersSha256 = parametersHash,
-                Request = new OneWireEnvelope
+                var delivery = Read(id);
+                if (delivery is not { WorkbookOwnerRecorded: true, ApprovedPayloadSha256: { } parametersHash } ||
+                    delivery.ConversationId != conversationId || delivery.Decision is null)
+                    return null;
+                var rejected = IsRejectedWorksheet(delivery);
+                return new OneWireWorkItem
                 {
-                    MessageId = delivery.RequestMessageId,
+                    Id = delivery.RequestMessageId,
                     CorrelationId = delivery.CorrelationId,
                     SourcePeerId = "localgpt",
-                    TargetPeerId = delivery.PeerId,
                     CapabilityKey = Capability,
-                    MessageType = OneWireMessageType.Invoke
-                }
-            };
+                    RequestType = OneWireMessageType.Invoke,
+                    Status = rejected ? OneWireWorkStatus.Failed : OneWireWorkStatus.Running,
+                    Error = rejected ? WorksheetRejected : string.Empty,
+                    DocumentConversationId = conversationId,
+                    ApprovedDocumentKind = "spreadsheet",
+                    ApprovedWorkbookParametersSha256 = parametersHash,
+                    Request = new OneWireEnvelope
+                    {
+                        MessageId = delivery.RequestMessageId,
+                        CorrelationId = delivery.CorrelationId,
+                        SourcePeerId = "localgpt",
+                        TargetPeerId = delivery.PeerId,
+                        CapabilityKey = Capability,
+                        MessageType = OneWireMessageType.Invoke
+                    }
+                };
+            }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PublisherDocumentDeliveryStore.ReadWorkbookForReconciliation failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
@@ -286,17 +341,25 @@ public sealed class PublisherDocumentDeliveryStore
     internal Task<bool> RequestWorkbookReconciliationAsync(IOneWireConnectionRegistry connections, string peerId,
         Guid requestId, Guid correlationId, CancellationToken cancellationToken)
     {
-        Guid requestedSessionId;
-        lock (gate)
+        try
         {
-            var existing = Read(requestId);
-            if (existing?.Decision is null || !Matches(existing, peerId, correlationId, existing.RequestedSessionId) ||
-                IsRejectedWorksheet(existing))
-                return Task.FromResult(false);
-            requestedSessionId = existing.RequestedSessionId;
+            Guid requestedSessionId;
+            lock (gate)
+            {
+                var existing = Read(requestId);
+                if (existing?.Decision is null || !Matches(existing, peerId, correlationId, existing.RequestedSessionId) ||
+                    IsRejectedWorksheet(existing))
+                    return Task.FromResult(false);
+                requestedSessionId = existing.RequestedSessionId;
+            }
+            return RequestStatusAsync(connections, peerId, requestId, correlationId, requestedSessionId,
+                typedWorkbook: true, cancellationToken);
         }
-        return RequestStatusAsync(connections, peerId, requestId, correlationId, requestedSessionId,
-            typedWorkbook: true, cancellationToken);
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PublisherDocumentDeliveryStore.RequestWorkbookReconciliationAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     internal async Task<bool> RecoverAsync(IOneWireConnectionRegistry connections, OneWireWorkItem item, CancellationToken token)
@@ -325,138 +388,216 @@ public sealed class PublisherDocumentDeliveryStore
     internal Task<bool> RequestStatusAsync(IOneWireConnectionRegistry connections, string peerId, Guid requestId,
         Guid correlationId, Guid requestedSessionId, bool typedWorkbook, CancellationToken cancellationToken, bool returnExisting = false)
     {
-        var status = new OneWireEnvelope
+        try
         {
-            MessageType = OneWireMessageType.WorkStatusRequest,
-            SourcePeerId = "localgpt",
-            TargetPeerId = peerId,
-            CorrelationId = correlationId,
-            CapabilityKey = Capability,
-            Properties = new Dictionary<string, JsonElement>
+            var status = new OneWireEnvelope
             {
-                ["OriginalRequestMessageId"] = JsonSerializer.SerializeToElement(requestId),
-                ["RequestedSessionId"] = JsonSerializer.SerializeToElement(requestedSessionId)
-            }
-        };
-        if (typedWorkbook)
-            status.Properties["TypedWorkbook"] = JsonSerializer.SerializeToElement(true);
-        if (returnExisting)
-            status.Properties["ExistingDocument"] = JsonSerializer.SerializeToElement(true);
-        return connections.SendAsync(peerId, status, cancellationToken);
+                MessageType = OneWireMessageType.WorkStatusRequest,
+                SourcePeerId = "localgpt",
+                TargetPeerId = peerId,
+                CorrelationId = correlationId,
+                CapabilityKey = Capability,
+                Properties = new Dictionary<string, JsonElement>
+                {
+                    ["OriginalRequestMessageId"] = JsonSerializer.SerializeToElement(requestId),
+                    ["RequestedSessionId"] = JsonSerializer.SerializeToElement(requestedSessionId)
+                }
+            };
+            if (typedWorkbook)
+                status.Properties["TypedWorkbook"] = JsonSerializer.SerializeToElement(true);
+            if (returnExisting)
+                status.Properties["ExistingDocument"] = JsonSerializer.SerializeToElement(true);
+            return connections.SendAsync(peerId, status, cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PublisherDocumentDeliveryStore.RequestStatusAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Closes a typed delivery only after the actual downloadable bytes match its authenticated readback.</summary>
     internal bool VerifyWorkbookFile(Guid requestId, byte[] bytes)
     {
-        Delivery? original;
-        lock (gate) original = Read(requestId);
-        if (original?.Decision is not { } decision || IsRejectedWorksheet(original) ||
-            original.Receipt is not { Workbook: { } workbook } receipt ||
-            !MatchesWorkbook(decision, receipt) ||
-            !string.Equals(Convert.ToHexString(SHA256.HashData(bytes)), workbook.Sha256, StringComparison.OrdinalIgnoreCase))
-            return false;
-        // Parsing a file must not block other deliveries. Recheck the protected binding before committing the verdict.
-        var verified = original.WorkbookFileVerified || workbookPolicy.MatchesWorksheet(decision, workbook, bytes);
-        lock (gate)
+        try
         {
-            var delivery = Read(requestId);
-            if (delivery?.Decision != decision || delivery.Receipt != receipt || IsRejectedWorksheet(delivery))
+            Delivery? original;
+            lock (gate) original = Read(requestId);
+            if (original?.Decision is not { } decision || IsRejectedWorksheet(original) ||
+                original.Receipt is not { Workbook: { } workbook } receipt ||
+                !MatchesWorkbook(decision, receipt) ||
+                !string.Equals(Convert.ToHexString(SHA256.HashData(bytes)), workbook.Sha256, StringComparison.OrdinalIgnoreCase))
                 return false;
-            if (!delivery.WorkbookFileVerified)
+            // Parsing a file must not block other deliveries. Recheck the protected binding before committing the verdict.
+            var verified = original.WorkbookFileVerified || workbookPolicy.MatchesWorksheet(decision, workbook, bytes);
+            lock (gate)
             {
-                // Only a file matching the authenticated hash can establish a content failure.
-                // A missing or damaged transfer above is still recoverable under the same operation.
-                Write(delivery with
-                {
-                    WorkbookFileVerified = verified,
-                    Attempt = delivery.Attempt is null ? null : delivery.Attempt with
-                    {
-                        Stage = "readback", State = verified ? "verified" : "rejected", FinishedUtc = DateTimeOffset.UtcNow
-                    }
-                }, overwrite: true);
-                if (delivery.WorkbookOwnerRecorded && delivery.CorrelationId == requestId)
-                    workbookReconciliation?.Request(requestId);
-                if (!verified)
-                {
-                    logger.LogWarning("Workbook {RequestMessageId} failed independent worksheet verification.", requestId);
+                var delivery = Read(requestId);
+                if (delivery?.Decision != decision || delivery.Receipt != receipt || IsRejectedWorksheet(delivery))
                     return false;
+                if (!delivery.WorkbookFileVerified)
+                {
+                    // Only a file matching the authenticated hash can establish a content failure.
+                    // A missing or damaged transfer above is still recoverable under the same operation.
+                    Write(delivery with
+                    {
+                        WorkbookFileVerified = verified,
+                        Attempt = delivery.Attempt is null ? null : delivery.Attempt with
+                        {
+                            Stage = "readback", State = verified ? "verified" : "rejected", FinishedUtc = DateTimeOffset.UtcNow
+                        }
+                    }, overwrite: true);
+                    if (delivery.WorkbookOwnerRecorded && delivery.CorrelationId == requestId)
+                        workbookReconciliation?.Request(requestId);
+                    if (!verified)
+                    {
+                        logger.LogWarning("Workbook {RequestMessageId} failed independent worksheet verification.", requestId);
+                        return false;
+                    }
                 }
+                Notify(requestId, receipt);
+                return true;
             }
-            Notify(requestId, receipt);
-            return true;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PublisherDocumentDeliveryStore.VerifyWorkbookFile failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
-    private bool IsRejectedWorksheet(Delivery delivery) =>
-        !delivery.WorkbookFileVerified && delivery.Attempt is { Stage: "readback", State: "rejected", FinishedUtc: not null };
+    private bool IsRejectedWorksheet(Delivery delivery)
+    {
+        try
+        {
+            return !delivery.WorkbookFileVerified && delivery.Attempt is { Stage: "readback", State: "rejected", FinishedUtc: not null };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PublisherDocumentDeliveryStore.IsRejectedWorksheet failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    internal Receipt? ReadVerifiedGoalWorkbook(Guid goalId, string peerId, Guid sessionId) =>
-        ReadGoalWorkbook(goalId, peerId, sessionId) is { WorkbookFileVerified: true } delivery ? delivery.Receipt : null;
+    internal Receipt? ReadVerifiedGoalWorkbook(Guid goalId, string peerId, Guid sessionId)
+    {
+        try
+        {
+            return ReadGoalWorkbook(goalId, peerId, sessionId) is { WorkbookFileVerified: true } delivery ? delivery.Receipt : null;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PublisherDocumentDeliveryStore.ReadVerifiedGoalWorkbook failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    internal ZergAttempt? ReadRejectedGoalWorkbook(Guid goalId, string peerId, Guid sessionId) =>
-        ReadGoalWorkbook(goalId, peerId, sessionId) is { } delivery && IsRejectedWorksheet(delivery) ? delivery.Attempt : null;
+    internal ZergAttempt? ReadRejectedGoalWorkbook(Guid goalId, string peerId, Guid sessionId)
+    {
+        try
+        {
+            return ReadGoalWorkbook(goalId, peerId, sessionId) is { } delivery && IsRejectedWorksheet(delivery) ? delivery.Attempt : null;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PublisherDocumentDeliveryStore.ReadRejectedGoalWorkbook failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private Delivery? ReadGoalWorkbook(Guid goalId, string peerId, Guid sessionId)
     {
-        lock (gate)
+        try
         {
-            var delivery = ReadWorkbookProof(goalId);
-            if (delivery is not { WorkbookOwnerRecorded: true, Decision: { } decision,
-                    Receipt: { Workbook: not null } receipt } ||
-                !Matches(delivery, peerId, goalId, sessionId) || receipt.RequestMessageId != goalId ||
-                receipt.CorrelationId != goalId || receipt.RequestedSessionId != sessionId || receipt.SessionId != sessionId ||
-                !MatchesWorkbook(decision, receipt))
-                return null;
-            return delivery;
+            lock (gate)
+            {
+                var delivery = ReadWorkbookProof(goalId);
+                if (delivery is not { WorkbookOwnerRecorded: true, Decision: { } decision,
+                        Receipt: { Workbook: not null } receipt } ||
+                    !Matches(delivery, peerId, goalId, sessionId) || receipt.RequestMessageId != goalId ||
+                    receipt.CorrelationId != goalId || receipt.RequestedSessionId != sessionId || receipt.SessionId != sessionId ||
+                    !MatchesWorkbook(decision, receipt))
+                    return null;
+                return delivery;
+            }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PublisherDocumentDeliveryStore.ReadGoalWorkbook failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
     // Inspection must never assign a run to an unattributed attempt or refresh a receiver.
     internal (string PayloadHash, string TargetIdentity)? ReadWorkbookBinding(Guid goalId, Guid runId, string peerId, Guid sessionId, VerifiedWorkbookExecution proof)
     {
-        var delivery = ReadGoalWorkbook(goalId, peerId, sessionId);
-        if (delivery is not { WorkbookFileVerified: true, Decision: { } decision, ApprovedPayloadSha256.Length: 64,
-            Receipt: { Workbook: { } workbook } native,
-            Attempt: { Stage: "readback", State: "verified", FinishedUtc: { } finished } attempt } ||
-            delivery.RequestMessageId != goalId || decision.Id != goalId || decision.Contract.Id != goalId ||
-            decision.AttemptLimit != 1 || attempt.Id != goalId || attempt.DecisionId != decision.Id ||
-            attempt.CouncilRunId != runId || finished < attempt.StartedUtc ||
-            proof != new VerifiedWorkbookExecution(decision, attempt, native.PublicationId, native.PageId, native.ObjectId, workbook.Sha256))
-            return null;
-        return (delivery.ApprovedPayloadSha256, ReceiverIdentity(native, decision.Contract.ExpectedWorksheetSha256));
+        try
+        {
+            var delivery = ReadGoalWorkbook(goalId, peerId, sessionId);
+            if (delivery is not { WorkbookFileVerified: true, Decision: { } decision, ApprovedPayloadSha256.Length: 64,
+                Receipt: { Workbook: { } workbook } native,
+                Attempt: { Stage: "readback", State: "verified", FinishedUtc: { } finished } attempt } ||
+                delivery.RequestMessageId != goalId || decision.Id != goalId || decision.Contract.Id != goalId ||
+                decision.AttemptLimit != 1 || attempt.Id != goalId || attempt.DecisionId != decision.Id ||
+                attempt.CouncilRunId != runId || finished < attempt.StartedUtc ||
+                proof != new VerifiedWorkbookExecution(decision, attempt, native.PublicationId, native.PageId, native.ObjectId, workbook.Sha256))
+                return null;
+            return (delivery.ApprovedPayloadSha256, ReceiverIdentity(native, decision.Contract.ExpectedWorksheetSha256));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PublisherDocumentDeliveryStore.ReadWorkbookBinding failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     internal string ReceiverIdentity(Receipt native, string? worksheet)
     {
-        var identity = $"{native.SessionId:D}/{native.PublicationId:D}/{native.PageId:D}/{native.ObjectId:D}";
-        if (native.Workbook is not { } verified) return identity;
-        identity += $"/{verified.Verifier}/{verified.ContentSha256}/{verified.Sha256}";
-        return worksheet is null ? identity : identity + "/" + worksheet;
+        try
+        {
+            var identity = $"{native.SessionId:D}/{native.PublicationId:D}/{native.PageId:D}/{native.ObjectId:D}";
+            if (native.Workbook is not { } verified) return identity;
+            identity += $"/{verified.Verifier}/{verified.ContentSha256}/{verified.Sha256}";
+            return worksheet is null ? identity : identity + "/" + worksheet;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PublisherDocumentDeliveryStore.ReceiverIdentity failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     internal VerifiedWorkbookExecution? AttributeVerifiedWorkbook(Receipt native, Guid councilRunId, string peerId,
         Guid sessionId, bool requireOwner)
     {
-        if (councilRunId == Guid.Empty || native.Workbook is not { } workbook)
-            return null;
-        lock (gate)
+        try
         {
-            var delivery = ReadWorkbookProof(native.RequestMessageId);
-            if (delivery is not { WorkbookFileVerified: true, Decision: { } decision,
-                    Attempt: { Stage: "readback", State: "verified", FinishedUtc: not null } attempt } ||
-                (requireOwner && !delivery.WorkbookOwnerRecorded) || delivery.Receipt != native ||
-                !Matches(delivery, peerId, native.CorrelationId, sessionId) ||
-                decision.Id != native.RequestMessageId || decision.Contract.Id != decision.Id ||
-                attempt.DecisionId != decision.Id || !MatchesWorkbook(decision, native) ||
-                attempt.CouncilRunId is Guid originalRun && originalRun != councilRunId)
+            if (councilRunId == Guid.Empty || native.Workbook is not { } workbook)
                 return null;
-            // Return the same attributed attempt on replay, retaining both original timestamps.
-            if (attempt.CouncilRunId is null)
+            lock (gate)
             {
-                attempt = attempt with { CouncilRunId = councilRunId };
-                Write(delivery with { Attempt = attempt }, overwrite: true);
+                var delivery = ReadWorkbookProof(native.RequestMessageId);
+                if (delivery is not { WorkbookFileVerified: true, Decision: { } decision,
+                        Attempt: { Stage: "readback", State: "verified", FinishedUtc: not null } attempt } ||
+                    (requireOwner && !delivery.WorkbookOwnerRecorded) || delivery.Receipt != native ||
+                    !Matches(delivery, peerId, native.CorrelationId, sessionId) ||
+                    decision.Id != native.RequestMessageId || decision.Contract.Id != decision.Id ||
+                    attempt.DecisionId != decision.Id || !MatchesWorkbook(decision, native) ||
+                    attempt.CouncilRunId is Guid originalRun && originalRun != councilRunId)
+                    return null;
+                // Return the same attributed attempt on replay, retaining both original timestamps.
+                if (attempt.CouncilRunId is null)
+                {
+                    attempt = attempt with { CouncilRunId = councilRunId };
+                    Write(delivery with { Attempt = attempt }, overwrite: true);
+                }
+                return new(decision, attempt, native.PublicationId, native.PageId, native.ObjectId, workbook.Sha256);
             }
-            return new(decision, attempt, native.PublicationId, native.PageId, native.ObjectId, workbook.Sha256);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PublisherDocumentDeliveryStore.AttributeVerifiedWorkbook failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
@@ -477,21 +618,49 @@ public sealed class PublisherDocumentDeliveryStore
 
     private void Notify(Guid requestId, Receipt receipt)
     {
-        if (queries.TryGetValue(requestId, out var waiters))
-            foreach (var waiter in waiters)
-                waiter.TrySetResult(receipt);
+        try
+        {
+            if (queries.TryGetValue(requestId, out var waiters))
+                foreach (var waiter in waiters)
+                    waiter.TrySetResult(receipt);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PublisherDocumentDeliveryStore.Notify failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private bool MatchesWorkbook(AcornDecision decision, Receipt receipt) =>
-        receipt.Kind == "spreadsheet" &&
+    private bool MatchesWorkbook(AcornDecision decision, Receipt receipt)
+    {
+        try
+        {
+            return receipt.Kind == "spreadsheet" &&
         receipt.Workbook is { RowCount: > 0, ColumnCount: > 0, PopulatedCellCount: > 0, FormulaCount: >= 0 } workbook &&
         workbook.Verifier == decision.Contract.Verifier && !string.IsNullOrWhiteSpace(workbook.SheetName) &&
         workbook.Sha256 is { Length: 64 } && workbook.Sha256.All(char.IsAsciiHexDigit) &&
         string.Equals(workbook.ContentSha256, decision.Contract.InputSha256, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PublisherDocumentDeliveryStore.MatchesWorkbook failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private bool Matches(Delivery expected, string peerId, Guid correlationId, Guid sessionId) =>
-        expected.CorrelationId == correlationId && expected.RequestedSessionId == sessionId &&
+    private bool Matches(Delivery expected, string peerId, Guid correlationId, Guid sessionId)
+    {
+        try
+        {
+            return expected.CorrelationId == correlationId && expected.RequestedSessionId == sessionId &&
         string.Equals(expected.PeerId, peerId, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PublisherDocumentDeliveryStore.Matches failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     // Retain the verified document with its chat. Never persist the prompt, approval payload,
     // a transfer handle or a replayable envelope. Ignore partially written or mismatched returns.
@@ -521,13 +690,32 @@ public sealed class PublisherDocumentDeliveryStore
         }
     }
 
-    internal IReadOnlyList<OneWireWorkItem> Restore(Guid chat) => RestoreFiles(chat, null);
+    internal IReadOnlyList<OneWireWorkItem> Restore(Guid chat)
+    {
+        try
+        {
+            return RestoreFiles(chat, null);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PublisherDocumentDeliveryStore.Restore failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     // A native preview tab may reload before its chat. Only recover that exact protected return.
     internal OneWireWorkItem? RestoreDownload(Guid work)
     {
-        var matches = RestoreFiles(null, work);
-        return matches.Count == 1 ? matches[0] : null;
+        try
+        {
+            var matches = RestoreFiles(null, work);
+            return matches.Count == 1 ? matches[0] : null;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PublisherDocumentDeliveryStore.RestoreDownload failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private IReadOnlyList<OneWireWorkItem> RestoreFiles(Guid? chat, Guid? work)
@@ -575,41 +763,65 @@ public sealed class PublisherDocumentDeliveryStore
     {
         try
         {
-            var data = File.ReadAllBytes(Path.Combine(directory, $"{id:N}.delivery"));
-            var delivery = JsonSerializer.Deserialize<Delivery>(protector.Unprotect(data));
-            return delivery?.RequestMessageId == id ? delivery
-                : throw new InvalidDataException("The document creation delivery has an unexpected request identity.");
+            try
+            {
+                var data = File.ReadAllBytes(Path.Combine(directory, $"{id:N}.delivery"));
+                var delivery = JsonSerializer.Deserialize<Delivery>(protector.Unprotect(data));
+                return delivery?.RequestMessageId == id ? delivery
+                    : throw new InvalidDataException("The document creation delivery has an unexpected request identity.");
+            }
+            catch (FileNotFoundException) { return null; }
+            catch (DirectoryNotFoundException) { return null; }
         }
-        catch (FileNotFoundException) { return null; }
-        catch (DirectoryNotFoundException) { return null; }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PublisherDocumentDeliveryStore.Read failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void Write(Delivery delivery, bool overwrite)
     {
-        Directory.CreateDirectory(directory);
-        var destination = Path.Combine(directory, $"{delivery.RequestMessageId:N}.delivery");
-        AtomicWrite(destination, protector.Protect(JsonSerializer.SerializeToUtf8Bytes(delivery)), overwrite);
+        try
+        {
+            Directory.CreateDirectory(directory);
+            var destination = Path.Combine(directory, $"{delivery.RequestMessageId:N}.delivery");
+            AtomicWrite(destination, protector.Protect(JsonSerializer.SerializeToUtf8Bytes(delivery)), overwrite);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PublisherDocumentDeliveryStore.Write failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void AtomicWrite(string destination, byte[] data, bool overwrite)
     {
-        var temporary = Path.Combine(directory, $"{Guid.NewGuid():N}.tmp");
         try
         {
-            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            var temporary = Path.Combine(directory, $"{Guid.NewGuid():N}.tmp");
+            try
             {
-                stream.Write(data);
-                stream.Flush(flushToDisk: true);
+                using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    stream.Write(data);
+                    stream.Flush(flushToDisk: true);
+                }
+                File.Move(temporary, destination, overwrite);
             }
-            File.Move(temporary, destination, overwrite);
+            finally
+            {
+                try { File.Delete(temporary); }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    logger.LogWarning("Could not remove a temporary document delivery receipt: {ErrorType}.", exception.GetType().Name);
+                }
+            }
         }
-        finally
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            try { File.Delete(temporary); }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                logger.LogWarning("Could not remove a temporary document delivery receipt: {ErrorType}.", exception.GetType().Name);
-            }
+            logger.LogError("PublisherDocumentDeliveryStore.AtomicWrite failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 

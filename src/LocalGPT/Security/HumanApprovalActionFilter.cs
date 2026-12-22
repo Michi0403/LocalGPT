@@ -63,76 +63,84 @@ public sealed class HumanApprovalActionFilter(
     /// <returns>A task that completes when the operation has finished.</returns>
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
-        var fingerprint = BuildFingerprint(context);
-        var correlationId = $"controller:{operationKey}:{fingerprint}";
-        var ambient = ambientContext.Current;
-        var gate = await collaboration.AuthorizeOrEnqueueAsync(
-            new HumanApprovalRequestSpec(
-                correlationId,
-                operationKey,
-                title,
-                description,
-                riskLevel,
-                $"{context.Controller.GetType().Name}.{context.ActionDescriptor.DisplayName}",
-                ambient.ActorDisplayName,
-                requestedRole,
+        try
+        {
+            var fingerprint = BuildFingerprint(context);
+            var correlationId = $"controller:{operationKey}:{fingerprint}";
+            var ambient = ambientContext.Current;
+            var gate = await collaboration.AuthorizeOrEnqueueAsync(
+                new HumanApprovalRequestSpec(
+                    correlationId,
+                    operationKey,
+                    title,
+                    description,
+                    riskLevel,
+                    $"{context.Controller.GetType().Name}.{context.ActionDescriptor.DisplayName}",
+                    ambient.ActorDisplayName,
+                    requestedRole,
+                    ambient.CouncilRunId,
+                    ambient.CouncilRound + 1,
+                    requiredBeforeCompletion,
+                    IsSensitive: true,
+                    ParameterFingerprint: fingerprint),
+                directHumanConfirmation: false,
+                context.HttpContext.RequestAborted).ConfigureAwait(false);
+
+            if (gate.IsDeclined)
+            {
+                context.Result = new ObjectResult(new
+                {
+                    Status = gate.Status,
+                    gate.RequestId,
+                    gate.Message,
+                    gate.DecisionReason,
+                    CorrelationId = gate.CorrelationId
+                })
+                {
+                    StatusCode = StatusCodes.Status403Forbidden
+                };
+                return;
+            }
+
+            if (!gate.IsAuthorized || gate.RequestId is not Guid requestId)
+            {
+                context.Result = new ObjectResult(new
+                {
+                    Status = gate.Status,
+                    gate.RequestId,
+                    gate.Message,
+                    CorrelationId = gate.CorrelationId,
+                    RetryAfterApproval = true
+                })
+                {
+                    StatusCode = StatusCodes.Status202Accepted
+                };
+                return;
+            }
+
+            var profile = await collaboration.GetProfileAsync(context.HttpContext.RequestAborted).ConfigureAwait(false);
+            ApplyLegacyConfirmationFlags(context);
+
+            using var approvalScope = approvalExecutionContext.PushHumanApproval(
+                profile.Id,
+                profile.DisplayName,
+                requestId,
+                $"Controller approval: {operationKey}",
+                gate.CorrelationId,
                 ambient.CouncilRunId,
-                ambient.CouncilRound + 1,
-                requiredBeforeCompletion,
-                IsSensitive: true,
-                ParameterFingerprint: fingerprint),
-            directHumanConfirmation: false,
-            context.HttpContext.RequestAborted).ConfigureAwait(false);
-
-        if (gate.IsDeclined)
-        {
-            context.Result = new ObjectResult(new
-            {
-                Status = gate.Status,
-                gate.RequestId,
-                gate.Message,
-                gate.DecisionReason,
-                CorrelationId = gate.CorrelationId
-            })
-            {
-                StatusCode = StatusCodes.Status403Forbidden
-            };
-            return;
+                ambient.CouncilRound,
+                ambient.Phase);
+            logger.LogInformation(
+                "Executing approved controller operation {OperationKey} under approval request {RequestId}; arguments were omitted from logs.",
+                operationKey,
+                requestId);
+            await next().ConfigureAwait(false);
         }
-
-        if (!gate.IsAuthorized || gate.RequestId is not Guid requestId)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            context.Result = new ObjectResult(new
-            {
-                Status = gate.Status,
-                gate.RequestId,
-                gate.Message,
-                CorrelationId = gate.CorrelationId,
-                RetryAfterApproval = true
-            })
-            {
-                StatusCode = StatusCodes.Status202Accepted
-            };
-            return;
+            logger.LogError("HumanApprovalActionFilter.OnActionExecutionAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
-
-        var profile = await collaboration.GetProfileAsync(context.HttpContext.RequestAborted).ConfigureAwait(false);
-        ApplyLegacyConfirmationFlags(context);
-
-        using var approvalScope = approvalExecutionContext.PushHumanApproval(
-            profile.Id,
-            profile.DisplayName,
-            requestId,
-            $"Controller approval: {operationKey}",
-            gate.CorrelationId,
-            ambient.CouncilRunId,
-            ambient.CouncilRound,
-            ambient.Phase);
-        logger.LogInformation(
-            "Executing approved controller operation {OperationKey} under approval request {RequestId}; arguments were omitted from logs.",
-            operationKey,
-            requestId);
-        await next().ConfigureAwait(false);
     }
 
     /// <summary>
@@ -142,30 +150,38 @@ public sealed class HumanApprovalActionFilter(
     /// <returns>The string produced by the operation.</returns>
     private string BuildFingerprint(ActionExecutingContext context)
     {
-        var builder = new StringBuilder()
-            .Append(context.HttpContext.Request.Method)
-            .Append('|')
-            .Append(context.HttpContext.Request.Path.Value);
-
-        foreach (var route in context.RouteData.Values.OrderBy(item => item.Key, StringComparer.Ordinal))
-            builder.Append('|').Append(route.Key).Append('=').Append(route.Value);
-
-        var serviceArgumentNames = context.ActionDescriptor.Parameters
-            .Where(parameter => parameter.BindingInfo?.BindingSource == BindingSource.Services)
-            .Select(parameter => parameter.Name)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var argument in context.ActionArguments
-                     .Where(item => item.Value is not CancellationToken &&
-                         !string.Equals(item.Key, "userConfirmed", StringComparison.OrdinalIgnoreCase) &&
-                         !serviceArgumentNames.Contains(item.Key))
-                     .OrderBy(item => item.Key, StringComparer.Ordinal))
+        try
         {
-            builder.Append('|').Append(argument.Key).Append('=');
-            AppendFingerprintValue(builder, argument.Value);
-        }
+            var builder = new StringBuilder()
+                .Append(context.HttpContext.Request.Method)
+                .Append('|')
+                .Append(context.HttpContext.Request.Path.Value);
 
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(builder.ToString()))).ToLowerInvariant();
+            foreach (var route in context.RouteData.Values.OrderBy(item => item.Key, StringComparer.Ordinal))
+                builder.Append('|').Append(route.Key).Append('=').Append(route.Value);
+
+            var serviceArgumentNames = context.ActionDescriptor.Parameters
+                .Where(parameter => parameter.BindingInfo?.BindingSource == BindingSource.Services)
+                .Select(parameter => parameter.Name)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var argument in context.ActionArguments
+                         .Where(item => item.Value is not CancellationToken &&
+                             !string.Equals(item.Key, "userConfirmed", StringComparison.OrdinalIgnoreCase) &&
+                             !serviceArgumentNames.Contains(item.Key))
+                         .OrderBy(item => item.Key, StringComparer.Ordinal))
+            {
+                builder.Append('|').Append(argument.Key).Append('=');
+                AppendFingerprintValue(builder, argument.Value);
+            }
+
+            return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(builder.ToString()))).ToLowerInvariant();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("HumanApprovalActionFilter.BuildFingerprint failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -185,6 +201,8 @@ public sealed class HumanApprovalActionFilter(
         }
         catch
         {
+            logger.LogDebug("HumanApprovalActionFilter.AppendFingerprintValue handled an exception.");
+
             builder.Append(value?.GetType().FullName ?? "null");
         }
     }
@@ -195,24 +213,32 @@ public sealed class HumanApprovalActionFilter(
     /// <param name="node">Node value supplied to the human approval action operation and used when producing its result.</param>
     private void RemoveConfirmationMembers(JsonNode? node)
     {
-        if (node is JsonObject jsonObject)
+        try
         {
-            foreach (var propertyName in jsonObject.Select(item => item.Key).ToList())
+            if (node is JsonObject jsonObject)
             {
-                if (ConfirmationMemberNames.Contains(propertyName))
+                foreach (var propertyName in jsonObject.Select(item => item.Key).ToList())
                 {
-                    jsonObject.Remove(propertyName);
-                    continue;
+                    if (ConfirmationMemberNames.Contains(propertyName))
+                    {
+                        jsonObject.Remove(propertyName);
+                        continue;
+                    }
+                    RemoveConfirmationMembers(jsonObject[propertyName]);
                 }
-                RemoveConfirmationMembers(jsonObject[propertyName]);
+                return;
             }
-            return;
-        }
 
-        if (node is JsonArray jsonArray)
+            if (node is JsonArray jsonArray)
+            {
+                foreach (var child in jsonArray)
+                    RemoveConfirmationMembers(child);
+            }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            foreach (var child in jsonArray)
-                RemoveConfirmationMembers(child);
+            logger.LogError("HumanApprovalActionFilter.RemoveConfirmationMembers failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
@@ -222,23 +248,31 @@ public sealed class HumanApprovalActionFilter(
     /// <param name="context">The action being dispatched under the consumed grant.</param>
     private void ApplyLegacyConfirmationFlags(ActionExecutingContext context)
     {
-        var actionArguments = context.ActionArguments;
-        // MVC can omit an unbound query argument and apply its default only when invoking the action.
-        var confirmationParameter = context.ActionDescriptor.Parameters.FirstOrDefault(parameter =>
-            parameter.ParameterType == typeof(bool) &&
-            string.Equals(parameter.Name, "userConfirmed", StringComparison.OrdinalIgnoreCase));
-        if (confirmationParameter is not null)
-            actionArguments[confirmationParameter.Name] = true;
-
-        foreach (var argumentName in actionArguments.Keys.ToList())
+        try
         {
-            var argument = actionArguments[argumentName];
-            if (argument is null)
-                continue;
+            var actionArguments = context.ActionArguments;
+            // MVC can omit an unbound query argument and apply its default only when invoking the action.
+            var confirmationParameter = context.ActionDescriptor.Parameters.FirstOrDefault(parameter =>
+                parameter.ParameterType == typeof(bool) &&
+                string.Equals(parameter.Name, "userConfirmed", StringComparison.OrdinalIgnoreCase));
+            if (confirmationParameter is not null)
+                actionArguments[confirmationParameter.Name] = true;
 
-            SetBooleanProperty(argument, "UserConfirmed", true);
-            if (GetBooleanProperty(argument, "BuildAfterGeneration"))
-                SetBooleanProperty(argument, "UserConfirmedBuild", true);
+            foreach (var argumentName in actionArguments.Keys.ToList())
+            {
+                var argument = actionArguments[argumentName];
+                if (argument is null)
+                    continue;
+
+                SetBooleanProperty(argument, "UserConfirmed", true);
+                if (GetBooleanProperty(argument, "BuildAfterGeneration"))
+                    SetBooleanProperty(argument, "UserConfirmedBuild", true);
+            }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("HumanApprovalActionFilter.ApplyLegacyConfirmationFlags failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
@@ -250,10 +284,18 @@ public sealed class HumanApprovalActionFilter(
     /// <returns>A value indicating whether the requested condition or operation succeeded.</returns>
     private bool GetBooleanProperty(object instance, string propertyName)
     {
-        var property = instance.GetType().GetProperty(
-            propertyName,
-            BindingFlags.Instance | BindingFlags.Public | BindingFlags.IgnoreCase);
-        return property?.PropertyType == typeof(bool) && property.GetValue(instance) is true;
+        try
+        {
+            var property = instance.GetType().GetProperty(
+                propertyName,
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.IgnoreCase);
+            return property?.PropertyType == typeof(bool) && property.GetValue(instance) is true;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("HumanApprovalActionFilter.GetBooleanProperty failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -264,10 +306,18 @@ public sealed class HumanApprovalActionFilter(
     /// <param name="value">Value indicating whether value should apply to this operation.</param>
     private void SetBooleanProperty(object instance, string propertyName, bool value)
     {
-        var property = instance.GetType().GetProperty(
-            propertyName,
-            BindingFlags.Instance | BindingFlags.Public | BindingFlags.IgnoreCase);
-        if (property?.CanWrite == true && property.PropertyType == typeof(bool))
-            property.SetValue(instance, value);
+        try
+        {
+            var property = instance.GetType().GetProperty(
+                propertyName,
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.IgnoreCase);
+            if (property?.CanWrite == true && property.PropertyType == typeof(bool))
+                property.SetValue(instance, value);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("HumanApprovalActionFilter.SetBooleanProperty failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

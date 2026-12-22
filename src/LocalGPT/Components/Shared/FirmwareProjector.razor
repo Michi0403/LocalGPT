@@ -138,6 +138,7 @@
 </div>
 
 @code {
+    /// <summary>Holds the currently projected firmware sheet.</summary>
     private FirmwareProjectionService.Sheet? sheet;
     private FirmwareProjectionService.Wire? wire;
     private LocalGptSelectionOption<string>[] options = [];
@@ -149,18 +150,34 @@
 
     private void Toggle()
     {
-        open = !open;
-        active?.Cancel();
-        Reset();
+        try
+        {
+            open = !open;
+            active?.Cancel();
+            Reset();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("FirmwareProjector.Toggle failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void Reset()
     {
-        sheet = null;
-        wire = null;
-        options = [];
-        status = "";
-        enlarged = false;
+        try
+        {
+            sheet = null;
+            wire = null;
+            options = [];
+            status = "";
+            enlarged = false;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("FirmwareProjector.Reset failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task ReadAsync(InputFileChangeEventArgs selection)
@@ -198,27 +215,70 @@
 
     private void Choose(string id)
     {
-        wire = sheet?.Wires.FirstOrDefault(w => w.Id == id);
-        Replay();
+        try
+        {
+            wire = sheet?.Wires.FirstOrDefault(w => w.Id == id);
+            Replay();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("FirmwareProjector.Choose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void Next()
     {
-        if (sheet is { Wires.Length: > 1 } && wire != null)
-            Choose(sheet.Wires[(Array.FindIndex(sheet.Wires, item => item.Id == wire.Id) + 1) % sheet.Wires.Length].Id);
+        try
+        {
+            if (sheet is { Wires.Length: > 1 } && wire != null)
+                Choose(sheet.Wires[(Array.FindIndex(sheet.Wires, item => item.Id == wire.Id) + 1) % sheet.Wires.Length].Id);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("FirmwareProjector.Next failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void Replay()
     {
-        playback++;
-        paused = false;
+        try
+        {
+            playback++;
+            paused = false;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("FirmwareProjector.Replay failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private string Short(string value, int width = 15)
     {
-        var label = new StringInfo(value);
-        return label.LengthInTextElements > width ? label.SubstringByTextElements(0, width - 1) + "…" : value;
+        try
+        {
+            var label = new StringInfo(value);
+            return label.LengthInTextElements > width ? label.SubstringByTextElements(0, width - 1) + "…" : value;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("FirmwareProjector.Short failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    public void Dispose() => active?.Cancel();
+    public void Dispose()
+    {
+        try
+        {
+            active?.Cancel();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("FirmwareProjector.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

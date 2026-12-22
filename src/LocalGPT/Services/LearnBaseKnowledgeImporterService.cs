@@ -790,47 +790,55 @@ namespace LocalGPT.Services
             int maximumFiles,
             LearnBaseImportResult result)
         {
-            var files = new List<FileInfo>(Math.Min(maximumFiles, 2048));
-            var pending = new Stack<string>();
-            pending.Push(rootPath);
-            while (pending.Count > 0 && files.Count < maximumFiles)
+            try
             {
-                var current = pending.Pop();
-                string[] directories;
-                string[] currentFiles;
-                try
+                var files = new List<FileInfo>(Math.Min(maximumFiles, 2048));
+                var pending = new Stack<string>();
+                pending.Push(rootPath);
+                while (pending.Count > 0 && files.Count < maximumFiles)
                 {
-                    directories = Directory.GetDirectories(current);
-                    currentFiles = Directory.GetFiles(current);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    result.Warnings.Add("One unreadable LearnBase directory was skipped.");
-                    logger.LogDebug(ex, "Skipped one unreadable LearnBase directory; path omitted from logs.");
-                    continue;
+                    var current = pending.Pop();
+                    string[] directories;
+                    string[] currentFiles;
+                    try
+                    {
+                        directories = Directory.GetDirectories(current);
+                        currentFiles = Directory.GetFiles(current);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        result.Warnings.Add("One unreadable LearnBase directory was skipped.");
+                        logger.LogDebug(ex, "Skipped one unreadable LearnBase directory; path omitted from logs.");
+                        continue;
+                    }
+
+                    foreach (var directory in directories)
+                    {
+                        if (!selection.ExcludedDirectoryNames.Contains(Path.GetFileName(directory)) &&
+                            (File.GetAttributes(directory) & FileAttributes.ReparsePoint) == 0)
+                            pending.Push(directory);
+                    }
+
+                    foreach (var file in currentFiles)
+                    {
+                        var relative = Path.GetRelativePath(rootPath, file).Replace('\\', '/');
+                        var info = new FileInfo(file);
+                        if ((info.Attributes & FileAttributes.ReparsePoint) == 0 && selection.Matches(relative, info.Length))
+                            files.Add(info);
+                        if (files.Count >= maximumFiles)
+                            break;
+                    }
                 }
 
-                foreach (var directory in directories)
-                {
-                    if (!selection.ExcludedDirectoryNames.Contains(Path.GetFileName(directory)) &&
-                        (File.GetAttributes(directory) & FileAttributes.ReparsePoint) == 0)
-                        pending.Push(directory);
-                }
-
-                foreach (var file in currentFiles)
-                {
-                    var relative = Path.GetRelativePath(rootPath, file).Replace('\\', '/');
-                    var info = new FileInfo(file);
-                    if ((info.Attributes & FileAttributes.ReparsePoint) == 0 && selection.Matches(relative, info.Length))
-                        files.Add(info);
-                    if (files.Count >= maximumFiles)
-                        break;
-                }
+                if (files.Count >= maximumFiles)
+                    result.Warnings.Add($"The selected-file scan stopped at the configured limit of {maximumFiles:N0} files under {Path.GetFileName(rootPath)}.");
+                return files;
             }
-
-            if (files.Count >= maximumFiles)
-                result.Warnings.Add($"The selected-file scan stopped at the configured limit of {maximumFiles:N0} files under {Path.GetFileName(rootPath)}.");
-            return files;
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                logger.LogError("LearnBaseKnowledgeImporterService.FindSelectedFiles failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
 
         /// <summary>

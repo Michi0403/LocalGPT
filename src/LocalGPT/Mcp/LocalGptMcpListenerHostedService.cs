@@ -111,18 +111,26 @@ internal sealed class LocalGptMcpListenerHostedService(
     /// <returns>A task that completes when the operation has finished.</returns>
     private async Task HandlePostAsync(HttpContext context)
     {
-        var scope = applicationScopeFactory.CreateAsyncScope();
-        await using var configuredScopeAsyncDisposal = scope.ConfigureAwait(false);
-        var originalRequestServices = context.RequestServices;
-        context.RequestServices = scope.ServiceProvider;
         try
         {
-            var endpoint = scope.ServiceProvider.GetRequiredService<LocalGptMcpEndpoint>();
-            await endpoint.HandlePostAsync(context).ConfigureAwait(false);
+            var scope = applicationScopeFactory.CreateAsyncScope();
+            await using var configuredScopeAsyncDisposal = scope.ConfigureAwait(false);
+            var originalRequestServices = context.RequestServices;
+            context.RequestServices = scope.ServiceProvider;
+            try
+            {
+                var endpoint = scope.ServiceProvider.GetRequiredService<LocalGptMcpEndpoint>();
+                await endpoint.HandlePostAsync(context).ConfigureAwait(false);
+            }
+            finally
+            {
+                context.RequestServices = originalRequestServices;
+            }
         }
-        finally
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            context.RequestServices = originalRequestServices;
+            logger.LogError("LocalGptMcpListenerHostedService.HandlePostAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
@@ -133,18 +141,26 @@ internal sealed class LocalGptMcpListenerHostedService(
     /// <returns>A task that completes when the operation has finished.</returns>
     private async Task HandleGetAsync(HttpContext context)
     {
-        var scope = applicationScopeFactory.CreateAsyncScope();
-        await using var configuredScopeAsyncDisposal = scope.ConfigureAwait(false);
-        var originalRequestServices = context.RequestServices;
-        context.RequestServices = scope.ServiceProvider;
         try
         {
-            var endpoint = scope.ServiceProvider.GetRequiredService<LocalGptMcpEndpoint>();
-            await endpoint.HandleGetAsync(context).ConfigureAwait(false);
+            var scope = applicationScopeFactory.CreateAsyncScope();
+            await using var configuredScopeAsyncDisposal = scope.ConfigureAwait(false);
+            var originalRequestServices = context.RequestServices;
+            context.RequestServices = scope.ServiceProvider;
+            try
+            {
+                var endpoint = scope.ServiceProvider.GetRequiredService<LocalGptMcpEndpoint>();
+                await endpoint.HandleGetAsync(context).ConfigureAwait(false);
+            }
+            finally
+            {
+                context.RequestServices = originalRequestServices;
+            }
         }
-        finally
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            context.RequestServices = originalRequestServices;
+            logger.LogError("LocalGptMcpListenerHostedService.HandleGetAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
@@ -155,18 +171,26 @@ internal sealed class LocalGptMcpListenerHostedService(
     /// <returns>A task that completes when the operation has finished.</returns>
     private async Task HandleDeleteAsync(HttpContext context)
     {
-        var scope = applicationScopeFactory.CreateAsyncScope();
-        await using var configuredScopeAsyncDisposal = scope.ConfigureAwait(false);
-        var originalRequestServices = context.RequestServices;
-        context.RequestServices = scope.ServiceProvider;
         try
         {
-            var endpoint = scope.ServiceProvider.GetRequiredService<LocalGptMcpEndpoint>();
-            await endpoint.HandleDeleteAsync(context).ConfigureAwait(false);
+            var scope = applicationScopeFactory.CreateAsyncScope();
+            await using var configuredScopeAsyncDisposal = scope.ConfigureAwait(false);
+            var originalRequestServices = context.RequestServices;
+            context.RequestServices = scope.ServiceProvider;
+            try
+            {
+                var endpoint = scope.ServiceProvider.GetRequiredService<LocalGptMcpEndpoint>();
+                await endpoint.HandleDeleteAsync(context).ConfigureAwait(false);
+            }
+            finally
+            {
+                context.RequestServices = originalRequestServices;
+            }
         }
-        finally
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            context.RequestServices = originalRequestServices;
+            logger.LogError("LocalGptMcpListenerHostedService.HandleDeleteAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
@@ -177,31 +201,39 @@ internal sealed class LocalGptMcpListenerHostedService(
     /// <param name="settings">Settings containing the caller-supplied values that control this operation.</param>
     private void ConfigureListener(KestrelServerOptions kestrel, McpDedicatedListenerSettings settings)
     {
-        kestrel.Limits.MaxRequestBodySize = null;
-        kestrel.Limits.MaxRequestBufferSize = null;
+        try
+        {
+            kestrel.Limits.MaxRequestBodySize = null;
+            kestrel.Limits.MaxRequestBufferSize = null;
 
-        void Configure(ListenOptions listen)
-        {
-            if (!string.IsNullOrWhiteSpace(settings.CertificatePath))
-                listen.UseHttps(settings.CertificatePath, settings.CertificatePassword);
-        }
+            void Configure(ListenOptions listen)
+            {
+                if (!string.IsNullOrWhiteSpace(settings.CertificatePath))
+                    listen.UseHttps(settings.CertificatePath, settings.CertificatePassword);
+            }
 
-        if (settings.Address.Equals("0.0.0.0", StringComparison.OrdinalIgnoreCase) ||
-            settings.Address.Equals("*", StringComparison.OrdinalIgnoreCase))
-        {
-            kestrel.ListenAnyIP(settings.Port, Configure);
+            if (settings.Address.Equals("0.0.0.0", StringComparison.OrdinalIgnoreCase) ||
+                settings.Address.Equals("*", StringComparison.OrdinalIgnoreCase))
+            {
+                kestrel.ListenAnyIP(settings.Port, Configure);
+            }
+            else if (settings.Address.Equals("::", StringComparison.OrdinalIgnoreCase))
+            {
+                kestrel.Listen(IPAddress.IPv6Any, settings.Port, Configure);
+            }
+            else if (IPAddress.TryParse(settings.Address, out var address))
+            {
+                kestrel.Listen(address, settings.Port, Configure);
+            }
+            else
+            {
+                throw new InvalidOperationException("The MCP listener address must be an IP address, 0.0.0.0, ::, or *.");
+            }
         }
-        else if (settings.Address.Equals("::", StringComparison.OrdinalIgnoreCase))
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            kestrel.Listen(IPAddress.IPv6Any, settings.Port, Configure);
-        }
-        else if (IPAddress.TryParse(settings.Address, out var address))
-        {
-            kestrel.Listen(address, settings.Port, Configure);
-        }
-        else
-        {
-            throw new InvalidOperationException("The MCP listener address must be an IP address, 0.0.0.0, ::, or *.");
+            logger.LogError("LocalGptMcpListenerHostedService.ConfigureListener failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 }

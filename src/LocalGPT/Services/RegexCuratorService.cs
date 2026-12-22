@@ -256,15 +256,23 @@ public sealed class RegexCuratorService(
     /// <returns>The string identity string kind produced by the operation.</returns>
     private (string Identity, string Kind) ReviewerIdentity()
     {
-        var current = ambientContext.Current;
-        var identity = string.Join(":", new[]
+        try
         {
-            current.ActorKind,
-            current.ActorDisplayName,
-            current.CouncilRunId?.ToString("N") ?? current.CorrelationId,
-            current.Phase
-        }.Where(value => !string.IsNullOrWhiteSpace(value)));
-        return (Bound(identity, 300, "LocalGPT:System"), Bound(current.ActorKind, 80, "System"));
+            var current = ambientContext.Current;
+            var identity = string.Join(":", new[]
+            {
+                current.ActorKind,
+                current.ActorDisplayName,
+                current.CouncilRunId?.ToString("N") ?? current.CorrelationId,
+                current.Phase
+            }.Where(value => !string.IsNullOrWhiteSpace(value)));
+            return (Bound(identity, 300, "LocalGPT:System"), Bound(current.ActorKind, 80, "System"));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("RegexCuratorService.ReviewerIdentity failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>

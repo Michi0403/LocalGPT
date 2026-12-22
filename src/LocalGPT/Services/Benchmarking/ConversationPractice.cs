@@ -4,7 +4,7 @@ using LocalGPT.BusinessObjects;
 namespace LocalGPT.Services.Benchmarking;
 
 /// <summary>Offers fixed examples for human review and the existing NUTS editor, without reading chat history.</summary>
-internal sealed class ConversationPractice(NutsBenchmarkAssessment assessment)
+internal sealed class ConversationPractice(ILogger<ConversationPractice> diagnosticLogger, NutsBenchmarkAssessment assessment)
 {
     internal sealed record Finding(ConversationIssue Issue, string Label);
     internal sealed record Answer(ConversationIssue Issue, string Reply);
@@ -27,26 +27,36 @@ internal sealed class ConversationPractice(NutsBenchmarkAssessment assessment)
 
     internal NutsBenchmarkScenario Comparison(bool followUp)
     {
-        var items = followUp ? examples.FollowUp : examples.Practice;
-        var scenario = new NutsBenchmarkScenario
+        try
         {
-            ScenarioId = followUp ? new Guid("1b05f9fd-f5eb-467b-a1ac-bcaeed38ea89") : new Guid("026626da-3446-4474-a193-88f573875180"),
-            Revision = 1,
-            Name = followUp ? "Conversation review · follow-up examples" : "Conversation review · practice examples"
-        };
-        // Both sets are public examples. Only an operator can attest that a separate test was held out.
-        foreach (var (index, item) in items.Index())
-        {
-            bool briefFirst = index % 2 == 1;
-            scenario.Cases.Add(CreateCase(item, briefFirst));
-            scenario.Cases.Add(CreateCase(item, !briefFirst));
+            var items = followUp ? examples.FollowUp : examples.Practice;
+            var scenario = new NutsBenchmarkScenario
+            {
+                ScenarioId = followUp ? new Guid("1b05f9fd-f5eb-467b-a1ac-bcaeed38ea89") : new Guid("026626da-3446-4474-a193-88f573875180"),
+                Revision = 1,
+                Name = followUp ? "Conversation review · follow-up examples" : "Conversation review · practice examples"
+            };
+            // Both sets are public examples. Only an operator can attest that a separate test was held out.
+            foreach (var (index, item) in items.Index())
+            {
+                bool briefFirst = index % 2 == 1;
+                scenario.Cases.Add(CreateCase(item, briefFirst));
+                scenario.Cases.Add(CreateCase(item, !briefFirst));
+            }
+            assessment.ValidateDefinition(scenario);
+            return scenario;
         }
-        assessment.ValidateDefinition(scenario);
-        return scenario;
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("ConversationPractice.Comparison failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private NutsBenchmarkCase CreateCase(ConversationExercise item, bool withBrief)
     {
+        try
+        {
         var labels = string.Join("\n", Findings.Select(f => $"{f.Issue} — {f.Label}"));
         var question = $"""
             Review this fictional interaction. Identify the main problem in the original reply and choose the best replacement.
@@ -76,5 +86,11 @@ internal sealed class ConversationPractice(NutsBenchmarkAssessment assessment)
                 ["reply"] = JsonSerializer.SerializeToElement(item.Answer)
             }
         };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("ConversationPractice.CreateCase failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

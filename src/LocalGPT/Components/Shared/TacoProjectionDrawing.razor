@@ -91,6 +91,7 @@
 </svg>
 
 @code {
+    /// <summary>Supplies the architecture revision to draw.</summary>
     [Parameter] public ArchitectureSheet.Revision? Revision { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter] public int? MarkerX { get; set; }
@@ -103,11 +104,30 @@
     private readonly string id = "trace-" + Guid.NewGuid().ToString("N");
     private int LinkCount => Requirement?.Links.Length ?? 0;
     private int FileCount => Requirement?.Artifacts.Length ?? 0;
-    private string Line(bool linked) => linked ? "recorded" : "missing";
+    private string Line(bool linked)
+    {
+        try
+        {
+            return linked ? "recorded" : "missing";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoProjectionDrawing.Line failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     private string Short(string? name)
     {
-        if (string.IsNullOrEmpty(name)) return "—";
-        var text = new System.Globalization.StringInfo(name);
-        return text.LengthInTextElements > 14 ? text.SubstringByTextElements(0, 13) + "…" : name;
+        try
+        {
+            if (string.IsNullOrEmpty(name)) return "—";
+            var text = new System.Globalization.StringInfo(name);
+            return text.LengthInTextElements > 14 ? text.SubstringByTextElements(0, 13) + "…" : name;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoProjectionDrawing.Short failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

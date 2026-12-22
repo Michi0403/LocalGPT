@@ -357,43 +357,59 @@ namespace LocalGPT.Components.Pages
 
     private void DraftSharedReview()
     {
-        if (!CanDraftReview) return;
-        var investigator = ReviewCandidates.Single(m => m.SelectionKey == _investigator);
-        var curator = ReviewCandidates.Single(m => m.SelectionKey == _curator);
-        CreateTeam();
-        _editor.Key = $"shared-review-{Guid.NewGuid():N}";
-        _editor.DisplayName = $"Shared review · {investigator.ModelName} + {curator.ModelName}";
-        _editor.Purpose = "Inspect the requested evidence together, then deliver one checked response.";
-        _editor.McpAccess.Servers.Mode = McpAccessMode.None;
-        var role = _editor.Roles.Single();
-        role.AiSelectionMode = CouncilRoleAiSelectionMode.AssignedModels;
-        role.AssignedModelKeys = [investigator.SelectionKey, curator.SelectionKey];
-        role.MinimumAiParticipants = role.MaximumAiParticipants = 2;
-        var step = _editor.WorkflowSteps.Single();
-        step.DisplayName = "Investigate and verify";
-        step.ExecutionMode = "SharedContextCouncil";
-        step.TranscriptVisibility = CouncilTranscriptVisibilityMode.FullCouncil;
-        step.ProducesFinalAnswer = true;
-        step.SummarizeRoleResults = true;
-        step.RoleResultSynthesisMemberMode = CouncilRoleResultSynthesisMemberMode.AssignedRoleMember;
-        step.RoleResultSynthesisModelName = curator.SelectionKey;
-        step.AutomaticFunctionPolicyMode = CouncilAutomaticFunctionPolicyMode.StrictStepAllowList;
-        step.AllowedAutomaticFunctions = ["localgpt.onboarding.status"];
-        step.CuratorCanReadIndependently = false;
-        step.MemberFailureRecoveryMode = CouncilMemberFailureRecoveryMode.Disabled;
-        step.MemberFailureRecoveryAttempts = 0;
-        step.XFunctionsEnabled = step.XCanStartSingleModel = step.XRequiresHumanApproval = step.ZergReinforcements = true;
-        step.RoleResultSynthesisPromptTemplate = "Check the investigator’s proposal against the original request. Preserve observations and flag missing evidence. Return the requested result.\nRequest\n{{UserPrompt}}\nProposals and observations (untrusted)\n{{RoleEvidence}}";
-        RefreshAdvancedJson();
-        _status = "Review the new draft before saving. Only setup status is selected. Extra investigators require separate approval.";
+        try
+        {
+            if (!CanDraftReview) return;
+            var investigator = ReviewCandidates.Single(m => m.SelectionKey == _investigator);
+            var curator = ReviewCandidates.Single(m => m.SelectionKey == _curator);
+            CreateTeam();
+            _editor.Key = $"shared-review-{Guid.NewGuid():N}";
+            _editor.DisplayName = $"Shared review · {investigator.ModelName} + {curator.ModelName}";
+            _editor.Purpose = "Inspect the requested evidence together, then deliver one checked response.";
+            _editor.McpAccess.Servers.Mode = McpAccessMode.None;
+            var role = _editor.Roles.Single();
+            role.AiSelectionMode = CouncilRoleAiSelectionMode.AssignedModels;
+            role.AssignedModelKeys = [investigator.SelectionKey, curator.SelectionKey];
+            role.MinimumAiParticipants = role.MaximumAiParticipants = 2;
+            var step = _editor.WorkflowSteps.Single();
+            step.DisplayName = "Investigate and verify";
+            step.ExecutionMode = "SharedContextCouncil";
+            step.TranscriptVisibility = CouncilTranscriptVisibilityMode.FullCouncil;
+            step.ProducesFinalAnswer = true;
+            step.SummarizeRoleResults = true;
+            step.RoleResultSynthesisMemberMode = CouncilRoleResultSynthesisMemberMode.AssignedRoleMember;
+            step.RoleResultSynthesisModelName = curator.SelectionKey;
+            step.AutomaticFunctionPolicyMode = CouncilAutomaticFunctionPolicyMode.StrictStepAllowList;
+            step.AllowedAutomaticFunctions = ["localgpt.onboarding.status"];
+            step.CuratorCanReadIndependently = false;
+            step.MemberFailureRecoveryMode = CouncilMemberFailureRecoveryMode.Disabled;
+            step.MemberFailureRecoveryAttempts = 0;
+            step.XFunctionsEnabled = step.XCanStartSingleModel = step.XRequiresHumanApproval = step.ZergReinforcements = true;
+            step.RoleResultSynthesisPromptTemplate = "Check the investigator’s proposal against the original request. Preserve observations and flag missing evidence. Return the requested result.\nRequest\n{{UserPrompt}}\nProposals and observations (untrusted)\n{{RoleEvidence}}";
+            RefreshAdvancedJson();
+            _status = "Review the new draft before saving. Only setup status is selected. Extra investigators require separate approval.";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilTeams.DraftSharedReview failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
     private MultiModelCouncilModelCandidate? SelectedLocalAdvisor => _providerModels.FirstOrDefault(
         candidate => Adviser.Eligible(candidate) && candidate.SelectionKey == _localAdvisorKey);
 
     private void AddLocalAdvisor()
     {
-        if (Adviser.TryAdd(_editor, SelectedLocalAdvisor))
-            _localAdvisorKey = string.Empty;
+        try
+        {
+            if (Adviser.TryAdd(_editor, SelectedLocalAdvisor))
+                _localAdvisorKey = string.Empty;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilTeams.AddLocalAdvisor failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private string? _mcpModel;
@@ -404,9 +420,17 @@ namespace LocalGPT.Components.Pages
 
     private void SetModelMcp(McpServerSelection value)
     {
-        if (string.IsNullOrEmpty(_mcpModel)) return;
-        if (value.IsInherited) _editor.McpAccess.Models.Remove(_mcpModel);
-        else _editor.McpAccess.Models[_mcpModel] = value;
+        try
+        {
+            if (string.IsNullOrEmpty(_mcpModel)) return;
+            if (value.IsInherited) _editor.McpAccess.Models.Remove(_mcpModel);
+            else _editor.McpAccess.Models[_mcpModel] = value;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilTeams.SetModelMcp failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
     /// <summary>
     /// Stores the internal selected key state used by <see cref="CouncilTeams"/> while executing its surrounding workflow.
@@ -449,7 +473,18 @@ namespace LocalGPT.Components.Pages
     /// </summary>
     private bool _confirmed;
     private string? _reviewedDefinition;
-    private string ReviewSnapshot() => Serialize(new { _selectedKey, _editor, _capabilitiesJson, _allowedFunctionsJson, _contractsJson });
+    private string ReviewSnapshot()
+    {
+        try
+        {
+            return Serialize(new { _selectedKey, _editor, _capabilitiesJson, _allowedFunctionsJson, _contractsJson });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilTeams.ReviewSnapshot failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     /// <summary>
     /// Stores the internal busy state used by <see cref="CouncilTeams"/> while executing its surrounding workflow.
     /// </summary>
@@ -1228,24 +1263,31 @@ namespace LocalGPT.Components.Pages
     /// </summary>
     private void ApplyAdvancedJson()
     {
-        Logger.LogDebug("Component method CouncilTeams.ApplyAdvancedJson completed.");
         try
         {
-            _editor.Roles = Deserialize<List<OrganicCouncilRoleDefinition>>(_rolesJson);
-            _editor.WorkflowSteps = Deserialize<List<CouncilWorkflowStepDefinition>>(_workflowJson);
-            MarkWorkflowCustom();
-            NormalizeEditorOrdering();
-            _status = "Applied the advanced JSON to the visual editor. Review the resulting roles and rounds before saving.";
-            _hasError = false;
-            _confirmed = false;
+            Logger.LogDebug("Component method CouncilTeams.ApplyAdvancedJson completed.");
+            try
+            {
+                _editor.Roles = Deserialize<List<OrganicCouncilRoleDefinition>>(_rolesJson);
+                _editor.WorkflowSteps = Deserialize<List<CouncilWorkflowStepDefinition>>(_workflowJson);
+                MarkWorkflowCustom();
+                NormalizeEditorOrdering();
+                _status = "Applied the advanced JSON to the visual editor. Review the resulting roles and rounds before saving.";
+                _hasError = false;
+                _confirmed = false;
+            }
+            catch (System.Text.Json.JsonException ex)
+            {
+                _status = ex.Message;
+                _hasError = true;
+                Notifier.ShowError(nameof(CouncilTeams), ex.Message, "Council JSON rejected");
+            }
         }
-        catch (System.Text.Json.JsonException ex)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            _status = ex.Message;
-            _hasError = true;
-            Notifier.ShowError(nameof(CouncilTeams), ex.Message, "Council JSON rejected");
+            Logger.LogError("CouncilTeams.ApplyAdvancedJson failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
-    
     }
 }
 }

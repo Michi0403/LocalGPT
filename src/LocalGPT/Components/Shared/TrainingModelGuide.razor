@@ -24,7 +24,19 @@
     </ol>
 </div>
 @code {
+    /// <summary>Supplies the training model described by this guide.</summary>
     private readonly LocalGPT.Learning.TrainingModelGuidance guide = new();
     private LocalGPT.Learning.TrainingModelGuidance.Guide? selection;
-    protected override void OnInitialized() => selection = guide.Examples[0];
+    protected override void OnInitialized()
+    {
+        try
+        {
+            selection = guide.Examples[0];
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TrainingModelGuide.OnInitialized failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

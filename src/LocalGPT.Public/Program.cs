@@ -2,10 +2,13 @@ using DevExpress.Blazor;
 using Microsoft.AspNetCore.DataProtection;
 using LocalGPT.PublicSite;
 using LocalGPT.Learning.Exchange;
+using LocalGPT.PublicSite.Services.Training;
+
+using var startupLog = LoggerFactory.Create(options => options.AddConsole());
 
 if (args is ["--verify-report", ..])
 {
-    Environment.ExitCode = await new LocalGPT.PublicSite.Services.Training.ReportIntake(new CouncilExchange()).CheckAsync(args);
+    Environment.ExitCode = await new ReportIntake(startupLog.CreateLogger<ReportIntake>(), new CouncilExchange(startupLog.CreateLogger<CouncilExchange>())).CheckAsync(args);
     return;
 }
 
@@ -17,9 +20,9 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 var products = new Products(await ProductSite.ReadAsync(false, builder.Configuration),
     await ProductSite.ReadAsync(true, builder.Configuration));
 var settings = await SiteSettings.ReadAsync();
-var library = new PublicTraining();
-var gallery = new GalleryExample();
-var exchange = new LocalGPT.Learning.Exchange.CouncilExchange();
+var library = new PublicTraining(startupLog.CreateLogger<PublicTraining>());
+var gallery = new GalleryExample(startupLog.CreateLogger<GalleryExample>());
+var exchange = new CouncilExchange(startupLog.CreateLogger<CouncilExchange>());
 var expertIndex = exchange.Index();
 await gallery.VerifyAsync();
 var council = CouncilSnapshot.Read(await File.ReadAllBytesAsync(

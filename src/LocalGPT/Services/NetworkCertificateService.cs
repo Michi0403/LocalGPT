@@ -192,7 +192,11 @@ public sealed class NetworkCertificateService(ILogger<NetworkCertificateService>
     /// <summary>Resolves the standards-defined OID for a selected extended-key-usage role.</summary>
     /// <param name="role">The EKU role selected in the certificate request.</param>
     /// <returns>The exact OID representing the selected EKU role.</returns>
-    private Oid MapExtendedKeyUsage(NetworkCertificateExtendedKeyUsage role) => role switch
+    private Oid MapExtendedKeyUsage(NetworkCertificateExtendedKeyUsage role)
+    {
+        try
+        {
+            return role switch
     {
         NetworkCertificateExtendedKeyUsage.ServerAuthentication => new Oid("1.3.6.1.5.5.7.3.1", "TLS Web Server Authentication"),
         NetworkCertificateExtendedKeyUsage.ClientAuthentication => new Oid("1.3.6.1.5.5.7.3.2", "TLS Web Client Authentication"),
@@ -206,6 +210,13 @@ public sealed class NetworkCertificateService(ILogger<NetworkCertificateService>
         NetworkCertificateExtendedKeyUsage.AnyExtendedKeyUsage => new Oid("2.5.29.37.0", "Any Extended Key Usage"),
         _ => throw new ArgumentOutOfRangeException(nameof(role), "Unsupported certificate role.")
     };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("NetworkCertificateService.MapExtendedKeyUsage failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Parses subject alternative names as part of the network certificate service workflow, applying the service's runtime policy, state management, and diagnostics as required.

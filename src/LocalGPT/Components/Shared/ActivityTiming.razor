@@ -49,6 +49,7 @@
 </div>
 
 @code {
+    /// <summary>Receives the plan whose start time and recurrence are being edited.</summary>
     [Parameter, EditorRequired] public CouncilActivityPlan Draft { get; set; } = default!;
     [Parameter] public IReadOnlyList<ActivityEntry> Entries { get; set; } = [];
     private sealed record Parent(Guid? Id, string Name);
@@ -56,21 +57,48 @@
     private List<Parent> parents = [];
     private DateTime Now => TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById(Draft.Zone));
 
-    protected override void OnParametersSet() => parents = Entries
+    protected override void OnParametersSet()
+    {
+        try
+        {
+            parents = Entries
         .Where(e => e.Item.Phase is ActivityPhase.Planned or ActivityPhase.Waiting or ActivityPhase.Review or ActivityPhase.Running)
         .DistinctBy(e => e.Item.SeriesId)
         .Select(e => new Parent(e.Item.SeriesId, $"{e.Item.Title} · {e.Item.DueUtc.ToLocalTime():g}")).ToList();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ActivityTiming.OnParametersSet failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private void SetParent(Guid? id)
     {
-        Draft.AfterSeries = id;
-        Repeat(ActivityRepeat.Once);
+        try
+        {
+            Draft.AfterSeries = id;
+            Repeat(ActivityRepeat.Once);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ActivityTiming.SetParent failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void Repeat(ActivityRepeat repeat)
     {
-        Draft.Repeat = repeat;
-        Draft.Interval = 1;
-        if (repeat == ActivityRepeat.Once) Draft.Until = null;
+        try
+        {
+            Draft.Repeat = repeat;
+            Draft.Interval = 1;
+            if (repeat == ActivityRepeat.Once) Draft.Until = null;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ActivityTiming.Repeat failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

@@ -271,7 +271,18 @@ namespace LocalGPT.Services
     /// <typeparam name="T">Value type.</typeparam>
     /// <param name="value">Value to serialize.</param>
     /// <returns>JSON text.</returns>
-    private string Serialize<T>(T value) => JsonSerializer.Serialize(value, JsonOptions);
+    private string Serialize<T>(T value)
+    {
+        try
+        {
+            return JsonSerializer.Serialize(value, JsonOptions);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("CouncilTeamConfigurationService.Serialize failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     /// <summary>Deserializes one optional configuration value.</summary>
     /// <typeparam name="T">Requested result type.</typeparam>
     /// <param name="json">Stored JSON text.</param>
@@ -280,11 +291,19 @@ namespace LocalGPT.Services
     {
         try
         {
-            return JsonSerializer.Deserialize<T>(json, JsonOptions);
+            try
+            {
+                return JsonSerializer.Deserialize<T>(json, JsonOptions);
+            }
+            catch (JsonException)
+            {
+                return default;
+            }
         }
-        catch (JsonException)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            return default;
+            logger.LogError("CouncilTeamConfigurationService.Deserialize failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 

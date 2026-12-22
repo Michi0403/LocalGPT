@@ -13,31 +13,55 @@ namespace LocalGPT.Components.Pages
         private ChatUploadWorkspaceInputFile[] turnMedia = [];
         private void RememberMedia(Guid? owner, ChatUploadWorkspaceInputFile[] files)
         {
-            mediaConversation = owner;
-            turnMedia = files.Where(f => MediaDelivery.MediaType(f) != null).Distinct().ToArray();
+            try
+            {
+                mediaConversation = owner;
+                turnMedia = files.Where(f => MediaDelivery.MediaType(f) != null).Distinct().ToArray();
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                Logger.LogError("Chat.RememberMedia failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
 
         private void ReviewOcrStory(string text)
         {
-            if (fileDelivery != null && (mediaReviewConversation == null || mediaReviewConversation == ActiveConversationId))
-                fileDelivery.ReviewStory(text);
-            else modelStatus = "Return to the original chat before preparing a Story.";
+            try
+            {
+                if (fileDelivery != null && (mediaReviewConversation == null || mediaReviewConversation == ActiveConversationId))
+                    fileDelivery.ReviewStory(text);
+                else modelStatus = "Return to the original chat before preparing a Story.";
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                Logger.LogError("Chat.ReviewOcrStory failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
 
         private Guid? mediaReviewConversation;
         private async Task ReviewCapturedMediaAsync(OneWireWorkItem item)
         {
-            if (ActiveConversationId is not Guid owner || item.DocumentConversationId != owner ||
-                item.DocumentBytes is not { Length: > 0 } bytes || item.DocumentMimeType == null ||
-                !(item.SupportsImagePreview || item.SupportsAudioPreview || item.SupportsVideoPreview) || mediaAdvisor == null)
-                return;
-            var input = new ChatUploadWorkspaceInputFile($"capture-{item.Id:N}.{item.DocumentKind}",
-                item.DocumentMimeType, bytes.Length, bytes);
-            var workspace = await ChatUploadWorkspaces.CreateWorkspaceAsync("Review approved PublisherStudio media",
-                [input], componentLifetimeToken, owner);
-            if (ActiveConversationId != owner || isDisposed) return;
-            mediaReviewConversation = owner;
-            await mediaAdvisor.ExternalWorkspaceDropAcceptedAsync(workspace.WorkspaceName, 1);
+            try
+            {
+                if (ActiveConversationId is not Guid owner || item.DocumentConversationId != owner ||
+                    item.DocumentBytes is not { Length: > 0 } bytes || item.DocumentMimeType == null ||
+                    !(item.SupportsImagePreview || item.SupportsAudioPreview || item.SupportsVideoPreview) || mediaAdvisor == null)
+                    return;
+                var input = new ChatUploadWorkspaceInputFile($"capture-{item.Id:N}.{item.DocumentKind}",
+                    item.DocumentMimeType, bytes.Length, bytes);
+                var workspace = await ChatUploadWorkspaces.CreateWorkspaceAsync("Review approved PublisherStudio media",
+                    [input], componentLifetimeToken, owner);
+                if (ActiveConversationId != owner || isDisposed) return;
+                mediaReviewConversation = owner;
+                await mediaAdvisor.ExternalWorkspaceDropAcceptedAsync(workspace.WorkspaceName, 1);
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                Logger.LogError("Chat.ReviewCapturedMediaAsync failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
 
         /// <summary>Sends an advisory upload-processing prompt through the normal DevExpress Chat composer bridge.</summary>

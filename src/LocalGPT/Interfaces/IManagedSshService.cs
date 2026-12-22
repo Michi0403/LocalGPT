@@ -2,6 +2,7 @@ using LocalGPT.BusinessObjects;
 
 namespace LocalGPT.Interfaces;
 
+/// <summary>Defines the approved operations exposed by managed SSH profiles.</summary>
 internal interface IManagedSshService
 {
     IReadOnlyList<SshTarget> Targets();

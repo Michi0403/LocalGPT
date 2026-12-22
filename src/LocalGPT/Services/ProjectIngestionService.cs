@@ -286,27 +286,35 @@ public sealed class ProjectIngestionService(
     {
         try
         {
-            using var archive = ZipFile.OpenRead(path);
-            long expanded = 0;
-            var entries = 0;
-            foreach (var entry in archive.Entries)
+            try
             {
-                if (string.IsNullOrWhiteSpace(entry.Name)) continue;
-                entries++;
-                if (entries > catalog.MaxZipEntries) { rejectionReasons.Add($"{evidence.RelativePath}: archive exceeds MaxZipEntries."); break; }
-                if (entry.Length > catalog.MaxZipEntryBytes) rejectionReasons.Add($"{evidence.RelativePath}: archive entry exceeds MaxZipEntryBytes.");
-                expanded += entry.Length;
-                if (expanded > catalog.MaxExtractedBytes) { rejectionReasons.Add($"{evidence.RelativePath}: archive exceeds MaxExtractedBytes."); break; }
-                if (packages.IsUnsafeEntry(entry.ExternalAttributes)) rejectionReasons.Add($"{evidence.RelativePath}: contains a linked or special archive entry.");
-                if (councilText.BuildSafeZipRelativePath(entry.FullName, logger) is null) rejectionReasons.Add($"{evidence.RelativePath}: contains an unsafe archive path.");
+                using var archive = ZipFile.OpenRead(path);
+                long expanded = 0;
+                var entries = 0;
+                foreach (var entry in archive.Entries)
+                {
+                    if (string.IsNullOrWhiteSpace(entry.Name)) continue;
+                    entries++;
+                    if (entries > catalog.MaxZipEntries) { rejectionReasons.Add($"{evidence.RelativePath}: archive exceeds MaxZipEntries."); break; }
+                    if (entry.Length > catalog.MaxZipEntryBytes) rejectionReasons.Add($"{evidence.RelativePath}: archive entry exceeds MaxZipEntryBytes.");
+                    expanded += entry.Length;
+                    if (expanded > catalog.MaxExtractedBytes) { rejectionReasons.Add($"{evidence.RelativePath}: archive exceeds MaxExtractedBytes."); break; }
+                    if (packages.IsUnsafeEntry(entry.ExternalAttributes)) rejectionReasons.Add($"{evidence.RelativePath}: contains a linked or special archive entry.");
+                    if (councilText.BuildSafeZipRelativePath(entry.FullName, logger) is null) rejectionReasons.Add($"{evidence.RelativePath}: contains an unsafe archive path.");
+                }
+                evidence.ArchiveEntryCount = entries;
+                evidence.ArchiveExpandedBytes = expanded;
+                logger.LogDebug("Inspected ZIP quarantine metadata for {RelativePath}: {EntryCount} entries.", evidence.RelativePath, entries);
             }
-            evidence.ArchiveEntryCount = entries;
-            evidence.ArchiveExpandedBytes = expanded;
-            logger.LogDebug("Inspected ZIP quarantine metadata for {RelativePath}: {EntryCount} entries.", evidence.RelativePath, entries);
+            catch (InvalidDataException)
+            {
+                rejectionReasons.Add($"{evidence.RelativePath}: archive could not be parsed.");
+            }
         }
-        catch (InvalidDataException)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            rejectionReasons.Add($"{evidence.RelativePath}: archive could not be parsed.");
+            logger.LogError("ProjectIngestionService.InspectZip failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
@@ -321,28 +329,36 @@ public sealed class ProjectIngestionService(
     /// <returns>The int total entries long total bytes produced by the operation.</returns>
     private async Task<(int TotalEntries, long TotalBytes)> ExtractApprovedZipAsync(string zipPath, string destinationRoot, int totalEntries, long totalBytes, CancellationToken cancellationToken)
     {
-        using var archive = ZipFile.OpenRead(zipPath);
-        foreach (var entry in archive.Entries)
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (string.IsNullOrWhiteSpace(entry.Name)) continue;
-            totalEntries++;
-            if (totalEntries > catalog.MaxZipEntries) throw new InvalidDataException("Archive promotion exceeded MaxZipEntries.");
-            if (entry.Length > catalog.MaxZipEntryBytes) throw new InvalidDataException("Archive promotion encountered an oversized entry.");
-            totalBytes += entry.Length;
-            if (totalBytes > catalog.MaxExtractedBytes) throw new InvalidDataException("Archive promotion exceeded MaxExtractedBytes.");
-            if (packages.IsUnsafeEntry(entry.ExternalAttributes)) throw new InvalidDataException("Archive promotion rejected a linked or special entry.");
-            var relative = councilText.BuildSafeZipRelativePath(entry.FullName, logger) ?? throw new InvalidDataException("Archive promotion encountered an unsafe path.");
-            var destination = Path.GetFullPath(Path.Combine(destinationRoot, relative));
-            if (!councilRuntime.IsInsideRoot(destinationRoot, destination, logger)) throw new InvalidDataException("Archive promotion encountered a traversal path.");
-            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-            var source = entry.Open();
-            await using var configuredSource = source.ConfigureAwait(false);
-            var target = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            await using var configuredTarget = target.ConfigureAwait(false);
-            await source.CopyToAsync(target, cancellationToken).ConfigureAwait(false);
+            using var archive = ZipFile.OpenRead(zipPath);
+            foreach (var entry in archive.Entries)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (string.IsNullOrWhiteSpace(entry.Name)) continue;
+                totalEntries++;
+                if (totalEntries > catalog.MaxZipEntries) throw new InvalidDataException("Archive promotion exceeded MaxZipEntries.");
+                if (entry.Length > catalog.MaxZipEntryBytes) throw new InvalidDataException("Archive promotion encountered an oversized entry.");
+                totalBytes += entry.Length;
+                if (totalBytes > catalog.MaxExtractedBytes) throw new InvalidDataException("Archive promotion exceeded MaxExtractedBytes.");
+                if (packages.IsUnsafeEntry(entry.ExternalAttributes)) throw new InvalidDataException("Archive promotion rejected a linked or special entry.");
+                var relative = councilText.BuildSafeZipRelativePath(entry.FullName, logger) ?? throw new InvalidDataException("Archive promotion encountered an unsafe path.");
+                var destination = Path.GetFullPath(Path.Combine(destinationRoot, relative));
+                if (!councilRuntime.IsInsideRoot(destinationRoot, destination, logger)) throw new InvalidDataException("Archive promotion encountered a traversal path.");
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                var source = entry.Open();
+                await using var configuredSource = source.ConfigureAwait(false);
+                var target = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                await using var configuredTarget = target.ConfigureAwait(false);
+                await source.CopyToAsync(target, cancellationToken).ConfigureAwait(false);
+            }
+            return (totalEntries, totalBytes);
         }
-        return (totalEntries, totalBytes);
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ProjectIngestionService.ExtractApprovedZipAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>

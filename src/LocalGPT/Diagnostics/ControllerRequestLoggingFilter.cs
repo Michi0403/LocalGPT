@@ -120,8 +120,16 @@ public sealed class ControllerRequestLoggingFilter(
         string key,
         string fallback)
     {
-        return routeValues.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value)
-            ? value
-            : fallback;
+        try
+        {
+            return routeValues.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value)
+                ? value
+                : fallback;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ControllerRequestLoggingFilter.GetRouteValue failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

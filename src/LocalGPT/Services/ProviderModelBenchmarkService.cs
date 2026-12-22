@@ -15,7 +15,7 @@ namespace LocalGPT.Services;
 /// </summary>
 public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchmarkService
 {
-    private ProviderBenchmarkAnswerChecks AnswerChecks { get; } = new();
+    private ProviderBenchmarkAnswerChecks AnswerChecks { get; }
     /// <summary>
     /// Stores the provider model runtime service dependency used by <see cref="ProviderModelBenchmarkService"/> to delegate that application responsibility to its owning collaborator.
     /// </summary>
@@ -95,6 +95,7 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
         this.councilRuntime = councilRuntime;
         this.nutsAssessment = nutsAssessment;
         this.logger = logger;
+        AnswerChecks = new(logger);
     }
 
     /// <summary>
@@ -542,10 +543,18 @@ public sealed partial class ProviderModelBenchmarkService : IProviderModelBenchm
 
     internal async Task<NutsDifficultyPlan> LoadDifficultyAsync(Guid runId, NutsBenchmarkScenario scenario, CancellationToken token)
     {
-        // A live plan can have tens of thousands of unlinked receipts. Only terminal reports are eligible.
-        var report = await ReadArchiveAsync(runId, BenchmarkEvidenceReportFileName, token).ConfigureAwait(false);
-        if (report == null) return new([], [], "No terminal benchmark report was found for this ID.");
-        return await nutsAssessment.DirectDifficultyAsync(scenario, report, BenchmarkEvidenceRoot, false, token).ConfigureAwait(false);
+        try
+        {
+            // A live plan can have tens of thousands of unlinked receipts. Only terminal reports are eligible.
+            var report = await ReadArchiveAsync(runId, BenchmarkEvidenceReportFileName, token).ConfigureAwait(false);
+            if (report == null) return new([], [], "No terminal benchmark report was found for this ID.");
+            return await nutsAssessment.DirectDifficultyAsync(scenario, report, BenchmarkEvidenceRoot, false, token).ConfigureAwait(false);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ProviderModelBenchmarkService.LoadDifficultyAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>

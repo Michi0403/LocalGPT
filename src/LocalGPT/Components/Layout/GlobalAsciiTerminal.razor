@@ -23,8 +23,20 @@
 </div>
 
 @code {
+    /// <summary>Identifies the terminal session currently shown in the overlay.</summary>
     private readonly Guid terminalSessionId = Guid.NewGuid();
     private bool visible;
 
-    private void ToggleTerminal() => visible = !visible;
+    private void ToggleTerminal()
+    {
+        try
+        {
+            visible = !visible;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("GlobalAsciiTerminal.ToggleTerminal failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

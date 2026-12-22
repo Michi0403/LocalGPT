@@ -19,17 +19,25 @@ public sealed class DxAiFunctionWorkbenchService(
 {
     internal async Task<IReadOnlyList<string>> GetInteractiveFunctionNamesAsync(CancellationToken cancellationToken = default)
     {
-        var policies = await catalog.GetEntriesAsync(cancellationToken).ConfigureAwait(false);
-        var functions = registry.GetFunctions();
-        var snapshot = new RuntimeCapabilityDirectorySnapshot { Functions = functions, CatalogEntries = policies };
-        var available = policies.Where(row => row.IsAvailable && row.IsEnabled &&
-                row.CatalogKey.StartsWith("dx:", StringComparison.OrdinalIgnoreCase))
-            .Select(row => row.FunctionName).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var operatorNames = functions.Where(function => function.WorkbenchOnly && available.Contains(function.Name));
-        return snapshot.GetAiExposedFunctions().Select(row => row.Function).Concat(operatorNames)
-            .Where(function => function.SupportsDirectInvocation)
-            .Select(function => function.Name)
-            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToArray();
+        try
+        {
+            var policies = await catalog.GetEntriesAsync(cancellationToken).ConfigureAwait(false);
+            var functions = registry.GetFunctions();
+            var snapshot = new RuntimeCapabilityDirectorySnapshot { Functions = functions, CatalogEntries = policies };
+            var available = policies.Where(row => row.IsAvailable && row.IsEnabled &&
+                    row.CatalogKey.StartsWith("dx:", StringComparison.OrdinalIgnoreCase))
+                .Select(row => row.FunctionName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var operatorNames = functions.Where(function => function.WorkbenchOnly && available.Contains(function.Name));
+            return snapshot.GetAiExposedFunctions().Select(row => row.Function).Concat(operatorNames)
+                .Where(function => function.SupportsDirectInvocation)
+                .Select(function => function.Name)
+                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DxAiFunctionWorkbenchService.GetInteractiveFunctionNamesAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -39,11 +47,32 @@ public sealed class DxAiFunctionWorkbenchService(
     /// <param name="parametersJson">Parameters json value supplied to the DevExpress AI function workbench operation and used when producing its result.</param>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The DevExpress AI function invocation result produced by the operation.</returns>
-    public Task<DxAiFunctionInvocationResult> PreviewAsync(string functionName, string parametersJson, CancellationToken cancellationToken = default) =>
-        PreviewCoreAsync(functionName, parametersJson, false, cancellationToken);
+    public Task<DxAiFunctionInvocationResult> PreviewAsync(string functionName, string parametersJson, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return PreviewCoreAsync(functionName, parametersJson, false, cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DxAiFunctionWorkbenchService.PreviewAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     internal Task<DxAiFunctionInvocationResult> PreviewInteractiveAsync(string functionName, string parametersJson,
-        CancellationToken cancellationToken = default) => PreviewCoreAsync(functionName, parametersJson, true, cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return PreviewCoreAsync(functionName, parametersJson, true, cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DxAiFunctionWorkbenchService.PreviewInteractiveAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task<DxAiFunctionInvocationResult> PreviewCoreAsync(string functionName, string parametersJson,
         bool interactive, CancellationToken cancellationToken)
@@ -76,12 +105,32 @@ public sealed class DxAiFunctionWorkbenchService(
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The DevExpress AI function invocation result produced by the operation.</returns>
     public Task<DxAiFunctionInvocationResult> ExecuteAsync(string functionName, string parametersJson,
-        string previewFingerprint, CancellationToken cancellationToken = default) =>
-        ExecuteCoreAsync(functionName, parametersJson, previewFingerprint, false, cancellationToken);
+        string previewFingerprint, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return ExecuteCoreAsync(functionName, parametersJson, previewFingerprint, false, cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DxAiFunctionWorkbenchService.ExecuteAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     internal Task<DxAiFunctionInvocationResult> ExecuteInteractiveAsync(string functionName, string parametersJson,
-        string previewFingerprint, CancellationToken cancellationToken = default) =>
-        ExecuteCoreAsync(functionName, parametersJson, previewFingerprint, true, cancellationToken);
+        string previewFingerprint, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return ExecuteCoreAsync(functionName, parametersJson, previewFingerprint, true, cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DxAiFunctionWorkbenchService.ExecuteInteractiveAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task<DxAiFunctionInvocationResult> ExecuteCoreAsync(string functionName, string parametersJson,
         string previewFingerprint, bool interactive, CancellationToken cancellationToken)
@@ -128,17 +177,35 @@ public sealed class DxAiFunctionWorkbenchService(
     }
 
     /// <inheritdoc />
-    public Task<DxAiFunctionInvocationAuditEntry?> GetOperationAsync(Guid operationId, CancellationToken cancellationToken = default) =>
-        audit.GetOperationAsync(operationId, cancellationToken);
+    public Task<DxAiFunctionInvocationAuditEntry?> GetOperationAsync(Guid operationId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return audit.GetOperationAsync(operationId, cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DxAiFunctionWorkbenchService.GetOperationAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private Task<DxAiFunctionInvocationResult> CallAsync(string functionName, DxAiFunctionInvocationRequest request,
         bool interactive, CancellationToken cancellationToken)
     {
-        if (interactive && registry is DxAiFunctionRegistry localRegistry &&
-            registry.GetFunctions().Any(function => function.WorkbenchOnly &&
-                string.Equals(function.Name, functionName, StringComparison.OrdinalIgnoreCase)))
-            return localRegistry.InvokeFromOperatorWorkbenchAsync(functionName, request, cancellationToken);
-        return client.CallAsync(functionName, request, cancellationToken);
+        try
+        {
+            if (interactive && registry is DxAiFunctionRegistry localRegistry &&
+                registry.GetFunctions().Any(function => function.WorkbenchOnly &&
+                    string.Equals(function.Name, functionName, StringComparison.OrdinalIgnoreCase)))
+                return localRegistry.InvokeFromOperatorWorkbenchAsync(functionName, request, cancellationToken);
+            return client.CallAsync(functionName, request, cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DxAiFunctionWorkbenchService.CallAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>

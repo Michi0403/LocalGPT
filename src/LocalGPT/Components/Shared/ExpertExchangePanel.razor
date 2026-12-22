@@ -85,6 +85,7 @@
     }
 </details>
 @code {
+    /// <summary>Supplies the specialist card selected for exchange.</summary>
     [Parameter] public ExpertCard? Card { get; set; }
     [Parameter] public MultiModelCouncilModelCandidate[] Models { get; set; }=[];
     [Parameter] public EventCallback<ExpertCard> Selected { get; set; }
@@ -102,16 +103,43 @@
 
     protected override void OnInitialized()
     {
-        catalog=Exchange.Index();
-        foreach (var route in Exchange.Routes("de")) members[route]=null;
+        try
+        {
+            catalog=Exchange.Index();
+            foreach (var route in Exchange.Routes("de")) members[route]=null;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertExchangePanel.OnInitialized failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
     protected override void OnParametersSet()
     {
-        if (Card!=prior) { prior=Card; running?.Cancel(); packet=null; raw=null; status=""; }
-        foreach (var route in members.Keys.ToArray())
-            if (members[route] is { } model && !Models.Contains(model)) members[route]=null;
+        try
+        {
+            if (Card!=prior) { prior=Card; running?.Cancel(); packet=null; raw=null; status=""; }
+            foreach (var route in members.Keys.ToArray())
+                if (members[route] is { } model && !Models.Contains(model)) members[route]=null;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertExchangePanel.OnParametersSet failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
-    private Task AdoptAsync(CouncilPacket file)=>Selected.InvokeAsync(file.Header.Card);
+    private Task AdoptAsync(CouncilPacket file)
+    {
+        try
+        {
+            return Selected.InvokeAsync(file.Header.Card);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertExchangePanel.AdoptAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     private async Task RunAsync(Func<CancellationToken,Task> action)
     {
         if (busy) return;
@@ -128,7 +156,11 @@
         }
         finally { busy=false; running=null; }
     }
-    private Task ReviewAsync()=>RunAsync(async token=>{
+    private Task ReviewAsync()
+    {
+        try
+        {
+            return RunAsync(async token=>{
         packet=null; raw=null;
         var complete=await Experts.ReviewAsync(Card!,delivery,language,zone,new(members),token);
         token.ThrowIfCancellationRequested();
@@ -138,15 +170,34 @@
             ? "Review on hold. Check the findings below. The signature preserves this decision. Nothing uploaded."
             : "Review passed. Chain checked. Nothing uploaded.";
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertExchangePanel.ReviewAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     private async Task<byte[]> ReadAsync(InputFileChangeEventArgs e,CancellationToken token)
     {
-        await using var stream=e.File.OpenReadStream(CouncilExchange.Limit,token);
-        using var bytes=new MemoryStream();
-        await stream.CopyToAsync(bytes,token);
-        token.ThrowIfCancellationRequested();
-        return bytes.ToArray();
+        try
+        {
+            await using var stream=e.File.OpenReadStream(CouncilExchange.Limit,token);
+            using var bytes=new MemoryStream();
+            await stream.CopyToAsync(bytes,token);
+            token.ThrowIfCancellationRequested();
+            return bytes.ToArray();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertExchangePanel.ReadAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
-    private Task OpenAsync(InputFileChangeEventArgs e)=>RunAsync(async token=>{
+    private Task OpenAsync(InputFileChangeEventArgs e)
+    {
+        try
+        {
+            return RunAsync(async token=>{
         raw=null; packet=null;
         var bytes=await ReadAsync(e,token);
         var next=Exchange.Read<CouncilPacket>(bytes);
@@ -154,9 +205,38 @@
         raw=bytes; packet=next;
         status="Chain intact · community report. Compare the key with a known fingerprint.";
     });
-    private Task WitnessAsync(InputFileChangeEventArgs e)=>RunAsync(async token=>{
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertExchangePanel.OpenAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
+    private Task WitnessAsync(InputFileChangeEventArgs e)
+    {
+        try
+        {
+            return RunAsync(async token=>{
         var proof=await ReadAsync(e,token);
         status="Countersignature valid. Compare signer key independently · "+Exchange.CheckWitness(raw!,proof);
     });
-    public void Dispose()=>running?.Cancel();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertExchangePanel.WitnessAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
+    public void Dispose()
+    {
+        try
+        {
+            running?.Cancel();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertExchangePanel.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

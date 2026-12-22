@@ -198,19 +198,27 @@ namespace LocalGPT.Components.Pages
 
     private void CaptureOutgoingConversation(MessageSendingEventArgs args)
     {
-        if (isDisposed || args.CancellationToken.IsCancellationRequested)
-            return;
+        try
+        {
+            if (isDisposed || args.CancellationToken.IsCancellationRequested)
+                return;
 
-        // A function can defer work before the first message is saved to memory.
-        pendingSavedProvider = null;
-        ActiveConversationId ??= Guid.NewGuid();
-        SessionContext.SetConversation(ActiveConversationId);
-        var turnFiles = args.Files?
-            .Where(file => !file.Data.IsEmpty)
-            .Select(file => new ChatUploadWorkspaceInputFile(file.Name, file.Type, file.Data.Length, file.Data))
-            .ToArray() ?? [];
-        SessionContext.CaptureOutgoingUploads(ActiveConversationId.Value, turnFiles);
-        RememberMedia(ActiveConversationId, turnFiles);
+            // A function can defer work before the first message is saved to memory.
+            pendingSavedProvider = null;
+            ActiveConversationId ??= Guid.NewGuid();
+            SessionContext.SetConversation(ActiveConversationId);
+            var turnFiles = args.Files?
+                .Where(file => !file.Data.IsEmpty)
+                .Select(file => new ChatUploadWorkspaceInputFile(file.Name, file.Type, file.Data.Length, file.Data))
+                .ToArray() ?? [];
+            SessionContext.CaptureOutgoingUploads(ActiveConversationId.Value, turnFiles);
+            RememberMedia(ActiveConversationId, turnFiles);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("Chat.CaptureOutgoingConversation failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -628,67 +636,75 @@ namespace LocalGPT.Components.Pages
     /// <returns>A task that completes after the latest teams, presets, memory and project lists have been synchronized.</returns>
     private async Task RefreshServiceBackedChatConfigurationAsync(CancellationToken cancellationToken)
     {
-        if (Interlocked.Exchange(ref chatConfigurationRefreshGate, 1) != 0)
-            return;
-
         try
         {
-            try
-            {
-                await RefreshCouncilTeamItemsAsync(cancellationToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || isDisposed)
-            {
-                Logger.LogDebug("Council team refresh was cancelled while opening Chat configuration.");
+            if (Interlocked.Exchange(ref chatConfigurationRefreshGate, 1) != 0)
                 return;
-            }
-            catch (Exception ex)
-            {
-                Logger.LogWarning(ex, "Council teams could not be refreshed while opening Chat configuration.");
-                ComponentActivity.RecordWarning(nameof(Chat), "RefreshCouncilTeamsOnConfigurationOpen", "Council teams could not be refreshed; the current in-memory team selection remains available.");
-            }
-
-            await RefreshModelPresetItemsAsync(cancellationToken).ConfigureAwait(false);
-            await LoadHardwarePerformancePresetsAsync(cancellationToken).ConfigureAwait(false);
 
             try
             {
-                await InvokeAsync(() => AllPromptSuggestions = Catalog.GetSuggestion()).ConfigureAwait(false);
-                await LoadPersistentPromptSuggestionsAsync(cancellationToken).ConfigureAwait(false);
-                await InvokeAsync(RefreshPromptSuggestions).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || isDisposed)
-            {
-                Logger.LogDebug("Prompt starter refresh was cancelled while opening Chat configuration.");
-                return;
-            }
-            catch (Exception ex)
-            {
-                Logger.LogWarning(ex, "Prompt starters could not be refreshed while opening Chat configuration.");
-            }
+                try
+                {
+                    await RefreshCouncilTeamItemsAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || isDisposed)
+                {
+                    Logger.LogDebug("Council team refresh was cancelled while opening Chat configuration.");
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogWarning(ex, "Council teams could not be refreshed while opening Chat configuration.");
+                    ComponentActivity.RecordWarning(nameof(Chat), "RefreshCouncilTeamsOnConfigurationOpen", "Council teams could not be refreshed; the current in-memory team selection remains available.");
+                }
 
-            try
-            {
-                await LoadChatProjectsAsync(cancellationToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || isDisposed)
-            {
-                Logger.LogDebug("Project refresh was cancelled while opening Chat configuration.");
-                return;
-            }
-            catch (Exception ex)
-            {
-                Logger.LogWarning(ex, "Projects could not be refreshed while opening Chat configuration.");
-                ComponentActivity.RecordWarning(nameof(Chat), "RefreshProjectsOnConfigurationOpen", "Project choices could not be refreshed; the current project selection remains available.");
-            }
+                await RefreshModelPresetItemsAsync(cancellationToken).ConfigureAwait(false);
+                await LoadHardwarePerformancePresetsAsync(cancellationToken).ConfigureAwait(false);
 
-            await RefreshMemoryAsync(cancellationToken).ConfigureAwait(false);
-            if (!isDisposed)
-                await InvokeAsync(StateHasChanged).ConfigureAwait(false);
+                try
+                {
+                    await InvokeAsync(() => AllPromptSuggestions = Catalog.GetSuggestion()).ConfigureAwait(false);
+                    await LoadPersistentPromptSuggestionsAsync(cancellationToken).ConfigureAwait(false);
+                    await InvokeAsync(RefreshPromptSuggestions).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || isDisposed)
+                {
+                    Logger.LogDebug("Prompt starter refresh was cancelled while opening Chat configuration.");
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogWarning(ex, "Prompt starters could not be refreshed while opening Chat configuration.");
+                }
+
+                try
+                {
+                    await LoadChatProjectsAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || isDisposed)
+                {
+                    Logger.LogDebug("Project refresh was cancelled while opening Chat configuration.");
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogWarning(ex, "Projects could not be refreshed while opening Chat configuration.");
+                    ComponentActivity.RecordWarning(nameof(Chat), "RefreshProjectsOnConfigurationOpen", "Project choices could not be refreshed; the current project selection remains available.");
+                }
+
+                await RefreshMemoryAsync(cancellationToken).ConfigureAwait(false);
+                if (!isDisposed)
+                    await InvokeAsync(StateHasChanged).ConfigureAwait(false);
+            }
+            finally
+            {
+                Volatile.Write(ref chatConfigurationRefreshGate, 0);
+            }
         }
-        finally
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            Volatile.Write(ref chatConfigurationRefreshGate, 0);
+            Logger.LogError("Chat.RefreshServiceBackedChatConfigurationAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
@@ -803,88 +819,96 @@ namespace LocalGPT.Components.Pages
     /// <param name="showToast">Value indicating whether show toast should apply to this operation.</param>
     private void ApplyDiscoveredOllamaModels(IReadOnlyList<MultiModelCouncilModelCandidate> discovered, bool showToast)
     {
-        OllamaCandidates = discovered
-            .Where(candidate => candidate.IsInstalled || candidate.IsConfigured)
-            .OrderByDescending(candidate => candidate.IsLoaded)
-            .ThenBy(candidate => candidate.Endpoint, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(candidate => candidate.ModelName, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        modelSelectionNotice = string.Empty;
-        hadUnavailableProviderSelections = false;
-        // A preset can be selected before provider discovery completes. Resolve its
-        // model pool once routes become available so the picker uses the same keys.
-        var identity = new ProviderModelIdentity();
-        if (SelectedModelPreset is not null && CouncilModelRoutes.Any(route =>
-            !identity.LooksProviderQualified(route.ModelName) && string.IsNullOrWhiteSpace(route.ProviderEndpoint)))
+        try
         {
-            CouncilModelRoutes = CouncilHardwareRoads.ResolvePresetRoutes(
-                SelectedCouncilModelNames, CouncilModelRoutes, OllamaCandidates,
-                ResolveCouncilOutputTokens(), ResolveCouncilContextTokens()).ToList();
-            SelectedCouncilModelNames = CouncilModelRoutes.Select(route => route.ModelName).ToList();
-        }
-        SelectedCouncilModelNames = ReconcileAvailableProviderSelectionKeys(SelectedCouncilModelNames, "Council");
-        DiagnosticCouncilModelNames = ReconcileAvailableProviderSelectionKeys(DiagnosticCouncilModelNames, "Diagnostic Council");
-        SynchronizeSelectedCouncilRoutes();
+            OllamaCandidates = discovered
+                .Where(candidate => candidate.IsInstalled || candidate.IsConfigured)
+                .OrderByDescending(candidate => candidate.IsLoaded)
+                .ThenBy(candidate => candidate.Endpoint, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(candidate => candidate.ModelName, StringComparer.OrdinalIgnoreCase)
+                .ToList();
 
-        if (SelectedModelPreset is null && SelectedCouncilModelNames.Count == 0
-            && DiagnosticCouncilModelNames.Count == 0 && !hadUnavailableProviderSelections)
-        {
-            var preferences = PreferredCouncilOptions.CurrentValue.AICore?.PreferredCouncilModelKeys ?? [];
-            foreach (var key in preferences.Take(Catalog.MaxParticipants))
+            modelSelectionNotice = string.Empty;
+            hadUnavailableProviderSelections = false;
+            // A preset can be selected before provider discovery completes. Resolve its
+            // model pool once routes become available so the picker uses the same keys.
+            var identity = new ProviderModelIdentity();
+            if (SelectedModelPreset is not null && CouncilModelRoutes.Any(route =>
+                !identity.LooksProviderQualified(route.ModelName) && string.IsNullOrWhiteSpace(route.ProviderEndpoint)))
             {
-                var preferredCandidate = OllamaCandidates.FirstOrDefault(candidate => candidate.IsInstalled &&
-                    string.Equals(candidate.SelectionKey, key, StringComparison.OrdinalIgnoreCase));
-                if (preferredCandidate is not null && !SelectedCouncilModelNames.Contains(preferredCandidate.SelectionKey, StringComparer.OrdinalIgnoreCase))
-                    SelectedCouncilModelNames.Add(preferredCandidate.SelectionKey);
+                CouncilModelRoutes = CouncilHardwareRoads.ResolvePresetRoutes(
+                    SelectedCouncilModelNames, CouncilModelRoutes, OllamaCandidates,
+                    ResolveCouncilOutputTokens(), ResolveCouncilContextTokens()).ToList();
+                SelectedCouncilModelNames = CouncilModelRoutes.Select(route => route.ModelName).ToList();
             }
+            SelectedCouncilModelNames = ReconcileAvailableProviderSelectionKeys(SelectedCouncilModelNames, "Council");
+            DiagnosticCouncilModelNames = ReconcileAvailableProviderSelectionKeys(DiagnosticCouncilModelNames, "Diagnostic Council");
             SynchronizeSelectedCouncilRoutes();
-        }
 
-        var preferCouncilByDefault = !hasUserSelectedSession
-            && string.IsNullOrWhiteSpace(DiagnosticRequestedSessionName)
-            && string.IsNullOrWhiteSpace(ChatClientProvider?.LockedSessionName)
-            && string.IsNullOrWhiteSpace(rememberedProviderSessionName)
-            && DiagnosticCouncilModelNames.Count == 0
-            && OllamaCandidates.Count(candidate => candidate.IsInstalled) >= 2;
-        RebuildDynamicSessions();
-        if (preferCouncilByDefault && ChatClientProvider is not null)
-        {
-            var councilSession = ChatClientProvider.AvailableChatClients.FirstOrDefault(session =>
-                session.Name.Equals(Catalog.CouncilSessionName, StringComparison.OrdinalIgnoreCase));
-            if (councilSession is not null)
+            if (SelectedModelPreset is null && SelectedCouncilModelNames.Count == 0
+                && DiagnosticCouncilModelNames.Count == 0 && !hadUnavailableProviderSelections)
             {
-                ChatClientProvider.SelectedSession = councilSession;
-                // A route-driven Council starter must not force-load messages while the
-                // DevExpress provider is still being rebuilt. That race throws before the
-                // starter scheduler runs. The selected composite session is sufficient; the
-                // normal render boundary updates the visible transcript.
-                if (DxAiChat is not null && !AutoStartCouncilStarter && string.IsNullOrWhiteSpace(RequestedCouncilStarterKey))
+                var preferences = PreferredCouncilOptions.CurrentValue.AICore?.PreferredCouncilModelKeys ?? [];
+                foreach (var key in preferences.Take(Catalog.MaxParticipants))
                 {
-                    try
+                    var preferredCandidate = OllamaCandidates.FirstOrDefault(candidate => candidate.IsInstalled &&
+                        string.Equals(candidate.SelectionKey, key, StringComparison.OrdinalIgnoreCase));
+                    if (preferredCandidate is not null && !SelectedCouncilModelNames.Contains(preferredCandidate.SelectionKey, StringComparer.OrdinalIgnoreCase))
+                        SelectedCouncilModelNames.Add(preferredCandidate.SelectionKey);
+                }
+                SynchronizeSelectedCouncilRoutes();
+            }
+
+            var preferCouncilByDefault = !hasUserSelectedSession
+                && string.IsNullOrWhiteSpace(DiagnosticRequestedSessionName)
+                && string.IsNullOrWhiteSpace(ChatClientProvider?.LockedSessionName)
+                && string.IsNullOrWhiteSpace(rememberedProviderSessionName)
+                && DiagnosticCouncilModelNames.Count == 0
+                && OllamaCandidates.Count(candidate => candidate.IsInstalled) >= 2;
+            RebuildDynamicSessions();
+            if (preferCouncilByDefault && ChatClientProvider is not null)
+            {
+                var councilSession = ChatClientProvider.AvailableChatClients.FirstOrDefault(session =>
+                    session.Name.Equals(Catalog.CouncilSessionName, StringComparison.OrdinalIgnoreCase));
+                if (councilSession is not null)
+                {
+                    ChatClientProvider.SelectedSession = councilSession;
+                    // A route-driven Council starter must not force-load messages while the
+                    // DevExpress provider is still being rebuilt. That race throws before the
+                    // starter scheduler runs. The selected composite session is sufficient; the
+                    // normal render boundary updates the visible transcript.
+                    if (DxAiChat is not null && !AutoStartCouncilStarter && string.IsNullOrWhiteSpace(RequestedCouncilStarterKey))
                     {
-                        DxAiChat.LoadMessages(councilSession.Messages);
-                    }
-                    catch (InvalidOperationException exception)
-                    {
-                        Logger.LogDebug(exception, "Deferred Council message loading because the DevExpress chat control is still rendering.");
+                        try
+                        {
+                            DxAiChat.LoadMessages(councilSession.Messages);
+                        }
+                        catch (InvalidOperationException exception)
+                        {
+                            Logger.LogDebug(exception, "Deferred Council message loading because the DevExpress chat control is still rendering.");
+                        }
                     }
                 }
             }
+            modelStatus = OllamaCandidates.Count == 0
+                ? "No configured or discovered provider models detected."
+                : $"Detected {OllamaCandidates.Count(candidate => candidate.IsInstalled)} discovered/reachable model(s) and {OllamaCandidates.Count(candidate => candidate.IsConfigured && !candidate.IsInstalled)} configured model(s) awaiting call-time verification across {OllamaCandidates.Select(candidate => $"{candidate.ProviderKind}|{candidate.Endpoint}").Distinct(StringComparer.OrdinalIgnoreCase).Count()} provider host(s). Provider-qualified entries are available to AI Council without same-name collisions.";
+            if (!string.IsNullOrWhiteSpace(modelSelectionNotice))
+                modelStatus = $"{modelStatus} {modelSelectionNotice}";
+            if (DiagnosticCouncilModelNames.Count > 0)
+                modelStatus = $"Diagnostic council model override: {CouncilText.FormatInlineNameList(DiagnosticCouncilModelNames)}. LocalGPT will not auto-select a different council member for this run.";
+
+            if (AutoStartCouncilStarter && !directCouncilStarterDispatched && !directCouncilStarterDispatching)
+                ScheduleDirectCouncilStarterDispatch();
+
+            if (showToast)
+                Notifier.ShowSuccess(toastName, modelStatus, "Provider models refreshed");
         }
-        modelStatus = OllamaCandidates.Count == 0
-            ? "No configured or discovered provider models detected."
-            : $"Detected {OllamaCandidates.Count(candidate => candidate.IsInstalled)} discovered/reachable model(s) and {OllamaCandidates.Count(candidate => candidate.IsConfigured && !candidate.IsInstalled)} configured model(s) awaiting call-time verification across {OllamaCandidates.Select(candidate => $"{candidate.ProviderKind}|{candidate.Endpoint}").Distinct(StringComparer.OrdinalIgnoreCase).Count()} provider host(s). Provider-qualified entries are available to AI Council without same-name collisions.";
-        if (!string.IsNullOrWhiteSpace(modelSelectionNotice))
-            modelStatus = $"{modelStatus} {modelSelectionNotice}";
-        if (DiagnosticCouncilModelNames.Count > 0)
-            modelStatus = $"Diagnostic council model override: {CouncilText.FormatInlineNameList(DiagnosticCouncilModelNames)}. LocalGPT will not auto-select a different council member for this run.";
-
-        if (AutoStartCouncilStarter && !directCouncilStarterDispatched && !directCouncilStarterDispatching)
-            ScheduleDirectCouncilStarterDispatch();
-
-        if (showToast)
-            Notifier.ShowSuccess(toastName, modelStatus, "Provider models refreshed");
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("Chat.ApplyDiscoveredOllamaModels failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Queues a renderer-affine retry for the route-requested Council starter.</summary>

@@ -203,20 +203,28 @@ public sealed class SafeTextDocumentService(
     /// <returns>The encoding encoding int bom length produced by the operation.</returns>
     private (Encoding Encoding, int BomLength) DetectEncoding(byte[] bytes)
     {
-        if (bytes.AsSpan().StartsWith(new byte[] { 0xEF, 0xBB, 0xBF }))
-            return (new UTF8Encoding(false, true), 3);
-        if (bytes.AsSpan().StartsWith(new byte[] { 0xFF, 0xFE }))
-            return (Encoding.Unicode, 2);
-        if (bytes.AsSpan().StartsWith(new byte[] { 0xFE, 0xFF }))
-            return (Encoding.BigEndianUnicode, 2);
         try
         {
-            _ = new UTF8Encoding(false, true).GetString(bytes);
-            return (new UTF8Encoding(false, true), 0);
+            if (bytes.AsSpan().StartsWith(new byte[] { 0xEF, 0xBB, 0xBF }))
+                return (new UTF8Encoding(false, true), 3);
+            if (bytes.AsSpan().StartsWith(new byte[] { 0xFF, 0xFE }))
+                return (Encoding.Unicode, 2);
+            if (bytes.AsSpan().StartsWith(new byte[] { 0xFE, 0xFF }))
+                return (Encoding.BigEndianUnicode, 2);
+            try
+            {
+                _ = new UTF8Encoding(false, true).GetString(bytes);
+                return (new UTF8Encoding(false, true), 0);
+            }
+            catch (DecoderFallbackException)
+            {
+                return (Encoding.Latin1, 0);
+            }
         }
-        catch (DecoderFallbackException)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            return (Encoding.Latin1, 0);
+            logger.LogError("SafeTextDocumentService.DetectEncoding failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 

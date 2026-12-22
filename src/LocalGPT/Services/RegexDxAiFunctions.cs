@@ -84,9 +84,20 @@ public sealed class ListRegexPatternsFunction(IRegexPatternService regexPatterns
     /// <typeparam name="T">Type used for t values handled by <see cref="ListRegexPatternsFunction"/>.</typeparam>
     /// <returns>The t produced by the operation.</returns>
     /// <param name="element">Element value supplied to the list regex patterns function operation and used when producing its result.</param>
-    private T Deserialize<T>(JsonElement element) where T : new() => element.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
+    private T Deserialize<T>(JsonElement element) where T : new()
+    {
+        try
+        {
+            return element.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
         ? new T()
         : element.Deserialize<T>(JsonOptions) ?? new T();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ListRegexPatternsFunction.Deserialize failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     /// <summary>
     /// Stores the internal JSON options state used by <see cref="ListRegexPatternsFunction"/> while executing its surrounding workflow.
     /// </summary>

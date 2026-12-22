@@ -47,10 +47,18 @@ public sealed class RuntimePluginsController(
     [HttpGet("contract")]
     public IResult GetContract()
     {
-        var path = typeof(LocalGPT.PluginContracts.ILocalGptRuntimePlugin).Assembly.Location;
-        return System.IO.File.Exists(path)
-            ? Results.File(path, "application/octet-stream", "LocalGPT.PluginContracts.dll")
-            : Results.NotFound();
+        try
+        {
+            var path = typeof(LocalGPT.PluginContracts.ILocalGptRuntimePlugin).Assembly.Location;
+            return System.IO.File.Exists(path)
+                ? Results.File(path, "application/octet-stream", "LocalGPT.PluginContracts.dll")
+                : Results.NotFound();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("RuntimePluginsController.GetContract failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Compiles a saved C# plugin package without activating the extension.</summary>
@@ -59,8 +67,18 @@ public sealed class RuntimePluginsController(
     /// <returns>The packaging result.</returns>
     [HttpPost("{id:guid}/package")]
     [HumanApprovalRequired("runtime.plugins.package", "Build .NET plugin package", "Compile the saved C# plugin into a package.", "High", "Runtime plugin reviewer", requiredBeforeCompletion: true)]
-    public Task<IResult> PackageAsync(Guid id, CancellationToken cancellationToken) =>
-        ApplyAsync(() => plugins.BuildPackageAsync(id, true, cancellationToken), cancellationToken);
+    public Task<IResult> PackageAsync(Guid id, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return ApplyAsync(() => plugins.BuildPackageAsync(id, true, cancellationToken), cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("RuntimePluginsController.PackageAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>Self-signs the reviewed revision of a saved .NET plugin package.</summary>
     /// <param name="id">Saved plugin identifier.</param>
@@ -69,8 +87,18 @@ public sealed class RuntimePluginsController(
     /// <returns>The signature result.</returns>
     [HttpPost("{id:guid}/sign")]
     [HumanApprovalRequired("runtime.plugins.sign", "Trust and self-sign plugin", "Trust the exact saved .NET package for host-process execution on this installation.", "High", "Runtime plugin reviewer", requiredBeforeCompletion: true)]
-    public Task<IResult> SignAsync(Guid id, [FromQuery] DateTime reviewedAtUtc, CancellationToken cancellationToken) =>
-        ApplyAsync(() => plugins.SignPackageAsync(id, reviewedAtUtc, true, cancellationToken), cancellationToken);
+    public Task<IResult> SignAsync(Guid id, [FromQuery] DateTime reviewedAtUtc, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return ApplyAsync(() => plugins.SignPackageAsync(id, reviewedAtUtc, true, cancellationToken), cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("RuntimePluginsController.SignAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>Withdraws an active plugin and stops its hosted service.</summary>
     /// <param name="id">Saved plugin identifier.</param>
@@ -78,14 +106,32 @@ public sealed class RuntimePluginsController(
     /// <returns>The unload result.</returns>
     [HttpPost("{id:guid}/unload")]
     [HumanApprovalRequired("runtime.plugins.unload", "Unload runtime plugin", "Withdraw a loaded plugin and stop its hosted service.", "High", "Runtime plugin reviewer", requiredBeforeCompletion: true)]
-    public Task<IResult> UnloadAsync(Guid id, CancellationToken cancellationToken) =>
-        ApplyAsync(() => plugins.UnloadAsync(id, true, cancellationToken), cancellationToken);
+    public Task<IResult> UnloadAsync(Guid id, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return ApplyAsync(() => plugins.UnloadAsync(id, true, cancellationToken), cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("RuntimePluginsController.UnloadAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task<IResult> ApplyAsync(Func<Task<RuntimePluginBuildResult>> action, CancellationToken cancellationToken)
     {
-        var result = await action().ConfigureAwait(false);
-        await catalog.SynchronizeAsync(cancellationToken).ConfigureAwait(false);
-        return Results.Ok(result);
+        try
+        {
+            var result = await action().ConfigureAwait(false);
+            await catalog.SynchronizeAsync(cancellationToken).ConfigureAwait(false);
+            return Results.Ok(result);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("RuntimePluginsController.ApplyAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Publishes a reviewed runtime extension definition, keeping execution as a separate approved action.</summary>

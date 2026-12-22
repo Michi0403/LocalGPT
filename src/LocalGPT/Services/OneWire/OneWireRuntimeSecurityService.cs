@@ -329,48 +329,56 @@ public sealed partial class OneWireRuntimeSecurityService : IOneWireRuntimeSecur
     /// <inheritdoc />
     public async Task<bool> RenewTrustAsync(string peerId, string fingerprint, string mfaCode, int validForMinutes, CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(peerId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(fingerprint);
-        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var file = await LoadCoreAsync(createWhenMissing: false, cancellationToken).ConfigureAwait(false);
-            if (file is null)
-                return false;
-
-            var index = file.TrustedPeers.FindIndex(peer => peer.TrustLevel == OneWireTrustLevel.MfaVerified &&
-                string.Equals(peer.PeerId, peerId, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(peer.Fingerprint, fingerprint, StringComparison.OrdinalIgnoreCase));
-            if (index < 0 || !VerifyTotp(file.MfaSeed, mfaCode))
-                return false;
-
-            var parameters = runtimePolicy.GetJson<OneWireRuntimeParameters>("OneWireRuntimeParametersJson");
-            var minimum = parameters.MinimumTokenValidityMinutes;
-            var maximum = parameters.MaximumTokenValidityMinutes;
-            if (validForMinutes < minimum || validForMinutes > maximum)
-                throw new ArgumentOutOfRangeException(nameof(validForMinutes), $"Trust validity must be between {minimum} and {maximum} minutes.");
-
-            var renewed = CloneTrustedPeer(file.TrustedPeers[index]);
-            var expiry = DateTimeOffset.UtcNow.AddMinutes(validForMinutes);
-            renewed.ValidUntilUtc = expiry;
-            renewed.MfaVerifiedUntilUtc = expiry;
-            file.TrustedPeers[index] = renewed;
+            ArgumentException.ThrowIfNullOrWhiteSpace(peerId);
+            ArgumentException.ThrowIfNullOrWhiteSpace(fingerprint);
+            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                await PersistCoreAsync(file, cancellationToken).ConfigureAwait(false);
-            }
-            catch
-            {
-                cached = null;
-                throw;
-            }
+                var file = await LoadCoreAsync(createWhenMissing: false, cancellationToken).ConfigureAwait(false);
+                if (file is null)
+                    return false;
 
-            logger.LogInformation("Renewed MFA-verified LocalGPT 1-Wire trust for peer {PeerId} until {ValidUntilUtc}.", peerId, expiry);
-            return true;
+                var index = file.TrustedPeers.FindIndex(peer => peer.TrustLevel == OneWireTrustLevel.MfaVerified &&
+                    string.Equals(peer.PeerId, peerId, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(peer.Fingerprint, fingerprint, StringComparison.OrdinalIgnoreCase));
+                if (index < 0 || !VerifyTotp(file.MfaSeed, mfaCode))
+                    return false;
+
+                var parameters = runtimePolicy.GetJson<OneWireRuntimeParameters>("OneWireRuntimeParametersJson");
+                var minimum = parameters.MinimumTokenValidityMinutes;
+                var maximum = parameters.MaximumTokenValidityMinutes;
+                if (validForMinutes < minimum || validForMinutes > maximum)
+                    throw new ArgumentOutOfRangeException(nameof(validForMinutes), $"Trust validity must be between {minimum} and {maximum} minutes.");
+
+                var renewed = CloneTrustedPeer(file.TrustedPeers[index]);
+                var expiry = DateTimeOffset.UtcNow.AddMinutes(validForMinutes);
+                renewed.ValidUntilUtc = expiry;
+                renewed.MfaVerifiedUntilUtc = expiry;
+                file.TrustedPeers[index] = renewed;
+                try
+                {
+                    await PersistCoreAsync(file, cancellationToken).ConfigureAwait(false);
+                }
+                catch
+                {
+                    cached = null;
+                    throw;
+                }
+
+                logger.LogInformation("Renewed MFA-verified LocalGPT 1-Wire trust for peer {PeerId} until {ValidUntilUtc}.", peerId, expiry);
+                return true;
+            }
+            finally
+            {
+                gate.Release();
+            }
         }
-        finally
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            gate.Release();
+            logger.LogError("OneWireRuntimeSecurityService.RenewTrustAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 

@@ -211,7 +211,15 @@ namespace LocalGPT.Services
     /// <returns>The string produced by the operation.</returns>
     private string GenerateCodeDomSource(CodeDomTypeSpec spec)
     {
-        return codeDomSource.GenerateCSharpSource(spec);
+        try
+        {
+            return codeDomSource.GenerateCSharpSource(spec);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("CodeGenerationWorkflowService.GenerateCodeDomSource failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>

@@ -6,7 +6,7 @@ using LocalGPT.Interfaces;
 namespace LocalGPT.Services;
 
 /// <summary>Human Collaboration approves exact evidence IDs, family assignments, a frozen experiment, or a specific policy transition.</summary>
-public sealed class NutsNeuralPolicyFunction(NutsNeuralPolicyService policies, IDxAiFunctionJsonService json) : IDxAiFunctionHandler
+public sealed class NutsNeuralPolicyFunction(ILogger<NutsNeuralPolicyFunction> diagnosticLogger, NutsNeuralPolicyService policies, IDxAiFunctionJsonService json) : IDxAiFunctionHandler
 {
     public DxaichatFunctionInfo Descriptor { get; } = new("localgpt.nuts.policy", "POST", "/api/dxai/functions/localgpt.nuts.policy/invoke",
         "Register guest training, train, freeze, assess, activate or roll back a versioned neural Council role policy.",
@@ -27,63 +27,79 @@ public sealed class NutsNeuralPolicyFunction(NutsNeuralPolicyService policies, I
 
     public async Task<DxAiFunctionInvocationResult> InvokeAsync(DxAiFunctionInvocationRequest request, CancellationToken cancellationToken = default)
     {
-        if (!request.UserConfirmed || request.OperationId is not Guid operation || operation == Guid.Empty)
-            return json.InvalidParameters("This operation requires an exact Human Collaboration approval.");
         try
         {
-            var options = new JsonSerializerOptions(JsonSerializerDefaults.Web)
+            if (!request.UserConfirmed || request.OperationId is not Guid operation || operation == Guid.Empty)
+                return json.InvalidParameters("This operation requires an exact Human Collaboration approval.");
+            try
             {
-                AllowDuplicateProperties = false, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
-            };
-            var command = request.Parameters.Deserialize<NutsApprovedPolicyCommand>(options)
-                ?? throw new JsonException();
-            return json.Success(await policies.ApplyAsync(operation, command, cancellationToken).ConfigureAwait(false));
+                var options = new JsonSerializerOptions(JsonSerializerDefaults.Web)
+                {
+                    AllowDuplicateProperties = false, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+                };
+                var command = request.Parameters.Deserialize<NutsApprovedPolicyCommand>(options)
+                    ?? throw new JsonException();
+                return json.Success(await policies.ApplyAsync(operation, command, cancellationToken).ConfigureAwait(false));
+            }
+            catch (JsonException)
+            {
+                return json.InvalidParameters("The policy parameters do not match the typed command schema.");
+            }
+            catch (InvalidOperationException ex)
+            {
+                return json.InvalidParameters(ex.Message);
+            }
         }
-        catch (JsonException)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            return json.InvalidParameters("The policy parameters do not match the typed command schema.");
-        }
-        catch (InvalidOperationException ex)
-        {
-            return json.InvalidParameters(ex.Message);
+            diagnosticLogger.LogError("NutsNeuralPolicyFunction.InvokeAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 }
 
 /// <summary>Operator inspection provides admission IDs and revision history without exposing evaluator oracles to Council members.</summary>
-public sealed class NutsNeuralInspectFunction(NutsNeuralPolicyService policies, IDxAiFunctionJsonService json) : IDxAiFunctionHandler
+public sealed class NutsNeuralInspectFunction(ILogger<NutsNeuralInspectFunction> diagnosticLogger, NutsNeuralPolicyService policies, IDxAiFunctionJsonService json) : IDxAiFunctionHandler
 {
     private sealed record ReviewInputs(JsonElement Scope, IReadOnlyList<NutsDatasetSelection> Dataset, NutsTrainingRecipe Recipe);
 
     private async Task<DxAiFunctionInvocationResult> CheckDatasetAsync(JsonElement parameters, CancellationToken token)
     {
-        token.ThrowIfCancellationRequested();
         try
         {
-            if (!parameters.TryGetProperty("dataset", out var rows) || rows.ValueKind != JsonValueKind.Array ||
-                rows.GetArrayLength() is < 3 or > 20000)
-                return json.InvalidParameters("Select between 3 and 20,000 saved observations for review.");
-            var options = new JsonSerializerOptions
+            token.ThrowIfCancellationRequested();
+            try
             {
-                PropertyNamingPolicy = JsonNamingPolicy.CamelCase, AllowDuplicateProperties = false,
-                UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true
-            };
-            var review = parameters.Deserialize<ReviewInputs>(options);
-            if (review?.Recipe == null || review.Scope.ValueKind != JsonValueKind.Object) throw new JsonException();
-            // The project and project revision can be omitted for a global scope.
-            var scope = review.Scope.Deserialize<NutsPolicyScope>(new JsonSerializerOptions(options)
-                { RespectRequiredConstructorParameters = false }) ?? throw new JsonException();
-            var report = await policies.ReviewDatasetAsync(scope, review.Dataset, review.Recipe, token).ConfigureAwait(false);
-            return json.Success(report);
+                if (!parameters.TryGetProperty("dataset", out var rows) || rows.ValueKind != JsonValueKind.Array ||
+                    rows.GetArrayLength() is < 3 or > 20000)
+                    return json.InvalidParameters("Select between 3 and 20,000 saved observations for review.");
+                var options = new JsonSerializerOptions
+                {
+                    PropertyNamingPolicy = JsonNamingPolicy.CamelCase, AllowDuplicateProperties = false,
+                    UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true
+                };
+                var review = parameters.Deserialize<ReviewInputs>(options);
+                if (review?.Recipe == null || review.Scope.ValueKind != JsonValueKind.Object) throw new JsonException();
+                // The project and project revision can be omitted for a global scope.
+                var scope = review.Scope.Deserialize<NutsPolicyScope>(new JsonSerializerOptions(options)
+                    { RespectRequiredConstructorParameters = false }) ?? throw new JsonException();
+                var report = await policies.ReviewDatasetAsync(scope, review.Dataset, review.Recipe, token).ConfigureAwait(false);
+                return json.Success(report);
+            }
+            catch (NutsDatasetValidationException ex) { return json.InvalidParameters(ex.Message); }
+            catch (JsonException)
+            {
+                return json.InvalidParameters("Supply only scope, dataset and recipe. Include a family and validation flag for every receipt.");
+            }
+            catch (InvalidDataException)
+            {
+                return json.InvalidParameters("The saved evidence could not be verified. Inspect the original records before proceeding.");
+            }
         }
-        catch (NutsDatasetValidationException ex) { return json.InvalidParameters(ex.Message); }
-        catch (JsonException)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            return json.InvalidParameters("Supply only scope, dataset and recipe. Include a family and validation flag for every receipt.");
-        }
-        catch (InvalidDataException)
-        {
-            return json.InvalidParameters("The saved evidence could not be verified. Inspect the original records before proceeding.");
+            diagnosticLogger.LogError("NutsNeuralInspectFunction.CheckDatasetAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
@@ -103,21 +119,29 @@ public sealed class NutsNeuralInspectFunction(NutsNeuralPolicyService policies, 
     {
         try
         {
-            if (!request.Parameters.TryGetProperty("scope", out var value)) return json.InvalidParameters("Supply a policy scope.");
-            if (request.Parameters.EnumerateObject().Any(x => x.Name.Equals("dataset", StringComparison.OrdinalIgnoreCase) ||
-                x.Name.Equals("recipe", StringComparison.OrdinalIgnoreCase)))
-                return await CheckDatasetAsync(request.Parameters, cancellationToken).ConfigureAwait(false);
-            var scope = value.Deserialize<NutsPolicyScope>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
-            if (scope == null || string.IsNullOrWhiteSpace(scope.TeamKey) || string.IsNullOrWhiteSpace(scope.Role))
-                return json.InvalidParameters("Supply the exact Council team and role.");
-            int page = request.Parameters.TryGetProperty("page", out var item) ? item.GetInt32() : 0;
-            var policy = request.Parameters.TryGetProperty("policy", out var revision) ? revision.GetString() : null;
-            Guid? trial = request.Parameters.TryGetProperty("trialId", out var id) ? id.GetGuid() : null;
-            return json.Success(await policies.InspectAsync(scope, page, cancellationToken, policy, trial).ConfigureAwait(false));
+            try
+            {
+                if (!request.Parameters.TryGetProperty("scope", out var value)) return json.InvalidParameters("Supply a policy scope.");
+                if (request.Parameters.EnumerateObject().Any(x => x.Name.Equals("dataset", StringComparison.OrdinalIgnoreCase) ||
+                    x.Name.Equals("recipe", StringComparison.OrdinalIgnoreCase)))
+                    return await CheckDatasetAsync(request.Parameters, cancellationToken).ConfigureAwait(false);
+                var scope = value.Deserialize<NutsPolicyScope>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                if (scope == null || string.IsNullOrWhiteSpace(scope.TeamKey) || string.IsNullOrWhiteSpace(scope.Role))
+                    return json.InvalidParameters("Supply the exact Council team and role.");
+                int page = request.Parameters.TryGetProperty("page", out var item) ? item.GetInt32() : 0;
+                var policy = request.Parameters.TryGetProperty("policy", out var revision) ? revision.GetString() : null;
+                Guid? trial = request.Parameters.TryGetProperty("trialId", out var id) ? id.GetGuid() : null;
+                return json.Success(await policies.InspectAsync(scope, page, cancellationToken, policy, trial).ConfigureAwait(false));
+            }
+            catch (Exception ex) when (ex is JsonException or FormatException or InvalidOperationException)
+            {
+                return json.InvalidParameters("Supply a valid scope and page with Council learning enabled.");
+            }
         }
-        catch (Exception ex) when (ex is JsonException or FormatException or InvalidOperationException)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            return json.InvalidParameters("Supply a valid scope and page with Council learning enabled.");
+            diagnosticLogger.LogError("NutsNeuralInspectFunction.InvokeAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 }

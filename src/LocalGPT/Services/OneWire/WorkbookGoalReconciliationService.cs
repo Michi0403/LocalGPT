@@ -13,8 +13,16 @@ public sealed class WorkbookGoalReconciliationService(IServiceScopeFactory scope
 
     internal void Request(Guid operationId)
     {
-        if (operationId != Guid.Empty)
-            pending.Writer.TryWrite(operationId);
+        try
+        {
+            if (operationId != Guid.Empty)
+                pending.Writer.TryWrite(operationId);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("WorkbookGoalReconciliationService.Request failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <inheritdoc />
@@ -22,29 +30,37 @@ public sealed class WorkbookGoalReconciliationService(IServiceScopeFactory scope
     {
         try
         {
-            await foreach (var operationId in pending.Reader.ReadAllAsync(stoppingToken).ConfigureAwait(false))
+            try
             {
-                try
+                await foreach (var operationId in pending.Reader.ReadAllAsync(stoppingToken).ConfigureAwait(false))
                 {
-                    var scope = scopes.CreateAsyncScope();
-                    await using var configuredScope = scope.ConfigureAwait(false);
-                    if (scope.ServiceProvider.GetRequiredService<IGoalExecutionService>() is GoalExecutionService goals)
-                        await goals.ReconcileVerifiedWorkbookGoalAsync(operationId, stoppingToken).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-                {
-                    break;
-                }
-                catch (Exception exception)
-                {
-                    logger.LogWarning(exception, "Could not reconcile verified workbook for Goal {GoalId}.", operationId);
+                    try
+                    {
+                        var scope = scopes.CreateAsyncScope();
+                        await using var configuredScope = scope.ConfigureAwait(false);
+                        if (scope.ServiceProvider.GetRequiredService<IGoalExecutionService>() is GoalExecutionService goals)
+                            await goals.ReconcileVerifiedWorkbookGoalAsync(operationId, stoppingToken).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                    {
+                        break;
+                    }
+                    catch (Exception exception)
+                    {
+                        logger.LogWarning(exception, "Could not reconcile verified workbook for Goal {GoalId}.", operationId);
+                    }
                 }
             }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
+            finally
+            {
+                pending.Writer.TryComplete();
+            }
         }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
-        finally
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            pending.Writer.TryComplete();
+            logger.LogError("WorkbookGoalReconciliationService.ExecuteAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 }

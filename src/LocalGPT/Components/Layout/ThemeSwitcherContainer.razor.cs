@@ -11,12 +11,30 @@ public partial class ThemeSwitcherContainer
 
     private void EditSkyColor(string text)
     {
-        skyInput = text;
-        skyMessage = null;
+        try
+        {
+            skyInput = text;
+            skyMessage = null;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ThemeSwitcherContainer.EditSkyColor failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private Task SaveGlassAsync(int value) =>
-        SaveSkyAsync(Themes.Sky.Enabled, Themes.Sky.Accent, Math.Clamp(value, 0, 100));
+    private Task SaveGlassAsync(int value)
+    {
+        try
+        {
+            return SaveSkyAsync(Themes.Sky.Enabled, Themes.Sky.Accent, Math.Clamp(value, 0, 100));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ThemeSwitcherContainer.SaveGlassAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task SaveSkyAsync(bool enabled, string? color, int? glassPercent = null)
     {

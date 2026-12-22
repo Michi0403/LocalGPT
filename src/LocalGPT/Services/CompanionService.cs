@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LocalGPT.Services;
 
+/// <summary>Resolves the companion guidance stored for the current application context.</summary>
 public sealed class CompanionService(IDbContextFactory<LocalGptMemoryDbContext> database,
     ILogger<CompanionService> logger) : ICompanionService
 {

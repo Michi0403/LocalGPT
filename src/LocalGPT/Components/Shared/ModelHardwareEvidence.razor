@@ -44,6 +44,7 @@
 </div>
 
 @code {
+    /// <summary>Selects the installed model whose hardware evidence is shown.</summary>
     [Parameter, EditorRequired] public LocalAiModelInstallation Model { get; set; } = default!;
     [Parameter] public IReadOnlyList<CanIRunModelRecommendation> Recommendations { get; set; } = [];
     private readonly CancellationTokenSource lifetime = new();
@@ -68,5 +69,15 @@
         }
         finally { busy = false; }
     }
-    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+    public void Dispose() {
+        try
+        {
+            lifetime.Cancel(); lifetime.Dispose();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ModelHardwareEvidence.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

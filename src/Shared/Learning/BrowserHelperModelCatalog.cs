@@ -1,5 +1,6 @@
 namespace LocalGPT.Learning;
 
+/// <summary>Lists the browser models and their verified download metadata.</summary>
 internal sealed record BrowserHelperModel(string Name, string Use, string Repository, string Revision,
     string Quantization, long Bytes, string Sha256, bool BrowserCandidate = true,
     string? UpstreamFileName = null, string License = "Apache-2.0")

@@ -344,17 +344,24 @@ namespace LocalGPT.Services
     /// <returns>The collection produced by the operation.</returns>
     private IEnumerable<string> EnumerateFilesSafe(string root, ICollection<string> warnings)
     {
-        var pending = new Stack<string>();
-        pending.Push(root);
-        while (pending.Count > 0)
+        try
         {
-            var current = pending.Pop();
-            IEnumerable<string> files;
-            try { files = Directory.EnumerateFiles(current); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { warnings.Add($"Could not read {current}: {ex.Message}"); continue; }
-            foreach (var file in files) yield return file;
-            IEnumerable<string> dirs;
-            try { dirs = Directory.EnumerateDirectories(current); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { warnings.Add($"Could not enumerate {current}: {ex.Message}"); continue; }
-            foreach (var dir in dirs) pending.Push(dir);
+            var pending = new Stack<string>();
+            pending.Push(root);
+            while (pending.Count > 0)
+            {
+                var current = pending.Pop();
+                IEnumerable<string> files;
+                try { files = Directory.EnumerateFiles(current); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { warnings.Add($"Could not read {current}: {ex.Message}"); continue; }
+                foreach (var file in files) yield return file;
+                IEnumerable<string> dirs;
+                try { dirs = Directory.EnumerateDirectories(current); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { warnings.Add($"Could not enumerate {current}: {ex.Message}"); continue; }
+                foreach (var dir in dirs) pending.Push(dir);
+            }
+        }
+        finally
+        {
+            logger.LogTrace("ProjectMaintenanceService.EnumerateFilesSafe enumeration ended.");
         }
     }
 
@@ -370,51 +377,59 @@ namespace LocalGPT.Services
     /// <returns>The int exit code string output produced by the operation.</returns>
     private async Task<(int ExitCode, string Output)> RunProcessAsync(string executable, string arguments, string? workingDirectory, string? environmentVariablesJson, int timeoutSeconds, CancellationToken cancellationToken)
     {
-        if (!File.Exists(executable)) throw new FileNotFoundException("The configured compiler executable does not exist.", executable);
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
-        var invocation = platform.PrepareToolchainProcessInvocation(executable, arguments);
-        var processFileName = invocation.ExecutablePath;
-        var processArguments = invocation.Arguments;
-        using var process = new Process
+        try
         {
-            StartInfo = new ProcessStartInfo
+            if (!File.Exists(executable)) throw new FileNotFoundException("The configured compiler executable does not exist.", executable);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
+            var invocation = platform.PrepareToolchainProcessInvocation(executable, arguments);
+            var processFileName = invocation.ExecutablePath;
+            var processArguments = invocation.Arguments;
+            using var process = new Process
             {
-                FileName = processFileName,
-                Arguments = processArguments,
-                WorkingDirectory = Directory.Exists(workingDirectory) ? workingDirectory! : Path.GetDirectoryName(executable) ?? LocalGptApplicationDataPaths.ResolveProcessWorkingDirectory(),
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true
-            }
-        };
-        if (!string.IsNullOrWhiteSpace(environmentVariablesJson))
-        {
-            try
+                StartInfo = new ProcessStartInfo
+                {
+                    FileName = processFileName,
+                    Arguments = processArguments,
+                    WorkingDirectory = Directory.Exists(workingDirectory) ? workingDirectory! : Path.GetDirectoryName(executable) ?? LocalGptApplicationDataPaths.ResolveProcessWorkingDirectory(),
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true
+                }
+            };
+            if (!string.IsNullOrWhiteSpace(environmentVariablesJson))
             {
-                var environment = JsonSerializer.Deserialize<Dictionary<string, string>>(environmentVariablesJson) ?? [];
-                foreach (var pair in environment)
-                    process.StartInfo.Environment[pair.Key] = pair.Value;
+                try
+                {
+                    var environment = JsonSerializer.Deserialize<Dictionary<string, string>>(environmentVariablesJson) ?? [];
+                    foreach (var pair in environment)
+                        process.StartInfo.Environment[pair.Key] = pair.Value;
+                }
+                catch (JsonException ex)
+                {
+                    throw new InvalidOperationException("The compiler environment JSON is invalid.", ex);
+                }
             }
-            catch (JsonException ex)
+            if (!process.Start()) throw new InvalidOperationException("The compiler process could not be started.");
+            var stdoutTask = process.StandardOutput.ReadToEndAsync(timeout.Token);
+            var stderrTask = process.StandardError.ReadToEndAsync(timeout.Token);
+            try { await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException)
             {
-                throw new InvalidOperationException("The compiler environment JSON is invalid.", ex);
+                try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { }
+                throw;
             }
+            var output = Limit(
+                (await stdoutTask.ConfigureAwait(false)) + Environment.NewLine + (await stderrTask.ConfigureAwait(false)),
+                Math.Max(1, runtimePolicy.GetInt("ProjectMaintenanceMaximumCapturedCharacters")));
+            return (process.ExitCode, output);
         }
-        if (!process.Start()) throw new InvalidOperationException("The compiler process could not be started.");
-        var stdoutTask = process.StandardOutput.ReadToEndAsync(timeout.Token);
-        var stderrTask = process.StandardError.ReadToEndAsync(timeout.Token);
-        try { await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false); }
-        catch (OperationCanceledException)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { }
+            logger.LogError("ProjectMaintenanceService.RunProcessAsync failed ({FailureType}).", operationFailure.GetType().Name);
             throw;
         }
-        var output = Limit(
-            (await stdoutTask.ConfigureAwait(false)) + Environment.NewLine + (await stderrTask.ConfigureAwait(false)),
-            Math.Max(1, runtimePolicy.GetInt("ProjectMaintenanceMaximumCapturedCharacters")));
-        return (process.ExitCode, output);
     }
 
     /// <summary>
@@ -481,7 +496,11 @@ namespace LocalGPT.Services
     /// </summary>
     /// <param name="extension">Extension value supplied to the project maintenance operation and used when producing its result.</param>
     /// <returns>The string role string structure string content produced by the operation.</returns>
-    private (string Role, string Structure, string Content) DefaultPatternsFor(string extension) => extension.ToLowerInvariant() switch
+    private (string Role, string Structure, string Content) DefaultPatternsFor(string extension)
+    {
+        try
+        {
+            return extension.ToLowerInvariant() switch
     {
         ".cs" => ("CSharpSource", @"(?m)^\s*(?:public|internal|private|protected)?\s*(?:sealed\s+|abstract\s+|static\s+|partial\s+)*(?:class|record|interface|enum|struct)\s+(?<name>[A-Za-z_][A-Za-z0-9_]*)", @"(?s).*"),
         ".razor" => ("RazorComponent", @"(?m)^\s*@(?:page|code|functions|inject|using)\b|<(?<component>[A-Z][A-Za-z0-9.]*)\b", @"(?s).*"),
@@ -497,6 +516,13 @@ namespace LocalGPT.Services
         ".cmake" or ".kconfig" or ".sdkconfig" => ("EmbeddedBuildConfiguration", @"(?mi)^\s*(?<directive>project|set|option|config|menuconfig|source|include)\b", @"(?s).*"),
         _ => ("Document", string.Empty, @"(?s).*")
     };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ProjectMaintenanceService.DefaultPatternsFor failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Performs content type for as part of the project maintenance service workflow, applying the service's runtime policy, state management, and diagnostics as required.

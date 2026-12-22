@@ -17,8 +17,18 @@ public sealed partial class OllamaThinkingChatClient
 {
     internal const string PreferVisibleAnswerOption = "LocalGPT.Ollama.PreferVisibleAnswer";
 
-    private JsonElement? ResponseSchema(ChatOptions? options) =>
-        !automaticToolsEnabled && options?.ResponseFormat is ChatResponseFormatJson json ? json.Schema : null;
+    private JsonElement? ResponseSchema(ChatOptions? options)
+    {
+        try
+        {
+            return !automaticToolsEnabled && options?.ResponseFormat is ChatResponseFormatJson json ? json.Schema : null;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaThinkingChatClient.ResponseSchema failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Creates conversation for <see cref="OllamaThinkingChatClient"/>, keeping the operation consistent with the state and invariants of the surrounding Ollama thinking chat workflow.

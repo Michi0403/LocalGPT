@@ -90,18 +90,48 @@ public sealed class LocalAiRuntimeController(
 
     /// <summary>Lists platform-supported Python package profiles.</summary>
     [HttpGet("package-profiles")]
-    public IResult PackageProfiles() => Results.Ok(runtime.GetPackageProfiles());
+    public IResult PackageProfiles()
+    {
+        try
+        {
+            return Results.Ok(runtime.GetPackageProfiles());
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalAiRuntimeController.PackageProfiles failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>Lists verified managed installations without returning machine-local paths.</summary>
     [HttpGet("models")]
-    public IResult Models() => Results.Ok(runtime.GetInstalledModels().Select(model => new LocalAiInstalledModelInfo(model)).ToArray());
+    public IResult Models()
+    {
+        try
+        {
+            return Results.Ok(runtime.GetInstalledModels().Select(model => new LocalAiInstalledModelInfo(model)).ToArray());
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalAiRuntimeController.Models failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>Returns the public metadata for one managed installation.</summary>
     [HttpGet("models/{installationId}")]
     public IResult Model(string installationId)
     {
-        var model = runtime.GetInstalledModels().FirstOrDefault(item => item.InstallationId == installationId);
-        return model is null ? Results.NotFound() : Results.Ok(new LocalAiInstalledModelInfo(model));
+        try
+        {
+            var model = runtime.GetInstalledModels().FirstOrDefault(item => item.InstallationId == installationId);
+            return model is null ? Results.NotFound() : Results.Ok(new LocalAiInstalledModelInfo(model));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalAiRuntimeController.Model failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Searches the optional Hugging Face catalog for model metadata.</summary>

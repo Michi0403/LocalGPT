@@ -28,5 +28,16 @@ public sealed class RuntimePluginInitializationHostedService(IRuntimePluginServi
     /// <summary>Stops loaded plugin services when the LocalGPT host shuts down.</summary>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>A task that completes when the operation has finished.</returns>
-    public Task StopAsync(CancellationToken cancellationToken) => executionHost.StopAllAsync(cancellationToken);
+    public Task StopAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return executionHost.StopAllAsync(cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("RuntimePluginInitializationHostedService.StopAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

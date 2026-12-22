@@ -569,35 +569,43 @@ public sealed class DocumentationCatalogService(
     /// <returns>The collection produced by the operation.</returns>
     private IReadOnlyList<string> EnumeratePdfFiles(string documentationRoot)
     {
-        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var pending = new Queue<(string Path, int Depth)>();
-        pending.Enqueue((documentationRoot, 0));
-        var inspected = 0;
-        while (pending.Count > 0 && inspected < 256)
+        try
         {
-            var current = pending.Dequeue();
-            inspected++;
-            try
+            var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var pending = new Queue<(string Path, int Depth)>();
+            pending.Enqueue((documentationRoot, 0));
+            var inspected = 0;
+            while (pending.Count > 0 && inspected < 256)
             {
-                foreach (var file in Directory.GetFiles(current.Path, "LocalGPT-*.pdf", SearchOption.TopDirectoryOnly))
+                var current = pending.Dequeue();
+                inspected++;
+                try
                 {
-                    var fullPath = Path.GetFullPath(file);
-                    if (IsWithinRoot(documentationRoot, fullPath)) result.Add(fullPath);
+                    foreach (var file in Directory.GetFiles(current.Path, "LocalGPT-*.pdf", SearchOption.TopDirectoryOnly))
+                    {
+                        var fullPath = Path.GetFullPath(file);
+                        if (IsWithinRoot(documentationRoot, fullPath)) result.Add(fullPath);
+                    }
+                    if (current.Depth >= 4) continue;
+                    foreach (var child in Directory.GetDirectories(current.Path))
+                    {
+                        var attributes = File.GetAttributes(child);
+                        if ((attributes & FileAttributes.ReparsePoint) == 0)
+                            pending.Enqueue((child, current.Depth + 1));
+                    }
                 }
-                if (current.Depth >= 4) continue;
-                foreach (var child in Directory.GetDirectories(current.Path))
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
-                    var attributes = File.GetAttributes(child);
-                    if ((attributes & FileAttributes.ReparsePoint) == 0)
-                        pending.Enqueue((child, current.Depth + 1));
+                    logger.LogDebug(exception, "Skipping a documentation PDF search directory that is temporarily unavailable.");
                 }
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                logger.LogDebug(exception, "Skipping a documentation PDF search directory that is temporarily unavailable.");
-            }
+            return result.ToArray();
         }
-        return result.ToArray();
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DocumentationCatalogService.EnumeratePdfFiles failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>

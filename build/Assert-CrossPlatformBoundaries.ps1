@@ -120,7 +120,7 @@ if (-not (Test-Path -LiteralPath $platformPath -PathType Leaf)) {
     $failures.Add('Missing platform path-comparison implementation.')
 }
 else {
-    $platformSource = [IO.File]::ReadAllText($platformPath)
+    $platformSource = [regex]::Replace([IO.File]::ReadAllText($platformPath), '\s+', ' ')
     $unixStart = $platformSource.IndexOf('public sealed class UnixPlatformRuntimeService', [StringComparison]::Ordinal)
     if ($unixStart -lt 0) {
         $failures.Add('Missing UnixPlatformRuntimeService implementation.')
@@ -130,7 +130,7 @@ else {
         foreach ($expected in @(
             'public StringComparer PathComparer => StringComparer.Ordinal;',
             'public StringComparison PathComparison => StringComparison.Ordinal;',
-            'public string GetNativeExecutableName(string baseName) => baseName;'
+            'public string GetNativeExecutableName(string baseName) { try { return baseName;'
         )) {
             if ($unixSource.IndexOf($expected, [StringComparison]::Ordinal) -lt 0) {
                 $failures.Add("UnixPlatformRuntimeService must retain its path and native executable contract: $expected")
@@ -144,7 +144,7 @@ else {
     }
     else {
         $windowsSource = $platformSource.Substring($windowsStart, $unixStart - $windowsStart)
-        $expected = 'public string GetNativeExecutableName(string baseName) => baseName + ".exe";'
+        $expected = 'public string GetNativeExecutableName(string baseName) { try { return baseName + ".exe";'
         if ($windowsSource.IndexOf($expected, [StringComparison]::Ordinal) -lt 0) {
             $failures.Add("WindowsPlatformRuntimeService must implement native executable naming within its own class: $expected")
         }

@@ -125,6 +125,7 @@
 </details>
 
 @code {
+    /// <summary>Identifies the host chat receiving browser advice.</summary>
     [Parameter] public CompositeChatClient? Host { get; set; }
     [Parameter] public string Route { get; set; } = "";
     [Parameter] public Guid? LiveRunId { get; set; }
@@ -164,31 +165,69 @@
         }
     }
 
-    private Task AppendAsync() => AppendReviewedAsync("reviewed");
+    private Task AppendAsync()
+    {
+        try
+        {
+            return AppendReviewedAsync("reviewed");
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("BrowserCouncilAdvisers.AppendAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task UseRoleAsync(string role)
     {
-        if (controls is null || !Tasks.Any(t => t.Value == role)) return;
         try
         {
-            if (await controls.InvokeAsync<bool>("useRole", role)) task = role;
+            if (controls is null || !Tasks.Any(t => t.Value == role)) return;
+            try
+            {
+                if (await controls.InvokeAsync<bool>("useRole", role)) task = role;
+            }
+            catch (JSDisconnectedException) { }
+            catch (JSException) { status = "Unable to load this team. Check the saved models."; }
         }
-        catch (JSDisconnectedException) { }
-        catch (JSException) { status = "Unable to load this team. Check the saved models."; }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("BrowserCouncilAdvisers.UseRoleAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
-    private Task AppendLogAsync() => AppendReviewedAsync("reviewedLog");
+    private Task AppendLogAsync()
+    {
+        try
+        {
+            return AppendReviewedAsync("reviewedLog");
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("BrowserCouncilAdvisers.AppendLogAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task AppendReviewedAsync(string method)
     {
-        if (!CanDraft || controls is null) return;
         try
         {
-            var text = await controls.InvokeAsync<string>(method);
-            if (CanDraft && controls is not null && !string.IsNullOrWhiteSpace(text))
-                await OnDraft.InvokeAsync(text);
+            if (!CanDraft || controls is null) return;
+            try
+            {
+                var text = await controls.InvokeAsync<string>(method);
+                if (CanDraft && controls is not null && !string.IsNullOrWhiteSpace(text))
+                    await OnDraft.InvokeAsync(text);
+            }
+            catch (JSDisconnectedException) { }
+            catch (JSException) { status = "Unable to read this selection. Your draft is unchanged."; }
         }
-        catch (JSDisconnectedException) { }
-        catch (JSException) { status = "Unable to read this selection. Your draft is unchanged."; }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("BrowserCouncilAdvisers.AppendReviewedAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     public async ValueTask DisposeAsync()

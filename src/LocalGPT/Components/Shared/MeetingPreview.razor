@@ -51,9 +51,21 @@
 </div>
 
 @code {
+    /// <summary>Supplies the scheduled meeting to preview.</summary>
     [Parameter, EditorRequired] public ActivityEntry Entry { get; set; } = default!;
     [Parameter] public int Count { get; set; }
     [Parameter] public EventCallback OnDismiss { get; set; }
     private bool Attention => Entry.Error || Entry.Caution;
-    private string Excerpt(string? text) => text is { Length: > 420 } ? text[..420] + "…" : text ?? "";
+    private string Excerpt(string? text)
+    {
+        try
+        {
+            return text is { Length: > 420 } ? text[..420] + "…" : text ?? "";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("MeetingPreview.Excerpt failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

@@ -13,9 +13,17 @@ public sealed partial class CodeGenerationWorkflowService
     /// <summary>Stable content hash for the run-owned path/work-order manifest, not source bytes.</summary>
     private string ComputeDraftManifestHash(IReadOnlyDictionary<string, string> manifest)
     {
-        var normalized = manifest.OrderBy(item => item.Key.Replace('\\', '/'), StringComparer.OrdinalIgnoreCase)
-            .Select(item => new { Path = item.Key.Replace('\\', '/'), WorkOrder = item.Value });
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(normalized, JsonOptions))));
+        try
+        {
+            var normalized = manifest.OrderBy(item => item.Key.Replace('\\', '/'), StringComparer.OrdinalIgnoreCase)
+                .Select(item => new { Path = item.Key.Replace('\\', '/'), WorkOrder = item.Value });
+            return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(normalized, JsonOptions))));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("CodeGenerationWorkflowService.ComputeDraftManifestHash failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Adds reviewed work obligations to an active source draft, retaining every source hash and prior inspection.
@@ -24,101 +32,109 @@ public sealed partial class CodeGenerationWorkflowService
         LocalGptMemoryDbContext db, Guid runId, CodeGenerationChangeReview row,
         CreateCodeGenerationReviewRequest request, CancellationToken cancellationToken)
     {
-        if (row.Status != DraftStatus || row.Id != request.DraftAmendmentDraftId ||
-            string.IsNullOrWhiteSpace(request.DraftAmendmentManifestHash) ||
-            request.Files is { Count: > 0 } || request.CodeDomTypes is { Count: > 0 } ||
-            (request.DraftManifest is not { Count: > 0 } && request.DraftAmendmentReopenHashes is not { Count: > 0 }))
-            throw new ArgumentException("Amend requires an active exact draft ID, its manifest hash and new path/work orders or exact existing file hashes; files and codeDomTypes are forbidden.");
-        var plan = ReadDraftPlan(row);
-        var policy = runtimePolicy.GetJson<CouncilFileWorkRuntimeParameters>("CouncilFileWorkRuntimeParametersJson");
-        if (plan.DraftAmendmentCount >= Math.Max(0, policy.MaximumDraftAmendments))
-            throw new ArgumentException("The active draft exhausted the configured amendment limit. Preserve the draft and request supervised continuation.");
-        var original = plan.DraftManifest!;
-        if (!string.Equals(ComputeDraftManifestHash(original), request.DraftAmendmentManifestHash, StringComparison.Ordinal))
-            throw new ArgumentException("The draft manifest changed since planning. Refresh exact paths and the manifest hash before amending.");
-        var expanded = new Dictionary<string, string>(original, StringComparer.OrdinalIgnoreCase);
-        var additions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (rawPath, workOrder) in request.DraftManifest ?? [])
+        try
         {
-            if (rawPath.TrimEnd().EndsWith('/') || rawPath.TrimEnd().EndsWith('\\') || string.IsNullOrWhiteSpace(workOrder))
-                throw new ArgumentException("An amendment must name concrete new source files and nonempty work orders.");
-            var path = NormalizeRelativePath(rawPath);
-            if (path == "." || string.Equals(path, "CHANGE_REVIEW.md", StringComparison.OrdinalIgnoreCase) ||
-                !additions.TryAdd(path, workOrder) || !expanded.TryAdd(path, workOrder))
-                throw new ArgumentException($"Amendment path '{path}' already exists or is repeated; existing source files must not be overwritten.");
-        }
-        var limit = runtimePolicy.GetJson<CouncilFileWorkRuntimeParameters>("CouncilFileWorkRuntimeParametersJson");
-        if (expanded.Count > Math.Max(1, limit.MaximumManifestFiles))
-            throw new ArgumentException("Amendment exceeds the configured manifest file limit.");
-        foreach (var path in expanded.Keys)
-        {
-            var segments = path.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
-            if (segments.Any(segment => string.Equals(segment, "bin", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(segment, "obj", StringComparison.OrdinalIgnoreCase)))
-                throw new ArgumentException("Amendment must not author compiler output directories.");
-            for (var count = 1; count < segments.Length; count++)
+            if (row.Status != DraftStatus || row.Id != request.DraftAmendmentDraftId ||
+                string.IsNullOrWhiteSpace(request.DraftAmendmentManifestHash) ||
+                request.Files is { Count: > 0 } || request.CodeDomTypes is { Count: > 0 } ||
+                (request.DraftManifest is not { Count: > 0 } && request.DraftAmendmentReopenHashes is not { Count: > 0 }))
+                throw new ArgumentException("Amend requires an active exact draft ID, its manifest hash and new path/work orders or exact existing file hashes; files and codeDomTypes are forbidden.");
+            var plan = ReadDraftPlan(row);
+            var policy = runtimePolicy.GetJson<CouncilFileWorkRuntimeParameters>("CouncilFileWorkRuntimeParametersJson");
+            if (plan.DraftAmendmentCount >= Math.Max(0, policy.MaximumDraftAmendments))
+                throw new ArgumentException("The active draft exhausted the configured amendment limit. Preserve the draft and request supervised continuation.");
+            var original = plan.DraftManifest!;
+            if (!string.Equals(ComputeDraftManifestHash(original), request.DraftAmendmentManifestHash, StringComparison.Ordinal))
+                throw new ArgumentException("The draft manifest changed since planning. Refresh exact paths and the manifest hash before amending.");
+            var expanded = new Dictionary<string, string>(original, StringComparer.OrdinalIgnoreCase);
+            var additions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (rawPath, workOrder) in request.DraftManifest ?? [])
             {
-                if (expanded.ContainsKey(string.Join("/", segments.Take(count))))
-                    throw new ArgumentException($"Manifest path '{path}' conflicts with an existing file/directory.");
+                if (rawPath.TrimEnd().EndsWith('/') || rawPath.TrimEnd().EndsWith('\\') || string.IsNullOrWhiteSpace(workOrder))
+                    throw new ArgumentException("An amendment must name concrete new source files and nonempty work orders.");
+                var path = NormalizeRelativePath(rawPath);
+                if (path == "." || string.Equals(path, "CHANGE_REVIEW.md", StringComparison.OrdinalIgnoreCase) ||
+                    !additions.TryAdd(path, workOrder) || !expanded.TryAdd(path, workOrder))
+                    throw new ArgumentException($"Amendment path '{path}' already exists or is repeated; existing source files must not be overwritten.");
             }
-        }
-        var reopened = new Dictionary<string, CodeGenerationFileSpec>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (rawPath, expectedHash) in request.DraftAmendmentReopenHashes ?? [])
-        {
-            var path = NormalizeRelativePath(rawPath);
-            var originalFile = plan.Files.SingleOrDefault(file => string.Equals(file.RelativePath, path, StringComparison.OrdinalIgnoreCase));
-            if (originalFile is null || !original.ContainsKey(path) || additions.ContainsKey(path))
-                throw new ArgumentException($"Only an existing committed source file may be reopened: '{path}'.");
-            var currentHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(originalFile.Content)));
-            if (!string.Equals(currentHash, expectedHash, StringComparison.Ordinal))
-                throw new ArgumentException($"Source hash for '{path}' changed; refresh the draft and propose a new repair.");
-            reopened.Add(path, originalFile);
-        }
-        var edges = new Dictionary<string, List<string>>(plan.DraftDependencies ?? [], StringComparer.OrdinalIgnoreCase);
-        foreach (var (rawPath, prerequisites) in request.DraftDependencies ?? [])
-        {
-            var path = NormalizeRelativePath(rawPath);
-            if (prerequisites is null)
-                throw new ArgumentException($"Amended file dependencies for '{path}' cannot be null.");
-            var normalized = prerequisites.Select(NormalizeRelativePath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            if (edges.TryGetValue(path, out var existing))
+            var limit = runtimePolicy.GetJson<CouncilFileWorkRuntimeParameters>("CouncilFileWorkRuntimeParametersJson");
+            if (expanded.Count > Math.Max(1, limit.MaximumManifestFiles))
+                throw new ArgumentException("Amendment exceeds the configured manifest file limit.");
+            foreach (var path in expanded.Keys)
             {
-                if (existing.Any(previous => !normalized.Contains(previous, StringComparer.OrdinalIgnoreCase)))
-                    throw new ArgumentException($"Amendment cannot remove original dependencies for '{path}'.");
-                if (normalized.Except(existing, StringComparer.OrdinalIgnoreCase).Any(dependency => !additions.ContainsKey(dependency)))
-                    throw new ArgumentException($"New dependencies for '{path}' must be newly added manifest paths.");
+                var segments = path.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+                if (segments.Any(segment => string.Equals(segment, "bin", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(segment, "obj", StringComparison.OrdinalIgnoreCase)))
+                    throw new ArgumentException("Amendment must not author compiler output directories.");
+                for (var count = 1; count < segments.Length; count++)
+                {
+                    if (expanded.ContainsKey(string.Join("/", segments.Take(count))))
+                        throw new ArgumentException($"Manifest path '{path}' conflicts with an existing file/directory.");
+                }
             }
-            edges[path] = normalized;
+            var reopened = new Dictionary<string, CodeGenerationFileSpec>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (rawPath, expectedHash) in request.DraftAmendmentReopenHashes ?? [])
+            {
+                var path = NormalizeRelativePath(rawPath);
+                var originalFile = plan.Files.SingleOrDefault(file => string.Equals(file.RelativePath, path, StringComparison.OrdinalIgnoreCase));
+                if (originalFile is null || !original.ContainsKey(path) || additions.ContainsKey(path))
+                    throw new ArgumentException($"Only an existing committed source file may be reopened: '{path}'.");
+                var currentHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(originalFile.Content)));
+                if (!string.Equals(currentHash, expectedHash, StringComparison.Ordinal))
+                    throw new ArgumentException($"Source hash for '{path}' changed; refresh the draft and propose a new repair.");
+                reopened.Add(path, originalFile);
+            }
+            var edges = new Dictionary<string, List<string>>(plan.DraftDependencies ?? [], StringComparer.OrdinalIgnoreCase);
+            foreach (var (rawPath, prerequisites) in request.DraftDependencies ?? [])
+            {
+                var path = NormalizeRelativePath(rawPath);
+                if (prerequisites is null)
+                    throw new ArgumentException($"Amended file dependencies for '{path}' cannot be null.");
+                var normalized = prerequisites.Select(NormalizeRelativePath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                if (edges.TryGetValue(path, out var existing))
+                {
+                    if (existing.Any(previous => !normalized.Contains(previous, StringComparer.OrdinalIgnoreCase)))
+                        throw new ArgumentException($"Amendment cannot remove original dependencies for '{path}'.");
+                    if (normalized.Except(existing, StringComparer.OrdinalIgnoreCase).Any(dependency => !additions.ContainsKey(dependency)))
+                        throw new ArgumentException($"New dependencies for '{path}' must be newly added manifest paths.");
+                }
+                edges[path] = normalized;
+            }
+            var validated = NormalizeDraftDependencies(expanded, edges);
+            var humanDecisions = await humanCollaboration.GetSourcePlanningDecisionsAsync(runId, cancellationToken).ConfigureAwait(false);
+            var coverage = ValidateSourceManifestCoverage(plan.Goal, expanded, humanDecisions);
+            if (!string.IsNullOrWhiteSpace(coverage))
+                throw new ArgumentException("Amended manifest still omits a protected requirement: " + coverage);
+            var invalidatedPaths = validated.Where(edge => !additions.ContainsKey(edge.Key) &&
+                !(plan.DraftDependencies?.GetValueOrDefault(edge.Key) ?? []).SequenceEqual(edge.Value, StringComparer.OrdinalIgnoreCase))
+                .Select(edge => edge.Key).ToList();
+            plan.DraftManifest = expanded;
+            plan.DraftDependencies = validated;
+            plan.DraftAmendmentCount++;
+            foreach (var (path, originalFile) in reopened)
+            {
+                plan.DraftRepairSources[path] = originalFile.Content;
+                plan.DraftReopenAttemptOffsets[path] = plan.DraftAssignments.Count(assignment =>
+                    string.Equals(assignment.RelativePath, path, StringComparison.OrdinalIgnoreCase));
+                plan.Files.Remove(originalFile);
+            }
+            plan.DraftRequirements = BuildSourceRequirementGraph(plan.Goal, expanded, humanDecisions, plan.Files);
+            // The draft still owns the exact existing files, hashes, author attempts and prior inspection receipts.
+            // Changed dependency hashes invalidate only the affected inspections when read by GetDraftInspectionsAsync.
+            if (!await SaveDraftPlanAsync(db, row, plan, cancellationToken).ConfigureAwait(false))
+                throw new ArgumentException("Concurrent source work changed the draft. Refresh its manifest hash; no amendment was committed.");
+            logger.LogInformation("Council {RunId} source draft {DraftId} amended with {NewCount} new paths and {ReopenedCount} explicitly reopened sources; retained {ExistingCount} original manifest paths.",
+                runId, row.Id, additions.Count, reopened.Count, original.Count);
+            return (new { ReviewId = row.Id, NewPaths = additions.Keys.ToList(), ReopenedPaths = reopened.Keys.ToList(),
+                FileCount = expanded.Count, CompletedFiles = plan.Files.Count, AmendmentCount = plan.DraftAmendmentCount,
+                ManifestSha256 = ComputeDraftManifestHash(expanded),
+                RequiresReinspection = invalidatedPaths }, null);
         }
-        var validated = NormalizeDraftDependencies(expanded, edges);
-        var humanDecisions = await humanCollaboration.GetSourcePlanningDecisionsAsync(runId, cancellationToken).ConfigureAwait(false);
-        var coverage = ValidateSourceManifestCoverage(plan.Goal, expanded, humanDecisions);
-        if (!string.IsNullOrWhiteSpace(coverage))
-            throw new ArgumentException("Amended manifest still omits a protected requirement: " + coverage);
-        var invalidatedPaths = validated.Where(edge => !additions.ContainsKey(edge.Key) &&
-            !(plan.DraftDependencies?.GetValueOrDefault(edge.Key) ?? []).SequenceEqual(edge.Value, StringComparer.OrdinalIgnoreCase))
-            .Select(edge => edge.Key).ToList();
-        plan.DraftManifest = expanded;
-        plan.DraftDependencies = validated;
-        plan.DraftAmendmentCount++;
-        foreach (var (path, originalFile) in reopened)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            plan.DraftRepairSources[path] = originalFile.Content;
-            plan.DraftReopenAttemptOffsets[path] = plan.DraftAssignments.Count(assignment =>
-                string.Equals(assignment.RelativePath, path, StringComparison.OrdinalIgnoreCase));
-            plan.Files.Remove(originalFile);
+            logger.LogError("CodeGenerationWorkflowService.AmendDraftManifestAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
-        plan.DraftRequirements = BuildSourceRequirementGraph(plan.Goal, expanded, humanDecisions, plan.Files);
-        // The draft still owns the exact existing files, hashes, author attempts and prior inspection receipts.
-        // Changed dependency hashes invalidate only the affected inspections when read by GetDraftInspectionsAsync.
-        if (!await SaveDraftPlanAsync(db, row, plan, cancellationToken).ConfigureAwait(false))
-            throw new ArgumentException("Concurrent source work changed the draft. Refresh its manifest hash; no amendment was committed.");
-        logger.LogInformation("Council {RunId} source draft {DraftId} amended with {NewCount} new paths and {ReopenedCount} explicitly reopened sources; retained {ExistingCount} original manifest paths.",
-            runId, row.Id, additions.Count, reopened.Count, original.Count);
-        return (new { ReviewId = row.Id, NewPaths = additions.Keys.ToList(), ReopenedPaths = reopened.Keys.ToList(),
-            FileCount = expanded.Count, CompletedFiles = plan.Files.Count, AmendmentCount = plan.DraftAmendmentCount,
-            ManifestSha256 = ComputeDraftManifestHash(expanded),
-            RequiresReinspection = invalidatedPaths }, null);
     }
 
     /// <summary>Normalizes declared dependency paths and rejects missing or cyclic file dependencies.</summary>

@@ -31,14 +31,24 @@ namespace LocalGPT.Controller
         /// <param name="userConfirmed">Value indicating whether user confirmed should apply to this operation.</param>
         /// <param name="operation">Operation value supplied to the minecraft diagnostic operation and used when producing its result.</param>
         /// <returns>The i result produced by the operation.</returns>
-        private IResult? RequireHumanConfirmation(bool userConfirmed, string operation) =>
-            userConfirmed
+        private IResult? RequireHumanConfirmation(bool userConfirmed, string operation)
+        {
+            try
+            {
+                return userConfirmed
                 ? null
                 : Results.BadRequest(new
                 {
                     Error = "Fresh, specific human confirmation is required for this operation.",
                     Operation = operation
                 });
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                logger.LogError("MinecraftDiagnosticController.RequireHumanConfirmation failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
+        }
 
         /// <summary>
         /// Retrieves minecraft project name file name for the minecraft diagnostic API operation, delegating application logic to the controller's services and returning the resulting HTTP-facing value.

@@ -110,29 +110,45 @@ namespace LocalGPT.Components.Pages
 
         private IProgress<string> ShowLocalAiProgress(string operation)
         {
-            LocalAiOperation = operation;
-            return new Progress<string>(message =>
+            try
             {
-                if (!LocalAiBusy || LocalAiOperation != operation)
-                    return;
+                LocalAiOperation = operation;
+                return new Progress<string>(message =>
+                {
+                    if (!LocalAiBusy || LocalAiOperation != operation)
+                        return;
 
-                LocalAiStatusText = message;
-                StateHasChanged();
-            });
+                    LocalAiStatusText = message;
+                    StateHasChanged();
+                });
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                Logger.LogError("Install.ShowLocalAiProgress failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
 
         private async Task LoadLocalAiRuntimeStateAsync()
         {
-            LocalAiStatus = await LocalAiRuntime.GetStatusAsync();
-            PythonTaskRows = PythonJobs.ListJobs(100);
-            LocalAiRuntimePolicy = await LocalAiRuntime.GetRuntimeConfigurationAsync();
-            LocalAiWhisperVariant = LocalAiRuntimePolicy.DefaultWhisperModel;
-            LocalAiPackageProfiles = LocalAiRuntime.GetPackageProfiles();
-            LocalAiDetectedAcceleratorProfiles = await LocalAiRuntime.GetDetectedAcceleratorProfilesAsync();
-            LocalAiInstalledModels = LocalAiRuntime.GetInstalledModels();
-            LocalAiKnownModels = LocalAiAcquisition.GetKnownModels();
-            if (TrainingSettingJson is null)
-                LoadTrainingSetting(TrainingSettingKey);
+            try
+            {
+                LocalAiStatus = await LocalAiRuntime.GetStatusAsync();
+                PythonTaskRows = PythonJobs.ListJobs(100);
+                LocalAiRuntimePolicy = await LocalAiRuntime.GetRuntimeConfigurationAsync();
+                LocalAiWhisperVariant = LocalAiRuntimePolicy.DefaultWhisperModel;
+                LocalAiPackageProfiles = LocalAiRuntime.GetPackageProfiles();
+                LocalAiDetectedAcceleratorProfiles = await LocalAiRuntime.GetDetectedAcceleratorProfilesAsync();
+                LocalAiInstalledModels = LocalAiRuntime.GetInstalledModels();
+                LocalAiKnownModels = LocalAiAcquisition.GetKnownModels();
+                if (TrainingSettingJson is null)
+                    LoadTrainingSetting(TrainingSettingKey);
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                Logger.LogError("Install.LoadLocalAiRuntimeStateAsync failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
         /// <summary>
         /// Stores the internal local AI trust remote code state used by <see cref="Install"/> while executing its surrounding workflow.
@@ -340,12 +356,20 @@ namespace LocalGPT.Components.Pages
 
         private void LoadTrainingSetting(string key)
         {
-            if (!TrainingSettingOptions.Contains(key))
-                return;
+            try
+            {
+                if (!TrainingSettingOptions.Contains(key))
+                    return;
 
-            TrainingSettingKey = key;
-            TrainingSettingJson = TrainingRuntimePolicy.GetString(key);
-            TrainingSettingStatus = null;
+                TrainingSettingKey = key;
+                TrainingSettingJson = TrainingRuntimePolicy.GetString(key);
+                TrainingSettingStatus = null;
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                Logger.LogError("Install.LoadTrainingSetting failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
 
         private async Task SaveTrainingSettingAsync()
@@ -698,15 +722,23 @@ namespace LocalGPT.Components.Pages
         /// <returns>A value indicating whether the requested condition or operation succeeded.</returns>
         private IReadOnlyList<LocalAiCapability> GetLocalAiInstallCapabilities(HuggingFaceModelSearchResult model)
         {
-            if (LocalAiSnapshotOnly)
-                return [];
-            if (LocalAiRuntime.SupportsModelCapability(LocalAiManualCapability))
-                return [LocalAiManualCapability];
+            try
+            {
+                if (LocalAiSnapshotOnly)
+                    return [];
+                if (LocalAiRuntime.SupportsModelCapability(LocalAiManualCapability))
+                    return [LocalAiManualCapability];
 
-            if (LocalAiRuntime.SupportsModelCapability(LocalAiResultCapability) && model.Capabilities.Contains(LocalAiResultCapability))
-                return [LocalAiResultCapability];
+                if (LocalAiRuntime.SupportsModelCapability(LocalAiResultCapability) && model.Capabilities.Contains(LocalAiResultCapability))
+                    return [LocalAiResultCapability];
 
-            return model.Capabilities.Where(LocalAiRuntime.SupportsModelCapability).Distinct().ToArray();
+                return model.Capabilities.Where(LocalAiRuntime.SupportsModelCapability).Distinct().ToArray();
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                Logger.LogError("Install.GetLocalAiInstallCapabilities failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
 
     }

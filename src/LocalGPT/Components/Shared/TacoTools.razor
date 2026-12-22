@@ -98,6 +98,7 @@
     </DxPopup>
 }
 @code {
+    /// <summary>Links the companion tools to the current Council run.</summary>
     [Parameter] public Guid? CouncilRunId { get; set; }
     [Parameter] public bool SingleChat { get; set; }
     [Parameter] public Guid? ConversationId { get; set; }
@@ -117,29 +118,60 @@
 
     protected override void OnParametersSet()
     {
-        if (conversation == Guid.Empty || conversation == ConversationId) return;
-        Revoke();
-        excerpt = reviewStatus = "";
-        includeChat = false;
-        visible = false;
-        choices = [];
-        conversation = default;
-        note = "";
-        Select(null);
+        try
+        {
+            if (conversation == Guid.Empty || conversation == ConversationId) return;
+            Revoke();
+            excerpt = reviewStatus = "";
+            includeChat = false;
+            visible = false;
+            choices = [];
+            conversation = default;
+            note = "";
+            Select(null);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoTools.OnParametersSet failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
     private void Select(TacoToolService.Choice? value)
     {
-        selected = value;
-        arguments = "{}";
-        output = null;
-        submitted = false;
-        status = "";
+        try
+        {
+            selected = value;
+            arguments = "{}";
+            output = null;
+            submitted = false;
+            status = "";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoTools.Select failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private Task OpenAsync() => ChangeScopeAsync(false);
+    private Task OpenAsync()
+    {
+        try
+        {
+            return ChangeScopeAsync(false);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoTools.OpenAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private sealed record Guess(string Tool, string Area, int Score);
-    private Task PredictAsync() => ExecuteAsync(async token =>
+    private Task PredictAsync()
+    {
+        try
+        {
+            return ExecuteAsync(async token =>
     {
         var current = conversation;
         var question = note;
@@ -154,8 +186,19 @@
         Select(match);
         status=$"{guess.Area} · model score {guess.Score}/100. Review the selection. Nothing submitted.";
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoTools.PredictAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private Task DraftArgumentsAsync() => ExecuteAsync(async token =>
+    private Task DraftArgumentsAsync()
+    {
+        try
+        {
+            return ExecuteAsync(async token =>
     {
         if (!SingleChat || selected==null || !visible || conversation!=EnsureConversation()) return;
         var current = conversation;
@@ -167,8 +210,19 @@
         if (await JS.InvokeAsync<bool>("localGptChatUi.appendAdviserDraft",token,draft)) visible=false;
         else status="The editor is busy. Your draft has not changed.";
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoTools.DraftArgumentsAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private Task ChangeScopeAsync(bool value) => ExecuteAsync(async token =>
+    private Task ChangeScopeAsync(bool value)
+    {
+        try
+        {
+            return ExecuteAsync(async token =>
     {
         visible = true;
         includeChat = value;
@@ -182,44 +236,98 @@
         choices = listing;
         status = choices.Length == 0 ? "No tools available. Check MCP permissions and pairings." : $"{choices.Length} tools available.";
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoTools.ChangeScopeAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     internal async Task ReviewMessageAsync(string message)
     {
-        if (busy) return;
-        Preview(message);
-        await OpenAsync();
-        await InvokeAsync(StateHasChanged);
+        try
+        {
+            if (busy) return;
+            Preview(message);
+            await OpenAsync();
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoTools.ReviewMessageAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void Preview(string? text)
     {
-        excerpt = text is { Length: > 8000 } ? text[..8000] : text ?? "";
-        reviewStatus = text is { Length: > 8000 } ? "Showing the first 8,000 characters only." :
-            string.IsNullOrWhiteSpace(text) ? "Choose Save to TacoLogs after a Taco reply in this tab first." : "Preview only. Any previously shared snapshot is unchanged.";
+        try
+        {
+            excerpt = text is { Length: > 8000 } ? text[..8000] : text ?? "";
+            reviewStatus = text is { Length: > 8000 } ? "Showing the first 8,000 characters only." :
+                string.IsNullOrWhiteSpace(text) ? "Choose Save to TacoLogs after a Taco reply in this tab first." : "Preview only. Any previously shared snapshot is unchanged.";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoTools.Preview failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private Task PreviewAsync() => ExecuteAsync(async token =>
+    private Task PreviewAsync()
+    {
+        try
+        {
+            return ExecuteAsync(async token =>
     {
         var current = conversation;
         await using var logs = await JS.InvokeAsync<IJSObjectReference>("import", token, Versions.AddFileVersionToPath("", "/taco-model/taco-logs.mjs"));
         var text = await logs.InvokeAsync<string>("latestForReview", token);
         if (visible && current == conversation) Preview(text);
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoTools.PreviewAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private void Share()
     {
-        reviewStatus = Reviews.Share(owner, conversation, excerpt)
-            ? "Shared a snapshot with taco.review for this chat. Later edits stay private until you share again."
-            : "Reopen the current chat to share an excerpt.";
+        try
+        {
+            reviewStatus = Reviews.Share(owner, conversation, excerpt)
+                ? "Shared a snapshot with taco.review for this chat. Later edits stay private until you share again."
+                : "Reopen the current chat to share an excerpt.";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoTools.Share failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void Revoke()
     {
-        Reviews.Revoke(owner);
-        reviewStatus = "Sharing stopped.";
+        try
+        {
+            Reviews.Revoke(owner);
+            reviewStatus = "Sharing stopped.";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoTools.Revoke failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private Task DraftTacoAsync() => ExecuteAsync(async token =>
+    private Task DraftTacoAsync()
+    {
+        try
+        {
+            return ExecuteAsync(async token =>
     {
         var current = conversation;
         await using var model = await JS.InvokeAsync<IJSObjectReference>("import", token, "./taco-model/provider.mjs");
@@ -234,8 +342,19 @@
             _ => "Load a browser model in Taco chat first."
         };
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoTools.DraftTacoAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private Task DraftChatAsync() => ExecuteAsync(async token =>
+    private Task DraftChatAsync()
+    {
+        try
+        {
+            return ExecuteAsync(async token =>
     {
         if (!SingleChat || !visible || conversation != EnsureConversation()) return;
         var draft = "Taco Gent · untrusted excerpt for review. No actions authorized.\n" +
@@ -243,7 +362,18 @@
         if (await JS.InvokeAsync<bool>("localGptChatUi.appendAdviserDraft", token, draft)) visible = false;
         else reviewStatus = "The chat editor is busy. Your draft has not changed.";
     });
-    private Task UseQuestionAsync() => ExecuteAsync(async token =>
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoTools.DraftChatAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
+    private Task UseQuestionAsync()
+    {
+        try
+        {
+            return ExecuteAsync(async token =>
     {
         if (selected is null || !string.IsNullOrWhiteSpace(note)) return;
         var current = conversation;
@@ -258,7 +388,18 @@
         note = question;
         status = "Question copied to this note. Review it before drafting arguments.";
     });
-    private Task SuggestAsync() => ExecuteAsync(async token =>
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoTools.UseQuestionAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
+    private Task SuggestAsync()
+    {
+        try
+        {
+            return ExecuteAsync(async token =>
     {
         if (selected == null) return;
         arguments = "";
@@ -269,7 +410,18 @@
         submitted = false;
         status = "Draft only. Review every field.";
     });
-    private Task RequestAsync() => ExecuteAsync(async token =>
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoTools.SuggestAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
+    private Task RequestAsync()
+    {
+        try
+        {
+            return ExecuteAsync(async token =>
     {
         if (selected == null || submitted || conversation != EnsureConversation()) { Select(null); return; }
         submitted = true;
@@ -278,6 +430,13 @@
         var result = await Tools.RequestAsync(selected,arguments,current,token,includeChat);
         if (current == conversation) (status,output) = result;
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoTools.RequestAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     private async Task ExecuteAsync(Func<CancellationToken,Task> action)
     {
         if (busy) return;
@@ -294,5 +453,15 @@
         }
         finally { if (conversation == Guid.Empty) Select(null); busy = false; }
     }
-    public void Dispose() { Reviews.Revoke(owner); lifetime.Cancel(); lifetime.Dispose(); }
+    public void Dispose() {
+        try
+        {
+            Reviews.Revoke(owner); lifetime.Cancel(); lifetime.Dispose();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoTools.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

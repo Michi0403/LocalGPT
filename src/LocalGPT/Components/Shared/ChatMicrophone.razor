@@ -139,7 +139,9 @@
     {
         Logger.LogDebug("Component method ChatMicrophone.OnInitialized completed.");
         try { RefreshModels(); }
-        catch (Exception exception) { Fail(exception); }
+        catch (Exception exception) {
+            OperationalLoggerFactory.CreateLogger(nameof(ChatMicrophone)).LogDebug("ChatMicrophone.OnInitialized handled an exception ({FailureType}).", exception.GetType().Name);
+             Fail(exception); }
     
     }
 

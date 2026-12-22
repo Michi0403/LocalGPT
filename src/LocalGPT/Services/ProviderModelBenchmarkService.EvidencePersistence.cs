@@ -99,27 +99,43 @@ public sealed partial class ProviderModelBenchmarkService
     public Task PersistCalibrationPlanAsync(ProviderModelBenchmarkReport report, ProviderModelBenchmarkRequest request,
         CancellationToken cancellationToken)
     {
-        var parameters = BenchmarkParameters;
-        var maximumContext = Math.Clamp(request.MaximumContextTokens, catalog.MinContextTokens, catalog.MaxContextTokens);
-        var maximumOutput = Math.Clamp(request.MaximumOutputTokens, catalog.MinOutputTokens, catalog.MaxOutputTokens);
-        var taskLimit = Math.Clamp(request.MaxTasks, parameters.MinimumTasks, parameters.MaximumTasks);
-        var profiles = request.Targets.Where(target => target.SupportsBenchmark).ToDictionary(
-            target => target.SelectionKey,
-            target => BuildProfiles(target, request, Math.Max(1, request.MaxProfilesPerModel), maximumContext, maximumOutput),
-            StringComparer.OrdinalIgnoreCase);
-        return PersistPlanAsync(report, BuildTasks(request).Take(taskLimit), profiles, cancellationToken);
+        try
+        {
+            var parameters = BenchmarkParameters;
+            var maximumContext = Math.Clamp(request.MaximumContextTokens, catalog.MinContextTokens, catalog.MaxContextTokens);
+            var maximumOutput = Math.Clamp(request.MaximumOutputTokens, catalog.MinOutputTokens, catalog.MaxOutputTokens);
+            var taskLimit = Math.Clamp(request.MaxTasks, parameters.MinimumTasks, parameters.MaximumTasks);
+            var profiles = request.Targets.Where(target => target.SupportsBenchmark).ToDictionary(
+                target => target.SelectionKey,
+                target => BuildProfiles(target, request, Math.Max(1, request.MaxProfilesPerModel), maximumContext, maximumOutput),
+                StringComparer.OrdinalIgnoreCase);
+            return PersistPlanAsync(report, BuildTasks(request).Take(taskLimit), profiles, cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ProviderModelBenchmarkService.PersistCalibrationPlanAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private Task PersistPlanAsync(ProviderModelBenchmarkReport report, IEnumerable<BenchmarkTask> tasks,
         IReadOnlyDictionary<string, IReadOnlyList<BenchmarkProfile>> profiles, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        report.Disposition = ProviderBenchmarkRunDisposition.Running;
-        report.PlannedTasksPerProfile = tasks.Select(task => task.Name).ToList();
-        report.PlannedProfiles = profiles.SelectMany(target => target.Value.Select(profile =>
-            new ProviderBenchmarkPlannedProfile(target.Key, profile.Name, profile.ContextTokens, profile.OutputTokens, profile.OllamaNumGpu)))
-            .ToList();
-        return WriteArchiveAsync(report, BenchmarkEvidencePlanFileName);
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            report.Disposition = ProviderBenchmarkRunDisposition.Running;
+            report.PlannedTasksPerProfile = tasks.Select(task => task.Name).ToList();
+            report.PlannedProfiles = profiles.SelectMany(target => target.Value.Select(profile =>
+                new ProviderBenchmarkPlannedProfile(target.Key, profile.Name, profile.ContextTokens, profile.OutputTokens, profile.OllamaNumGpu)))
+                .ToList();
+            return WriteArchiveAsync(report, BenchmarkEvidencePlanFileName);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ProviderModelBenchmarkService.PersistPlanAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -165,76 +181,92 @@ public sealed partial class ProviderModelBenchmarkService
 
     private async Task<ProviderModelBenchmarkReport?> ReadStoredReportAsync(Guid runId, CancellationToken cancellationToken)
     {
-        var terminal = await ReadArchiveAsync(runId, BenchmarkEvidenceReportFileName, cancellationToken).ConfigureAwait(false);
-        if (terminal is not null)
-            return terminal;
-
-        var plan = await ReadArchiveAsync(runId, BenchmarkEvidencePlanFileName, cancellationToken).ConfigureAwait(false);
-        if (plan is not null && liveSessions.GetSummary(plan.OwningCouncilRunId ?? runId)?.IsRunning != true)
+        try
         {
-            plan.Disposition = ProviderBenchmarkRunDisposition.Interrupted;
-            plan.Warnings.Add("The saved plan has no terminal report. The interruption time and cause are unknown.");
+            var terminal = await ReadArchiveAsync(runId, BenchmarkEvidenceReportFileName, cancellationToken).ConfigureAwait(false);
+            if (terminal is not null)
+                return terminal;
+
+            var plan = await ReadArchiveAsync(runId, BenchmarkEvidencePlanFileName, cancellationToken).ConfigureAwait(false);
+            if (plan is not null && liveSessions.GetSummary(plan.OwningCouncilRunId ?? runId)?.IsRunning != true)
+            {
+                plan.Disposition = ProviderBenchmarkRunDisposition.Interrupted;
+                plan.Warnings.Add("The saved plan has no terminal report. The interruption time and cause are unknown.");
+            }
+            return plan;
         }
-        return plan;
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ProviderModelBenchmarkService.ReadStoredReportAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <inheritdoc />
     public async Task<CouncilSpoolerSnapshot?> LoadStoredTranscriptAsync(Guid runId, CancellationToken cancellationToken = default)
     {
-        if (runId == Guid.Empty || !Directory.Exists(GetRunEvidenceDirectory(runId)))
-            return null;
+        try
+        {
+            if (runId == Guid.Empty || !Directory.Exists(GetRunEvidenceDirectory(runId)))
+                return null;
 
-        var report = await ReadStoredReportAsync(runId, cancellationToken).ConfigureAwait(false);
-        var caseFileCount = 0;
-        if (string.IsNullOrWhiteSpace(report?.LiveTranscript))
-        {
-            foreach (var _ in Directory.EnumerateFiles(GetRunEvidenceDirectory(runId), "task-*.json"))
+            var report = await ReadStoredReportAsync(runId, cancellationToken).ConfigureAwait(false);
+            var caseFileCount = 0;
+            if (string.IsNullOrWhiteSpace(report?.LiveTranscript))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                caseFileCount++;
+                foreach (var _ in Directory.EnumerateFiles(GetRunEvidenceDirectory(runId), "task-*.json"))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    caseFileCount++;
+                }
             }
-        }
-        if (report is null && caseFileCount == 0)
-            return null;
+            if (report is null && caseFileCount == 0)
+                return null;
 
-        var status = report?.Disposition?.ToString() ?? "Unknown";
-        var title = string.IsNullOrWhiteSpace(report?.NutsScenarioName) ? "Provider benchmark" : "NUTS benchmark";
-        var completed = report is not null && report.CompletedAtUtc != default ? report.CompletedAtUtc.UtcDateTime : (DateTime?)null;
-        var started = report?.StartedAtUtc.UtcDateTime ?? default;
-        var transcript = report?.LiveTranscript;
-        if (string.IsNullOrWhiteSpace(transcript))
-        {
-            var evidence = new StringBuilder()
-                .AppendLine($"## {title} evidence")
-                .AppendLine()
-                .AppendLine($"Run `{runId:N}` · **{status}**")
-                .AppendLine()
-                .AppendLine($"- {caseFileCount:N0} saved case evidence files");
-            if (report is not null)
-                evidence.AppendLine($"- {report.Targets.Count:N0} provider routes in the aggregate report");
-            if (report?.EffectiveTargets is { } routes)
-                evidence.AppendLine($"- {routes.Count:N0} planned provider routes");
-            if (report?.PlannedProfiles is { } profiles && report.PlannedTasksPerProfile is { } tasks)
-                evidence.AppendLine($"- {(long)profiles.Count * tasks.Count:N0} planned cases across {profiles.Count:N0} profiles");
-            if (report is not null)
+            var status = report?.Disposition?.ToString() ?? "Unknown";
+            var title = string.IsNullOrWhiteSpace(report?.NutsScenarioName) ? "Provider benchmark" : "NUTS benchmark";
+            var completed = report is not null && report.CompletedAtUtc != default ? report.CompletedAtUtc.UtcDateTime : (DateTime?)null;
+            var started = report?.StartedAtUtc.UtcDateTime ?? default;
+            var transcript = report?.LiveTranscript;
+            if (string.IsNullOrWhiteSpace(transcript))
             {
-                foreach (var warning in report.Warnings.Take(10))
-                    evidence.AppendLine($"- {System.Net.WebUtility.HtmlEncode(warning)}");
+                var evidence = new StringBuilder()
+                    .AppendLine($"## {title} evidence")
+                    .AppendLine()
+                    .AppendLine($"Run `{runId:N}` · **{status}**")
+                    .AppendLine()
+                    .AppendLine($"- {caseFileCount:N0} saved case evidence files");
+                if (report is not null)
+                    evidence.AppendLine($"- {report.Targets.Count:N0} provider routes in the aggregate report");
+                if (report?.EffectiveTargets is { } routes)
+                    evidence.AppendLine($"- {routes.Count:N0} planned provider routes");
+                if (report?.PlannedProfiles is { } profiles && report.PlannedTasksPerProfile is { } tasks)
+                    evidence.AppendLine($"- {(long)profiles.Count * tasks.Count:N0} planned cases across {profiles.Count:N0} profiles");
+                if (report is not null)
+                {
+                    foreach (var warning in report.Warnings.Take(10))
+                        evidence.AppendLine($"- {System.Net.WebUtility.HtmlEncode(warning)}");
+                }
+                evidence.AppendLine().AppendLine("Open saved benchmark audit evidence to inspect provider profiles and individual cases.");
+                transcript = evidence.ToString();
             }
-            evidence.AppendLine().AppendLine("Open saved benchmark audit evidence to inspect provider profiles and individual cases.");
-            transcript = evidence.ToString();
+            return new CouncilSpoolerSnapshot
+            {
+                RunId = runId,
+                StartedAtUtc = started,
+                UpdatedAtUtc = completed ?? started,
+                CompletedAtUtc = completed,
+                IsProviderBenchmark = true,
+                Phase = title,
+                Status = status,
+                FinalAnswer = transcript
+            };
         }
-        return new CouncilSpoolerSnapshot
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            RunId = runId,
-            StartedAtUtc = started,
-            UpdatedAtUtc = completed ?? started,
-            CompletedAtUtc = completed,
-            IsProviderBenchmark = true,
-            Phase = title,
-            Status = status,
-            FinalAnswer = transcript
-        };
+            logger.LogError("ProviderModelBenchmarkService.LoadStoredTranscriptAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <inheritdoc />
@@ -259,6 +291,8 @@ public sealed partial class ProviderModelBenchmarkService
         }
         catch
         {
+            logger.LogError("ProviderModelBenchmarkService.OpenStoredEvidenceExportAsync failed.");
+
             stream.Dispose();
             throw;
         }
@@ -495,15 +529,23 @@ public sealed partial class ProviderModelBenchmarkService
 
     private Task WriteArchiveAsync(ProviderModelBenchmarkReport report, string fileName)
     {
-        var runDirectory = GetRunEvidenceDirectory(report.RunId);
-        Directory.CreateDirectory(runDirectory);
-        var finalPath = Path.Combine(runDirectory, fileName);
-        return WriteJsonAtomicallyAsync(finalPath + $".{Guid.NewGuid():N}.tmp", finalPath, new ProviderModelBenchmarkEvidenceArchive
+        try
         {
-            SchemaVersion = BenchmarkEvidenceSchemaVersion,
-            StoredAtUtc = DateTimeOffset.UtcNow,
-            Report = report
-        });
+            var runDirectory = GetRunEvidenceDirectory(report.RunId);
+            Directory.CreateDirectory(runDirectory);
+            var finalPath = Path.Combine(runDirectory, fileName);
+            return WriteJsonAtomicallyAsync(finalPath + $".{Guid.NewGuid():N}.tmp", finalPath, new ProviderModelBenchmarkEvidenceArchive
+            {
+                SchemaVersion = BenchmarkEvidenceSchemaVersion,
+                StoredAtUtc = DateTimeOffset.UtcNow,
+                Report = report
+            });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ProviderModelBenchmarkService.WriteArchiveAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>

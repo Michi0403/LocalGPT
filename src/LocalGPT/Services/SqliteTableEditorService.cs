@@ -30,18 +30,36 @@ namespace LocalGPT.Services
         public string DatabasePath => databaseOptions.DatabasePath;
 
         /// <inheritdoc />
-        public bool IsLearningJournal(string? tableName) =>
-            string.Equals(tableName, "CouncilLearningEvidence", StringComparison.OrdinalIgnoreCase) ||
+        public bool IsLearningJournal(string? tableName)
+        {
+            try
+            {
+                return string.Equals(tableName, "CouncilLearningEvidence", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(tableName, "CouncilLearningDecisions", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(tableName, "NutsNeuralRecords", StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                logger.LogError("SqliteTableEditorService.IsLearningJournal failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
+        }
 
         private void RequireEditableTable(string tableName)
         {
-            if (string.Equals(tableName, "ScheduledCouncilActivities", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(tableName, "ScheduledReportSources", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("Use the Council scheduler to change planned activities.");
-            if (IsLearningJournal(tableName))
-                throw new InvalidOperationException("Learning receipts and decisions are written through Council and Human Collaboration.");
+            try
+            {
+                if (string.Equals(tableName, "ScheduledCouncilActivities", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(tableName, "ScheduledReportSources", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Use the Council scheduler to change planned activities.");
+                if (IsLearningJournal(tableName))
+                    throw new InvalidOperationException("Learning receipts and decisions are written through Council and Human Collaboration.");
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                logger.LogError("SqliteTableEditorService.RequireEditableTable failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
 
         /// <summary>

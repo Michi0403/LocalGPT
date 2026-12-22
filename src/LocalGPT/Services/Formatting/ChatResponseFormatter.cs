@@ -249,9 +249,20 @@ internal sealed class ChatResponseFormatter(
     }
 
     /// <inheritdoc />
-    public IEnumerable<string> CompleteToolTurn() => activeProtocol == ChatResponseProtocol.Harmony
+    public IEnumerable<string> CompleteToolTurn()
+    {
+        try
+        {
+            return activeProtocol == ChatResponseProtocol.Harmony
         ? CompleteHarmonyContent(finalTurn: false)
         : CompleteTaggedContent();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ChatResponseFormatter.CompleteToolTurn failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>Flushes buffered tags/channels and emits a fallback when the provider supplied thinking without a final answer.</summary>
     /// <returns>The final renderer fragments for the response.</returns>

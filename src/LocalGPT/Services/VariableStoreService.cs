@@ -27,14 +27,22 @@ public sealed class VariableStoreService(
     /// <returns>The t produced by the operation.</returns>
     public async Task<T> GetAsync<T>(string name, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        await databaseInitializer.InitializeAsync(cancellationToken).ConfigureAwait(false);
-        var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        await using var configuredDbAsyncDisposal = db.ConfigureAwait(false);
-        var variable = await db.SystemVariables.AsNoTracking()
-            .SingleOrDefaultAsync(item => item.Name == name, cancellationToken).ConfigureAwait(false)
-            ?? throw new KeyNotFoundException($"Variable '{name}' was not found.");
-        return sqliteUtility.ParseValue<T>(variable.ValueString, variable.DataType, logger);
+        try
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(name);
+            await databaseInitializer.InitializeAsync(cancellationToken).ConfigureAwait(false);
+            var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+            await using var configuredDbAsyncDisposal = db.ConfigureAwait(false);
+            var variable = await db.SystemVariables.AsNoTracking()
+                .SingleOrDefaultAsync(item => item.Name == name, cancellationToken).ConfigureAwait(false)
+                ?? throw new KeyNotFoundException($"Variable '{name}' was not found.");
+            return sqliteUtility.ParseValue<T>(variable.ValueString, variable.DataType, logger);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("VariableStoreService.GetAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -47,21 +55,29 @@ public sealed class VariableStoreService(
     /// <returns>A task that completes when the operation has finished.</returns>
     public async Task SetAsync<T>(string name, T value, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        await databaseInitializer.InitializeAsync(cancellationToken).ConfigureAwait(false);
-        var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        await using var configuredDbAsyncDisposal = db.ConfigureAwait(false);
-        var existing = await db.SystemVariables.SingleOrDefaultAsync(item => item.Name == name, cancellationToken).ConfigureAwait(false);
-        if (existing is null)
+        try
         {
-            existing = new SystemVariable { Name = name };
-            db.SystemVariables.Add(existing);
+            ArgumentException.ThrowIfNullOrWhiteSpace(name);
+            await databaseInitializer.InitializeAsync(cancellationToken).ConfigureAwait(false);
+            var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+            await using var configuredDbAsyncDisposal = db.ConfigureAwait(false);
+            var existing = await db.SystemVariables.SingleOrDefaultAsync(item => item.Name == name, cancellationToken).ConfigureAwait(false);
+            if (existing is null)
+            {
+                existing = new SystemVariable { Name = name };
+                db.SystemVariables.Add(existing);
+            }
+            existing.ValueString = value?.ToString() ?? string.Empty;
+            existing.DataType = typeof(T).FullName;
+            existing.LastUpdated = DateTime.UtcNow;
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            logger.LogInformation("Stored system variable {VariableName}; value omitted from logs.", name);
         }
-        existing.ValueString = value?.ToString() ?? string.Empty;
-        existing.DataType = typeof(T).FullName;
-        existing.LastUpdated = DateTime.UtcNow;
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        logger.LogInformation("Stored system variable {VariableName}; value omitted from logs.", name);
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("VariableStoreService.SetAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>

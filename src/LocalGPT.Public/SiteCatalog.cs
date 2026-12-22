@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 
 namespace LocalGPT.PublicSite;
 
+/// <summary>Describes a public release announcement.</summary>
 internal sealed record Announcement(DateOnly Date, string Title, string Text);
 internal sealed record Change(string Version, string Text, string? Codename = null);
 internal sealed record Download(string Name, string Label, long Bytes, string Sha256, string? Mirror)

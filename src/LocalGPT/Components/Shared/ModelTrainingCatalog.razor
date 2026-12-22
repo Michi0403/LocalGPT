@@ -59,6 +59,7 @@
 <LearningExchangePanel />
 
 @code {
+    /// <summary>Identifies the training option currently under review.</summary>
     private sealed record TrainingOption(string Id, string Label);
 
     private readonly CancellationTokenSource lifetime = new();
@@ -153,7 +154,15 @@
 
     public void Dispose()
     {
-        lifetime.Cancel();
-        lifetime.Dispose();
+        try
+        {
+            lifetime.Cancel();
+            lifetime.Dispose();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ModelTrainingCatalog.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

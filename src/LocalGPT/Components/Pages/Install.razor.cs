@@ -80,7 +80,18 @@ namespace LocalGPT.Components.Pages
     }
 
     private string ActiveInstallSection { get; set; } = "providers";
-    private Task OpenTinyCouncil() => OnInstallSectionChanged("tiny-council");
+    private Task OpenTinyCouncil()
+    {
+        try
+        {
+            return OnInstallSectionChanged("tiny-council");
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("Install.OpenTinyCouncil failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     /// <summary>Keeps the last opt-in CanIRun.ai score results available when the setup-guide tab is unmounted and reopened.</summary>
     /// <value>The last successfully fetched, attributed recommendation rows for this Install page instance.</value>
     private IReadOnlyList<CanIRunModelRecommendation> CanIRunRecommendationCache { get; set; } = [];
@@ -1292,31 +1303,63 @@ namespace LocalGPT.Components.Pages
 
     private void OpenLocalizationEditor(string culture)
     {
-        EditedLocalizationCulture = culture;
-        EditableLocalizationKeys = Localization.GetStrings(culture).Keys
-            .Order(StringComparer.OrdinalIgnoreCase).ToArray();
-        SelectLocalizationKey(null);
+        try
+        {
+            EditedLocalizationCulture = culture;
+            EditableLocalizationKeys = Localization.GetStrings(culture).Keys
+                .Order(StringComparer.OrdinalIgnoreCase).ToArray();
+            SelectLocalizationKey(null);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("Install.OpenLocalizationEditor failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void SelectLocalizationKey(string? key)
     {
-        EditedLocalizationKey = key;
-        OriginalLocalizationText = key is not null &&
-            Localization.GetStrings(EditedLocalizationCulture).TryGetValue(key, out var value)
-                ? value : string.Empty;
-        ResetLocalizationTranslation();
+        try
+        {
+            EditedLocalizationKey = key;
+            OriginalLocalizationText = key is not null &&
+                Localization.GetStrings(EditedLocalizationCulture).TryGetValue(key, out var value)
+                    ? value : string.Empty;
+            ResetLocalizationTranslation();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("Install.SelectLocalizationKey failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void ResetLocalizationTranslation()
     {
-        EditedLocalizationText = OriginalLocalizationText;
-        LocalizationEditStatus = string.Empty;
+        try
+        {
+            EditedLocalizationText = OriginalLocalizationText;
+            LocalizationEditStatus = string.Empty;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("Install.ResetLocalizationTranslation failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void CloseLocalizationEditor()
     {
-        EditedLocalizationCulture = null;
-        SelectLocalizationKey(null);
+        try
+        {
+            EditedLocalizationCulture = null;
+            SelectLocalizationKey(null);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("Install.CloseLocalizationEditor failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task SaveLocalizationTranslationAsync()
@@ -1352,23 +1395,31 @@ namespace LocalGPT.Components.Pages
 
     private async Task RegisterLocalizationCatalogAsync(LocalizationCatalogImportResult imported)
     {
-        LocalizationCatalogs = Localization.GetCatalogs();
-        var catalogDescriptor = LocalizationCatalogs.FirstOrDefault(item =>
-            string.Equals(item.Culture, imported.Culture, StringComparison.OrdinalIgnoreCase));
-        await FeaturePersistence.SaveLocalizationCatalogAsync(new SaveFeatureRecordRequest<LocalizationCatalogRegistration>
+        try
         {
-            UserConfirmed = true,
-            Record = new LocalizationCatalogRegistration
+            LocalizationCatalogs = Localization.GetCatalogs();
+            var catalogDescriptor = LocalizationCatalogs.FirstOrDefault(item =>
+                string.Equals(item.Culture, imported.Culture, StringComparison.OrdinalIgnoreCase));
+            await FeaturePersistence.SaveLocalizationCatalogAsync(new SaveFeatureRecordRequest<LocalizationCatalogRegistration>
             {
-                CultureName = imported.Culture,
-                DisplayName = catalogDescriptor?.DisplayName ?? imported.Culture,
-                CatalogPath = $"user-localization://{imported.Culture}",
-                StringCount = imported.StringCount,
-                MissingBaselineKeyCount = imported.MissingBaselineKeyCount,
-                IsUserOverride = true,
-                IsEnabled = true
-            }
-        }).ConfigureAwait(false);
+                UserConfirmed = true,
+                Record = new LocalizationCatalogRegistration
+                {
+                    CultureName = imported.Culture,
+                    DisplayName = catalogDescriptor?.DisplayName ?? imported.Culture,
+                    CatalogPath = $"user-localization://{imported.Culture}",
+                    StringCount = imported.StringCount,
+                    MissingBaselineKeyCount = imported.MissingBaselineKeyCount,
+                    IsUserOverride = true,
+                    IsEnabled = true
+                }
+            }).ConfigureAwait(false);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("Install.RegisterLocalizationCatalogAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Activates the selected imported culture and reloads Install through the localization controller.</summary>

@@ -37,37 +37,45 @@ public sealed class OrganicAddonManifestService(
     /// <returns>The collection produced by the operation.</returns>
     public IReadOnlyList<OrganicAddonManifest> GetManifests()
     {
-        var manifests = new Dictionary<string, OrganicAddonManifest>(StringComparer.OrdinalIgnoreCase);
-        foreach (var directory in GetManifestDirectories())
+        try
         {
-            if (!Directory.Exists(directory))
-                continue;
-
-            foreach (var path in Directory.EnumerateFiles(directory, "*.json", SearchOption.TopDirectoryOnly)
-                         .OrderBy(value => value, StringComparer.OrdinalIgnoreCase))
+            var manifests = new Dictionary<string, OrganicAddonManifest>(StringComparer.OrdinalIgnoreCase);
+            foreach (var directory in GetManifestDirectories())
             {
-                try
-                {
-                    var manifest = JsonSerializer.Deserialize<OrganicAddonManifest>(File.ReadAllText(path), jsonOptions);
-                    if (manifest is null || string.IsNullOrWhiteSpace(manifest.Key) || string.IsNullOrWhiteSpace(manifest.SourcePeerId))
-                    {
-                        logger.LogWarning("Ignored invalid organic add-on manifest {ManifestPath}.", path);
-                        continue;
-                    }
+                if (!Directory.Exists(directory))
+                    continue;
 
-                    Normalize(manifest);
-                    manifests[manifest.Key] = manifest;
-                }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+                foreach (var path in Directory.EnumerateFiles(directory, "*.json", SearchOption.TopDirectoryOnly)
+                             .OrderBy(value => value, StringComparer.OrdinalIgnoreCase))
                 {
-                    logger.LogWarning(exception, "Could not read organic add-on manifest {ManifestPath}.", path);
+                    try
+                    {
+                        var manifest = JsonSerializer.Deserialize<OrganicAddonManifest>(File.ReadAllText(path), jsonOptions);
+                        if (manifest is null || string.IsNullOrWhiteSpace(manifest.Key) || string.IsNullOrWhiteSpace(manifest.SourcePeerId))
+                        {
+                            logger.LogWarning("Ignored invalid organic add-on manifest {ManifestPath}.", path);
+                            continue;
+                        }
+
+                        Normalize(manifest);
+                        manifests[manifest.Key] = manifest;
+                    }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+                    {
+                        logger.LogWarning(exception, "Could not read organic add-on manifest {ManifestPath}.", path);
+                    }
                 }
             }
-        }
 
-        var result = manifests.Values.OrderBy(item => item.DisplayName, StringComparer.OrdinalIgnoreCase).ToList();
-        logger.LogInformation("Discovered {ManifestCount} offline organic add-on manifest(s).", result.Count);
-        return result;
+            var result = manifests.Values.OrderBy(item => item.DisplayName, StringComparer.OrdinalIgnoreCase).ToList();
+            logger.LogInformation("Discovered {ManifestCount} offline organic add-on manifest(s).", result.Count);
+            return result;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OrganicAddonManifestService.GetManifests failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>

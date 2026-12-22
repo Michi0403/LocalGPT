@@ -254,8 +254,11 @@ public sealed class RuntimePluginService(
     }
 
     /// <inheritdoc />
-    public Task<RuntimePluginBuildResult> BuildPackageAsync(Guid id, bool userConfirmed, CancellationToken cancellationToken = default) =>
-        UpdatePluginAsync(id, userConfirmed, async (db, row, token) =>
+    public Task<RuntimePluginBuildResult> BuildPackageAsync(Guid id, bool userConfirmed, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return UpdatePluginAsync(id, userConfirmed, async (db, row, token) =>
         {
             if (row.Kind != RuntimePluginKind.CompiledAssembly || string.IsNullOrWhiteSpace(row.SourceCode))
                 return PluginResult(id, "SourceRequired", "A .NET plugin with saved C# source is required.");
@@ -272,10 +275,20 @@ public sealed class RuntimePluginService(
             row.LastLoadedAtUtc = null;
             return result;
         }, cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("RuntimePluginService.BuildPackageAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <inheritdoc />
-    public Task<RuntimePluginBuildResult> SignPackageAsync(Guid id, DateTime reviewedAtUtc, bool userConfirmed, CancellationToken cancellationToken = default) =>
-        UpdatePluginAsync(id, userConfirmed, (_, row, _) =>
+    public Task<RuntimePluginBuildResult> SignPackageAsync(Guid id, DateTime reviewedAtUtc, bool userConfirmed, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return UpdatePluginAsync(id, userConfirmed, (_, row, _) =>
         {
             if (row.UpdatedAtUtc != reviewedAtUtc)
                 return Task.FromResult(PluginResult(id, "ReviewRequired", "The plugin changed. Reload the saved definition and review it again."));
@@ -294,10 +307,20 @@ public sealed class RuntimePluginService(
             row.LastBuildMessage = "The exact package and its DXFunction policy were self-signed for this installation.";
             return Task.FromResult(PluginResult(id, "Signed", row.LastBuildMessage, succeeded: true));
         }, cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("RuntimePluginService.SignPackageAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <inheritdoc />
-    public Task<RuntimePluginBuildResult> UnloadAsync(Guid id, bool userConfirmed, CancellationToken cancellationToken = default) =>
-        UpdatePluginAsync(id, userConfirmed, async (_, row, token) =>
+    public Task<RuntimePluginBuildResult> UnloadAsync(Guid id, bool userConfirmed, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return UpdatePluginAsync(id, userConfirmed, async (_, row, token) =>
         {
             await executionHost.UnloadAsync(id, token).ConfigureAwait(false);
             row.LastBuildStatus = "Unloaded";
@@ -305,6 +328,13 @@ public sealed class RuntimePluginService(
             row.LastLoadedAtUtc = null;
             return PluginResult(id, "Unloaded", row.LastBuildMessage, succeeded: true);
         }, cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("RuntimePluginService.UnloadAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task<RuntimePluginBuildResult> UpdatePluginAsync(Guid id, bool userConfirmed,
         Func<LocalGptMemoryDbContext, RuntimePluginDefinition, CancellationToken, Task<RuntimePluginBuildResult>> action,
@@ -343,45 +373,74 @@ public sealed class RuntimePluginService(
         finally { mutations.Release(); }
     }
 
-    private RuntimePluginBuildResult PluginResult(Guid id, string status, string message, bool succeeded = false) =>
-        new() { PluginId = id, Status = status, Message = message, Succeeded = succeeded };
+    private RuntimePluginBuildResult PluginResult(Guid id, string status, string message, bool succeeded = false)
+    {
+        try
+        {
+            return new() { PluginId = id, Status = status, Message = message, Succeeded = succeeded };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("RuntimePluginService.PluginResult failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task<RuntimePluginBuildResult> BuildWebAssemblyAsync(LocalGptMemoryDbContext db,
         RuntimePluginDefinition definition, CancellationToken cancellationToken)
     {
-        var (result, payload) = await webAssemblyHost.BuildAsync(definition, cancellationToken).ConfigureAwait(false);
-        var previousHash = definition.ContentHash;
-        var previousUpdate = definition.UpdatedAtUtc;
-        if (payload is not null)
-            definition.PackagePayloadBase64 = payload;
-        var hash = definitionSupport.HashContent(definition);
-        var updated = DateTime.UtcNow;
-        DateTime? loaded = result.Succeeded ? updated : null;
-        var affected = await db.RuntimePluginDefinitions
-            .Where(item => item.Id == definition.Id && item.UpdatedAtUtc == previousUpdate && item.ContentHash == previousHash)
-            .ExecuteUpdateAsync(setters => setters
-                .SetProperty(item => item.PackagePayloadBase64, definition.PackagePayloadBase64)
-                .SetProperty(item => item.ContentHash, hash)
-                .SetProperty(item => item.LastBuildStatus, result.Status)
-                .SetProperty(item => item.LastBuildMessage, result.Message)
-                .SetProperty(item => item.LastLoadedAtUtc, loaded)
-                .SetProperty(item => item.UpdatedAtUtc, updated), cancellationToken).ConfigureAwait(false);
-        if (affected == 0)
-            return new RuntimePluginBuildResult
-            {
-                PluginId = definition.Id, Status = "DefinitionChanged",
-                Message = "The extension changed during compilation. Review the current definition and build again."
-            };
-        await RefreshAsync(cancellationToken).ConfigureAwait(false);
-        return result;
+        try
+        {
+            var (result, payload) = await webAssemblyHost.BuildAsync(definition, cancellationToken).ConfigureAwait(false);
+            var previousHash = definition.ContentHash;
+            var previousUpdate = definition.UpdatedAtUtc;
+            if (payload is not null)
+                definition.PackagePayloadBase64 = payload;
+            var hash = definitionSupport.HashContent(definition);
+            var updated = DateTime.UtcNow;
+            DateTime? loaded = result.Succeeded ? updated : null;
+            var affected = await db.RuntimePluginDefinitions
+                .Where(item => item.Id == definition.Id && item.UpdatedAtUtc == previousUpdate && item.ContentHash == previousHash)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(item => item.PackagePayloadBase64, definition.PackagePayloadBase64)
+                    .SetProperty(item => item.ContentHash, hash)
+                    .SetProperty(item => item.LastBuildStatus, result.Status)
+                    .SetProperty(item => item.LastBuildMessage, result.Message)
+                    .SetProperty(item => item.LastLoadedAtUtc, loaded)
+                    .SetProperty(item => item.UpdatedAtUtc, updated), cancellationToken).ConfigureAwait(false);
+            if (affected == 0)
+                return new RuntimePluginBuildResult
+                {
+                    PluginId = definition.Id, Status = "DefinitionChanged",
+                    Message = "The extension changed during compilation. Review the current definition and build again."
+                };
+            await RefreshAsync(cancellationToken).ConfigureAwait(false);
+            return result;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("RuntimePluginService.BuildWebAssemblyAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private bool CanInvoke(RuntimePluginDefinition definition) => definition.IsEnabled && (definition.Kind switch
+    private bool CanInvoke(RuntimePluginDefinition definition)
+    {
+        try
+        {
+            return definition.IsEnabled && (definition.Kind switch
     {
         RuntimePluginKind.CompiledAssembly or RuntimePluginKind.CSharpScript => executionHost.IsLoaded(definition.Id),
         RuntimePluginKind.HyperlightWebAssembly => definition.LastBuildStatus == "Loaded",
         _ => definition.LastBuildStatus != "Unloaded"
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("RuntimePluginService.CanInvoke failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Retrieves descriptors as part of the runtime plugin service workflow, applying the service's runtime policy, state management, and diagnostics as required.
@@ -523,14 +582,24 @@ public sealed class RuntimePluginService(
 
     private LocalAiModelInstallation? FindInstalledModel(string installationId)
     {
-        using var scope = scopeFactory.CreateScope();
-        var runtime = scope.ServiceProvider.GetRequiredService<ILocalAiRuntimeService>();
-        return runtime.GetInstalledModels().FirstOrDefault(model => model.InstallationId == installationId);
+        try
+        {
+            using var scope = scopeFactory.CreateScope();
+            var runtime = scope.ServiceProvider.GetRequiredService<ILocalAiRuntimeService>();
+            return runtime.GetInstalledModels().FirstOrDefault(model => model.InstallationId == installationId);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("RuntimePluginService.FindInstalledModel failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <inheritdoc/>
     public RuntimePluginDefinition CreateFileReviewDraft()
     {
+        try
+        {
         using var source = typeof(RuntimePluginService).Assembly.GetManifestResourceStream("LocalGPT.FileReviewPlugin.cs")
             ?? throw new InvalidOperationException("The bundled file review example is unavailable.");
         using var reader = new StreamReader(source);
@@ -562,6 +631,12 @@ public sealed class RuntimePluginService(
                 }
                 """
         };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("RuntimePluginService.CreateFileReviewDraft failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>

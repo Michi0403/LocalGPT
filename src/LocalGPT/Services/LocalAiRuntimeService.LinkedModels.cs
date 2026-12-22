@@ -3,6 +3,7 @@ using System.Text.Json;
 
 namespace LocalGPT.Services;
 
+/// <summary>Resolves model files linked from an existing library.</summary>
 public sealed partial class LocalAiRuntimeService
 {
     // Only the owner's library can nominate external snapshots. Never discover or execute

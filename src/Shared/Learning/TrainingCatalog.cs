@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace LocalGPT.Learning;
 
+/// <summary>Describes a file included in a published training package.</summary>
 internal sealed record TrainingFile(string Name, long Bytes, string Sha256);
 
 internal sealed record TrainingPack(string Id, string Version, string Title, string Scenario, string Format,

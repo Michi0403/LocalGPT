@@ -49,6 +49,7 @@
 </div>
 
 @code {
+    /// <summary>Supplies the scheduled activities displayed in the agenda.</summary>
     [Parameter, EditorRequired] public IReadOnlyList<ActivityEntry> Items { get; set; } = [];
     [Parameter] public bool Inbox { get; set; }
     [Parameter] public Guid? Current { get; set; }

@@ -476,10 +476,20 @@
         report?.Targets.Where(item => item.VerifiedRevisionDigest.Length > 0)
             .Select(item => new LocalGptSelectionOption<string>(item.Model.SelectionKey, item.Model.SelectionKey)).ToList() ?? [];
 
-    private bool CanReviewAdapter(NutsRoleEvidence evidence) =>
-        report?.NutsHeldOutScenarioSha256.Length > 0 && !string.IsNullOrWhiteSpace(adapterBaseKey)
+    private bool CanReviewAdapter(NutsRoleEvidence evidence)
+    {
+        try
+        {
+            return report?.NutsHeldOutScenarioSha256.Length > 0 && !string.IsNullOrWhiteSpace(adapterBaseKey)
         && evidence.ModelSelectionKey != adapterBaseKey && evidence.UnmeasuredCases.Count == 0
         && AdapterBaseOptions.Any(option => option.Value == evidence.ModelSelectionKey);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ProviderModelBenchmarkCouncilPanel.CanReviewAdapter failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     /// <summary>The scenario used for the next NUTS assessment.</summary>
     string nutsScenarioJson = string.Empty;
     string scenarioSaveStatus = string.Empty;
@@ -586,8 +596,19 @@
         }
     }
 
-    private NutsBenchmarkScenario GetEditedScenario() => scenarioEditor?.GetScenario()
+    private NutsBenchmarkScenario GetEditedScenario()
+    {
+        try
+        {
+            return scenarioEditor?.GetScenario()
         ?? throw new ArgumentException("Open the NUTS scenario editor before running or saving the scenario.");
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ProviderModelBenchmarkCouncilPanel.GetEditedScenario failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     /// <summary>
     /// Stores the internal max seconds state used by <see cref="ProviderModelBenchmarkCouncilPanel"/> while executing its surrounding workflow.
     /// </summary>
@@ -827,13 +848,32 @@
 
     private void SelectNutsDefault(NutsRoleEvidence recommendation, bool selected)
     {
-        if (selected)
-            selectedNutsDefaults.Add(recommendation);
-        else
-            selectedNutsDefaults.Remove(recommendation);
+        try
+        {
+            if (selected)
+                selectedNutsDefaults.Add(recommendation);
+            else
+                selectedNutsDefaults.Remove(recommendation);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ProviderModelBenchmarkCouncilPanel.SelectNutsDefault failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private void SelectAllNutsDefaults() => selectedNutsDefaults.UnionWith(assignableNutsDefaults);
+    private void SelectAllNutsDefaults()
+    {
+        try
+        {
+            selectedNutsDefaults.UnionWith(assignableNutsDefaults);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ProviderModelBenchmarkCouncilPanel.SelectAllNutsDefaults failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task RequestNutsApprovalAsync()
     {

@@ -16,8 +16,9 @@ foreach ($path in @($initializationPath, $compatibilityPath, $initialMigrationPa
     }
 }
 
+$hosted = Get-Content -LiteralPath (Join-Path $RepositoryRoot 'src/LocalGPT/Services/Persistence/DatabaseInitializationHostedService.cs') -Raw
 $initialization = Get-Content -LiteralPath $initializationPath -Raw
-$compatibility = Get-Content -LiteralPath $compatibilityPath -Raw
+$compatibility = (Get-ChildItem -LiteralPath (Split-Path -Parent $compatibilityPath) -Filter 'DatabaseMigrationCompatibilityService*.cs' -File | Sort-Object Name | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
 $initial = Get-Content -LiteralPath $initialMigrationPath -Raw
 $architecture = Get-Content -LiteralPath $architecturePath -Raw
 $chatMemory = Get-Content -LiteralPath $chatMemoryPath -Raw
@@ -25,13 +26,18 @@ $databaseLogger = Get-Content -LiteralPath $databaseLoggerPath -Raw
 $databaseLoggerReadiness = Get-Content -LiteralPath $databaseLoggerReadinessPath -Raw
 $program = Get-Content -LiteralPath $programPath -Raw
 $errors = [System.Collections.Generic.List[string]]::new()
+if (!$hosted.Contains('IServiceActivityService serviceActivity') -or !$hosted.Contains('serviceActivity.RecordInformation(') -or
+    $initialization.Contains('IServiceActivityService')) {
+    $errors.Add('Keep activity reporting on the hosted side of database initialization to avoid a logging cycle.')
+}
 
 foreach ($token in @(
     'IDatabaseMigrationCompatibilityService migrationCompatibility',
     'await databaseFileHealth.EnsureHealthyOrRecoverAsync',
     'await migrationCompatibility.PrepareAsync',
     'await db.Database.MigrateAsync',
-    'IServiceActivityService serviceActivity',
+    'await db.Database.GetPendingMigrationsAsync(cancellationToken)',
+    'if (pending.Any())',
     'IDatabaseLoggerReadiness databaseLoggerReadiness',
     'databaseLoggerReadiness.MarkReady()')) {
     if (-not ($initialization.IndexOf($token, [StringComparison]::Ordinal) -ge 0)) {
@@ -40,7 +46,7 @@ foreach ($token in @(
 }
 
 foreach ($token in @(
-    'public sealed class DatabaseMigrationCompatibilityService',
+    'public sealed partial class DatabaseMigrationCompatibilityService',
     'await ClearAbandonedMigrationLockAsync',
     'abandonedMigrationLockAge = TimeSpan.FromMinutes(10)',
     'sourceConnection.BackupDatabase(destinationConnection)',
@@ -157,15 +163,44 @@ if (($chatMemory.IndexOf('conversation.Messages.Clear()', [StringComparison]::Or
 $migrationDirectory = Join-Path $RepositoryRoot 'src/LocalGPT/Migrations'
 $migrationFiles = Get-ChildItem -LiteralPath $migrationDirectory -File -Filter '*.cs' |
     Where-Object { $_.Name -notlike '*.Designer.cs' -and $_.Name -ne 'LocalGptMemoryDbContextModelSnapshot.cs' }
+# EF migrations carry a context, a stable migration identity and an Up implementation.
+# A table signature alone cannot establish that an index or data migration has run.
+$legacy = @(
+    '20260616222639_Initial'
+    '20260711220358_addingGeneralConfigTables'
+    '20260725000000_AddProjectCollaboration'
+    '20260725030000_AddCodeGenerationChangeReviews'
+    '20260725150000_AddChatSessionControl'
+    '20260726000000_AddHumanCollaboration'
+    '20260726001000_AddDeferredDxAiInvocations'
+    '20260726010000_AddDatabaseFirstProjectArchitecture'
+    '20260726133000_AddOrganicSkillsAndHardwareRoutes'
+    '20260726150000_AddCouncilTeamScripting'
+    '20260731152000_AddHumanQuestionFlow'
+    '20260802010000_AddCouncilRuntimeClasses'
+    '20260802020000_AddEmbeddedFirmwareAndWorkspaceEnvironments'
+)
+$signatures = @([regex]::Matches($compatibility, 'new\(\s*"(\d{14}_\w+)"\s*,\s*"[^"]+"\s*,\s*\[\s*(Table|Column)\(') | ForEach-Object { $_.Groups[1].Value })
+foreach ($id in $legacy) {
+    if ($signatures -cnotcontains $id) { $errors.Add("Missing the legacy adoption signature for $id.") }
+}
+foreach ($id in $signatures) {
+    if (@($migrationFiles | Where-Object BaseName -CEQ $id).Count -ne 1) { $errors.Add("No unique EF migration for legacy signature $id.") }
+}
 foreach ($migrationFile in $migrationFiles) {
-    $migrationId = [IO.Path]::GetFileNameWithoutExtension($migrationFile.Name)
-    if (-not ($compatibility.IndexOf('"' + $migrationId + '"', [StringComparison]::Ordinal) -ge 0)) {
-        $errors.Add("Database migration compatibility is missing a verified signature for migration '$migrationId'.")
+    $migrationId = $migrationFile.BaseName
+    $body = [IO.File]::ReadAllText($migrationFile.FullName)
+    $metadata = $body
+    $designer = Join-Path $migrationDirectory ($migrationId + '.Designer.cs')
+    if (Test-Path -LiteralPath $designer -PathType Leaf) { $metadata += [IO.File]::ReadAllText($designer) }
+    if ($metadata -cnotmatch ('\[Migration\("' + [regex]::Escape($migrationId) + '"\)\]') -or
+        $metadata -cnotmatch '\[DbContext\(typeof\(LocalGptMemoryDbContext\)\)\]' -or
+        $body -cnotmatch 'override\s+void\s+Up\s*\(MigrationBuilder\b') {
+        $errors.Add("Missing or mismatched EF migration signature for $migrationId.")
     }
 }
-
 if ($errors.Count -gt 0) {
-    $errors | ForEach-Object { Write-Error $_ }
+    $errors | ForEach-Object { Write-Host $_ }
     exit 1
 }
 

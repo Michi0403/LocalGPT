@@ -96,6 +96,7 @@
 </div>
 
 @code {
+    /// <summary>Receives the plan being edited before it is scheduled.</summary>
     [Parameter, EditorRequired] public CouncilActivityPlan Draft { get; set; } = default!;
     [Parameter] public bool Editing { get; set; }
     [Parameter] public IReadOnlyList<ActivityEntry> Entries { get; set; } = [];
@@ -129,17 +130,25 @@
 
     private void Switch(ScheduledActivityKind kind)
     {
-        if (kind == Draft.Kind) return;
-        Draft.Kind = kind;
-        Draft.CouncilReview = false;
-        Draft.Models.Clear();
-        Draft.Context = ScheduledChatContext.Fresh;
-        Draft.ConversationId = null;
-        Draft.Routes.Clear();
-        Draft.Servers = new() { Mode = McpAccessMode.None };
-        Draft.Function = Draft.PeerId = Draft.CapabilityKey = Draft.SchemaHash = Draft.InputFolder = Draft.OutputFolder = "";
-        Draft.Arguments = "{}";
-        error = "";
+        try
+        {
+            if (kind == Draft.Kind) return;
+            Draft.Kind = kind;
+            Draft.CouncilReview = false;
+            Draft.Models.Clear();
+            Draft.Context = ScheduledChatContext.Fresh;
+            Draft.ConversationId = null;
+            Draft.Routes.Clear();
+            Draft.Servers = new() { Mode = McpAccessMode.None };
+            Draft.Function = Draft.PeerId = Draft.CapabilityKey = Draft.SchemaHash = Draft.InputFolder = Draft.OutputFolder = "";
+            Draft.Arguments = "{}";
+            error = "";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ActivityPlanEditor.Switch failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task SubmitAsync(bool now)

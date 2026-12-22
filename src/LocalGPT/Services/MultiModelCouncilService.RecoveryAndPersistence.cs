@@ -266,6 +266,8 @@ namespace LocalGPT.Services
                 step.SortOrder = result.Steps.Count;
                 if (step.CouncilMembers.Count == 0)
                     step.CouncilMembers = result.ModelNames.ToList();
+                if (step.InputFeedback is { Length: > 0 })
+                    result.Warnings.Add($"LocalGPT Nurse · {step.ModelName} · {step.Role} · {string.Join(", ", step.InputFeedback)}");
                 result.Steps.Add(step);
                 councilSpooler.AddStep(result.RunId, step);
             }

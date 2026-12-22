@@ -35,6 +35,7 @@
 </div>
 
 @code {
+    /// <summary>Provides the models to compare for readiness.</summary>
     [Parameter] public ProviderModelReference[] Models { get; set; } = [];
     [Parameter] public IReadOnlyList<CanIRunModelRecommendation> Recommendations { get; set; } = [];
     private readonly CancellationTokenSource lifetime = new();
@@ -61,5 +62,15 @@
         }
         finally { busy = false; }
     }
-    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+    public void Dispose() {
+        try
+        {
+            lifetime.Cancel(); lifetime.Dispose();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ModelReadiness.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

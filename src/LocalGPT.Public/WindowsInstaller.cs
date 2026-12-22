@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 
 namespace LocalGPT.PublicSite;
 
+/// <summary>Selects the Windows installer offered for a product.</summary>
 internal static class WindowsInstaller
 {
     private static Machine Architecture(string name) => name switch

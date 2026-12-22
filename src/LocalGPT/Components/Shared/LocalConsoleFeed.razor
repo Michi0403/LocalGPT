@@ -54,6 +54,8 @@
         }
         catch (Exception exception)
         {
+            OperationalLoggerFactory.CreateLogger(nameof(LocalConsoleFeed)).LogError("LocalConsoleFeed.OnInitialized failed ({FailureType}).", exception.GetType().Name);
+
             Console.Changed -= OnConsoleChanged;
             throw new InvalidOperationException("Initializing the isolated LocalGPT console feed failed.", exception);
         }
@@ -70,6 +72,8 @@
         }
         catch (Exception exception)
         {
+            OperationalLoggerFactory.CreateLogger(nameof(LocalConsoleFeed)).LogError("LocalConsoleFeed.OnParametersSet failed ({FailureType}).", exception.GetType().Name);
+
             throw new InvalidOperationException("Refreshing the isolated LocalGPT console feed parameters failed.", exception);
         }
     
@@ -139,21 +143,28 @@
     /// <summary>Unsubscribes the isolated feed and cancels any delayed renderer refresh.</summary>
     public void Dispose()
     {
-        Logger.LogDebug("Component method LocalConsoleFeed.Dispose completed.");
         try
         {
-            if (disposed)
-                return;
-            disposed = true;
-            Console.Changed -= OnConsoleChanged;
-            renderCancellation.Cancel();
-            renderCancellation.Dispose();
-            GC.SuppressFinalize(this);
+            Logger.LogDebug("Component method LocalConsoleFeed.Dispose completed.");
+            try
+            {
+                if (disposed)
+                    return;
+                disposed = true;
+                Console.Changed -= OnConsoleChanged;
+                renderCancellation.Cancel();
+                renderCancellation.Dispose();
+                GC.SuppressFinalize(this);
+            }
+            catch (ObjectDisposedException)
+            {
+                // Disposal is idempotent even if the browser circuit tears down concurrently.
+            }
         }
-        catch (ObjectDisposedException)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            // Disposal is idempotent even if the browser circuit tears down concurrently.
+            Logger.LogError("LocalConsoleFeed.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
-    
     }
 }

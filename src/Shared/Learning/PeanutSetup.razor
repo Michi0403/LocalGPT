@@ -108,6 +108,7 @@
 </localgpt-peanut>
 
 @code {
+    /// <summary>Tracks the selected browser installation helper.</summary>
     private string Helper => Website ? "Peanut" : "Taco";
     [Parameter] public bool Website { get; set; }
     [Parameter] public string Version { get; set; } = "";

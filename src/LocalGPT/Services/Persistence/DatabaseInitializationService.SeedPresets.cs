@@ -62,20 +62,31 @@ public sealed partial class DatabaseInitializationService
 
     private bool MatchesShippedPreset(CouncilModelPreset row, CouncilModelPreset previous)
     {
-        if (row.ModelRoutesJson != previous.ModelRoutesJson)
-            return false;
+        try
+        {
+            if (row.ModelRoutesJson != previous.ModelRoutesJson)
+                return false;
 
-        return row.Description == previous.Description && row.ModelNamesJson == previous.ModelNamesJson
-            && row.MaxOutputTokens == previous.MaxOutputTokens && row.MaxContextTokens == previous.MaxContextTokens
-            && row.MaxParallelModels == previous.MaxParallelModels
-            && row.AllowParallelHardwareRoads == previous.AllowParallelHardwareRoads && row.IncludeMemory == previous.IncludeMemory
-            && row.CreateProjectPerRun == previous.CreateProjectPerRun && row.GenerateArtifacts == previous.GenerateArtifacts
-            && row.OllamaNumGpu == previous.OllamaNumGpu && row.IsUserApproved == previous.IsUserApproved;
+            return row.Description == previous.Description && row.ModelNamesJson == previous.ModelNamesJson
+                && row.MaxOutputTokens == previous.MaxOutputTokens && row.MaxContextTokens == previous.MaxContextTokens
+                && row.MaxParallelModels == previous.MaxParallelModels
+                && row.AllowParallelHardwareRoads == previous.AllowParallelHardwareRoads && row.IncludeMemory == previous.IncludeMemory
+                && row.CreateProjectPerRun == previous.CreateProjectPerRun && row.GenerateArtifacts == previous.GenerateArtifacts
+                && row.OllamaNumGpu == previous.OllamaNumGpu && row.IsUserApproved == previous.IsUserApproved;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DatabaseInitializationService.MatchesShippedPreset failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Builds presets whose budgets apply to the models selected by the operator.</summary>
-    private CouncilModelPreset[] CreateDefaultCouncilModelPresets() =>
-    [
+    private CouncilModelPreset[] CreateDefaultCouncilModelPresets()
+    {
+        try
+        {
+            return [
         BuildModelNeutralPreset("Reactive ASCII Gameplay", "Low-latency settings for in-chat runtime games.", 3072, 16384, 1, includeMemory: false, createProjectPerRun: false),
         BuildModelNeutralPreset("Adaptive Mixed Hardware Council", "General Council settings for mixed hardware.", 4096, 16384, 1, isDefault: true),
         BuildModelNeutralPreset("Learning Round", "Settings for knowledge and memory maintenance.", 4096, 16384, 1),
@@ -84,10 +95,21 @@ public sealed partial class DatabaseInitializationService
         BuildModelNeutralPreset("Code Curator Council", "Settings for implementation and independent code review.", 4096, 32768, 1),
         BuildModelNeutralPreset("Benchmark Candidate Pool", "Serial execution settings for the selected benchmark candidates.", 4096, 32768, 1, includeMemory: false, createProjectPerRun: false)
     ];
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DatabaseInitializationService.CreateDefaultCouncilModelPresets failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private CouncilModelPreset BuildModelNeutralPreset(
         string name, string description, int maxOutputTokens, int maxContextTokens, int maxParallel,
-        bool isDefault = false, bool includeMemory = true, bool createProjectPerRun = true) => new()
+        bool isDefault = false, bool includeMemory = true, bool createProjectPerRun = true)
+    {
+        try
+        {
+            return new()
     {
         Name = name,
         Description = description,
@@ -105,6 +127,13 @@ public sealed partial class DatabaseInitializationService
         CreatedAtUtc = DateTime.UtcNow,
         UpdatedAtUtc = DateTime.UtcNow
     };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DatabaseInitializationService.BuildModelNeutralPreset failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>Reconstructs legacy shipped presets for comparison with existing rows during seed evolution.</summary>
     private CouncilModelPreset[] CreateDefaultCouncilModelPresets(bool bounded)

@@ -3,6 +3,7 @@ using LocalGPT.PublicSite;
 
 namespace LocalGPT.Services.Benchmarking;
 
+/// <summary>Describes the browser capability evidence available for a model.</summary>
 public sealed partial class ModelReadinessService
 {
     internal sealed record BrowserGuide(string Fingerprints, string Route, string Summary,
@@ -10,20 +11,49 @@ public sealed partial class ModelReadinessService
 
     internal IReadOnlyList<Specialist> Specialists()
     {
-        _ = BrowserGuides();
-        return specialists;
+        try
+        {
+            _ = BrowserGuides();
+            return specialists;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ModelReadinessService.Specialists failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private IReadOnlyList<Specialist> specialists = [];
     internal string[] CalibrationTasks { get; private set; } = [];
     internal CouncilSnapshot? Results { get; private set; }
 
-    internal string RoleTitle(string key) => key.Split('/', 3).Last();
+    internal string RoleTitle(string key)
+    {
+        try
+        {
+            return key.Split('/', 3).Last();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ModelReadinessService.RoleTitle failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    internal CouncilRow[] MatchingRows(CouncilSnapshot results, string? filter) =>
-        results.Models.Where(r => string.IsNullOrWhiteSpace(filter) ||
+    internal CouncilRow[] MatchingRows(CouncilSnapshot results, string? filter)
+    {
+        try
+        {
+            return results.Models.Where(r => string.IsNullOrWhiteSpace(filter) ||
             r.Model.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase) ||
             r.Platform.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ModelReadinessService.MatchingRows failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     internal async Task<string> RefreshGridAsync(CancellationToken token)
     {
@@ -51,14 +81,22 @@ public sealed partial class ModelReadinessService
 
     private void ReadSpecialists(CouncilSnapshot results)
     {
-        Results = results;
-        if (results.Tasks is not { Length: > 0 } tasks || results.Settings is not { Length: > 0 } settings) return;
-        CalibrationTasks = tasks.Select(t => t.Name).ToArray();
-        specialists = results.Models.Where(r => r.Calibration != null && r.Recovery == null)
-            .Select(r => new Specialist(r.Model, r.Platform, r.Calibration!.TaskOutcomes
-                .Select((marks, index) => (marks, index))
-                .Where(x => x.marks.Length == settings.Length && x.marks.All(c => c == '0'))
-                .Select(x => tasks[x.index].Name).ToArray(), settings.Length, r.Calibration!.TaskOutcomes)).ToArray();
+        try
+        {
+            Results = results;
+            if (results.Tasks is not { Length: > 0 } tasks || results.Settings is not { Length: > 0 } settings) return;
+            CalibrationTasks = tasks.Select(t => t.Name).ToArray();
+            specialists = results.Models.Where(r => r.Calibration != null && r.Recovery == null)
+                .Select(r => new Specialist(r.Model, r.Platform, r.Calibration!.TaskOutcomes
+                    .Select((marks, index) => (marks, index))
+                    .Where(x => x.marks.Length == settings.Length && x.marks.All(c => c == '0'))
+                    .Select(x => tasks[x.index].Name).ToArray(), settings.Length, r.Calibration!.TaskOutcomes)).ToArray();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ModelReadinessService.ReadSpecialists failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private IReadOnlyList<BrowserGuide>? browserGuides;

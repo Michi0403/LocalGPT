@@ -5,7 +5,7 @@ using LocalGPT.Interfaces;
 namespace LocalGPT.Services;
 
 /// <summary>Windows shell resolution and process-control semantics for the shared LocalGPT ASCII console.</summary>
-public sealed class WindowsLocalConsolePlatformService : ILocalConsolePlatformService
+public sealed class WindowsLocalConsolePlatformService(ILogger<WindowsLocalConsolePlatformService> diagnosticLogger) : ILocalConsolePlatformService
 {
     /// <summary>
     /// Retrieves available shells as part of the windows local console platform service workflow, applying the service's runtime policy, state management, and diagnostics as required.
@@ -31,7 +31,7 @@ public sealed class WindowsLocalConsolePlatformService : ILocalConsolePlatformSe
         }
         catch (Exception exception)
         {
-            Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(WindowsLocalConsolePlatformService), nameof(GetAvailableShells), exception);
+            diagnosticLogger.LogError("WindowsLocalConsolePlatformService.GetAvailableShells failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -48,7 +48,7 @@ public sealed class WindowsLocalConsolePlatformService : ILocalConsolePlatformSe
         }
         catch (Exception exception)
         {
-            Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(WindowsLocalConsolePlatformService), nameof(ResolveShell), exception);
+            diagnosticLogger.LogError("WindowsLocalConsolePlatformService.ResolveShell failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -78,7 +78,7 @@ public sealed class WindowsLocalConsolePlatformService : ILocalConsolePlatformSe
         }
         catch (Exception exception)
         {
-            Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(WindowsLocalConsolePlatformService), nameof(CreateShellCommand), exception);
+            diagnosticLogger.LogError("WindowsLocalConsolePlatformService.CreateShellCommand failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -106,7 +106,7 @@ public sealed class WindowsLocalConsolePlatformService : ILocalConsolePlatformSe
         }
         catch (Exception exception)
         {
-            Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(WindowsLocalConsolePlatformService), nameof(CreatePowerShellScriptCommand), exception);
+            diagnosticLogger.LogError("WindowsLocalConsolePlatformService.CreatePowerShellScriptCommand failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -130,7 +130,7 @@ public sealed class WindowsLocalConsolePlatformService : ILocalConsolePlatformSe
         }
         catch (Exception exception)
         {
-            Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(WindowsLocalConsolePlatformService), nameof(SendSignalAsync), exception);
+            diagnosticLogger.LogError("WindowsLocalConsolePlatformService.SendSignalAsync failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -146,7 +146,7 @@ public sealed class WindowsLocalConsolePlatformService : ILocalConsolePlatformSe
         }
         catch (Exception exception)
         {
-            Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(WindowsLocalConsolePlatformService), nameof(FormatDisplayArgument), exception);
+            diagnosticLogger.LogError("WindowsLocalConsolePlatformService.FormatDisplayArgument failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -172,7 +172,7 @@ public sealed class WindowsLocalConsolePlatformService : ILocalConsolePlatformSe
         }
         catch (Exception exception)
         {
-            Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(WindowsLocalConsolePlatformService), nameof(Create), exception);
+            diagnosticLogger.LogError("WindowsLocalConsolePlatformService.Create failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -197,7 +197,7 @@ public sealed class WindowsLocalConsolePlatformService : ILocalConsolePlatformSe
         }
         catch (Exception exception)
         {
-            Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(WindowsLocalConsolePlatformService), nameof(ResolvePowerShellExecutable), exception);
+            diagnosticLogger.LogError("WindowsLocalConsolePlatformService.ResolvePowerShellExecutable failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -214,7 +214,7 @@ public sealed class WindowsLocalConsolePlatformService : ILocalConsolePlatformSe
         }
         catch (Exception exception)
         {
-            Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(WindowsLocalConsolePlatformService), nameof(RequireExecutable), exception);
+            diagnosticLogger.LogError("WindowsLocalConsolePlatformService.RequireExecutable failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -237,7 +237,7 @@ public sealed class WindowsLocalConsolePlatformService : ILocalConsolePlatformSe
         }
         catch (Exception exception)
         {
-            Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(WindowsLocalConsolePlatformService), nameof(FindExecutableOnPath), exception);
+            diagnosticLogger.LogError("WindowsLocalConsolePlatformService.FindExecutableOnPath failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -259,7 +259,7 @@ public sealed class WindowsLocalConsolePlatformService : ILocalConsolePlatformSe
         }
         catch (Exception exception)
         {
-            Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(WindowsLocalConsolePlatformService), nameof(AddIfAvailable), exception);
+            diagnosticLogger.LogError("WindowsLocalConsolePlatformService.AddIfAvailable failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -279,7 +279,7 @@ public sealed class WindowsLocalConsolePlatformService : ILocalConsolePlatformSe
         }
         catch (Exception exception)
         {
-            Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(WindowsLocalConsolePlatformService), nameof(CreateDescriptor), exception);
+            diagnosticLogger.LogError("WindowsLocalConsolePlatformService.CreateDescriptor failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -294,14 +294,14 @@ public sealed class WindowsLocalConsolePlatformService : ILocalConsolePlatformSe
         }
         catch (Exception exception)
         {
-            Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(WindowsLocalConsolePlatformService), nameof(GetSupportedSignals), exception);
+            diagnosticLogger.LogError("WindowsLocalConsolePlatformService.GetSupportedSignals failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
 }
 
 /// <summary>Unix/macOS/Linux shell resolution and POSIX signal delivery for the shared LocalGPT ASCII console.</summary>
-public sealed class UnixLocalConsolePlatformService : ILocalConsolePlatformService
+public sealed class UnixLocalConsolePlatformService(ILogger<UnixLocalConsolePlatformService> diagnosticLogger) : ILocalConsolePlatformService
 {
     /// <summary>
     /// Retrieves available shells as part of the unix local console platform service workflow, applying the service's runtime policy, state management, and diagnostics as required.
@@ -327,7 +327,7 @@ public sealed class UnixLocalConsolePlatformService : ILocalConsolePlatformServi
         }
         catch (Exception exception)
         {
-            Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(UnixLocalConsolePlatformService), nameof(GetAvailableShells), exception);
+            diagnosticLogger.LogError("UnixLocalConsolePlatformService.GetAvailableShells failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -361,7 +361,7 @@ public sealed class UnixLocalConsolePlatformService : ILocalConsolePlatformServi
         }
         catch (Exception exception)
         {
-            Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(UnixLocalConsolePlatformService), nameof(ResolveShell), exception);
+            diagnosticLogger.LogError("UnixLocalConsolePlatformService.ResolveShell failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -388,7 +388,7 @@ public sealed class UnixLocalConsolePlatformService : ILocalConsolePlatformServi
         }
         catch (Exception exception)
         {
-            Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(UnixLocalConsolePlatformService), nameof(CreateShellCommand), exception);
+            diagnosticLogger.LogError("UnixLocalConsolePlatformService.CreateShellCommand failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -409,7 +409,7 @@ public sealed class UnixLocalConsolePlatformService : ILocalConsolePlatformServi
         }
         catch (Exception exception)
         {
-            Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(UnixLocalConsolePlatformService), nameof(CreatePowerShellScriptCommand), exception);
+            diagnosticLogger.LogError("UnixLocalConsolePlatformService.CreatePowerShellScriptCommand failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -455,7 +455,7 @@ public sealed class UnixLocalConsolePlatformService : ILocalConsolePlatformServi
         }
         catch (Exception exception)
         {
-            Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(UnixLocalConsolePlatformService), nameof(SendSignalAsync), exception);
+            diagnosticLogger.LogError("UnixLocalConsolePlatformService.SendSignalAsync failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -471,7 +471,7 @@ public sealed class UnixLocalConsolePlatformService : ILocalConsolePlatformServi
         }
         catch (Exception exception)
         {
-            Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(UnixLocalConsolePlatformService), nameof(FormatDisplayArgument), exception);
+            diagnosticLogger.LogError("UnixLocalConsolePlatformService.FormatDisplayArgument failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -497,7 +497,7 @@ public sealed class UnixLocalConsolePlatformService : ILocalConsolePlatformServi
         }
         catch (Exception exception)
         {
-            Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(UnixLocalConsolePlatformService), nameof(Create), exception);
+            diagnosticLogger.LogError("UnixLocalConsolePlatformService.Create failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -520,7 +520,7 @@ public sealed class UnixLocalConsolePlatformService : ILocalConsolePlatformServi
         }
         catch (Exception exception)
         {
-            Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(UnixLocalConsolePlatformService), nameof(ResolveShellExecutable), exception);
+            diagnosticLogger.LogError("UnixLocalConsolePlatformService.ResolveShellExecutable failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -537,7 +537,7 @@ public sealed class UnixLocalConsolePlatformService : ILocalConsolePlatformServi
         }
         catch (Exception exception)
         {
-            Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(UnixLocalConsolePlatformService), nameof(RequireExecutable), exception);
+            diagnosticLogger.LogError("UnixLocalConsolePlatformService.RequireExecutable failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -573,7 +573,7 @@ public sealed class UnixLocalConsolePlatformService : ILocalConsolePlatformServi
         }
         catch (Exception exception)
         {
-            Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(UnixLocalConsolePlatformService), nameof(FindExecutable), exception);
+            diagnosticLogger.LogError("UnixLocalConsolePlatformService.FindExecutable failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -594,7 +594,7 @@ public sealed class UnixLocalConsolePlatformService : ILocalConsolePlatformServi
         }
         catch (Exception exception)
         {
-            Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(UnixLocalConsolePlatformService), nameof(AddIfAvailable), exception);
+            diagnosticLogger.LogError("UnixLocalConsolePlatformService.AddIfAvailable failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -614,7 +614,7 @@ public sealed class UnixLocalConsolePlatformService : ILocalConsolePlatformServi
         }
         catch (Exception exception)
         {
-            Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(UnixLocalConsolePlatformService), nameof(CreateDescriptor), exception);
+            diagnosticLogger.LogError("UnixLocalConsolePlatformService.CreateDescriptor failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -629,7 +629,7 @@ public sealed class UnixLocalConsolePlatformService : ILocalConsolePlatformServi
         }
         catch (Exception exception)
         {
-            Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(UnixLocalConsolePlatformService), nameof(GetSupportedSignals), exception);
+            diagnosticLogger.LogError("UnixLocalConsolePlatformService.GetSupportedSignals failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }

@@ -22,85 +22,127 @@ public sealed partial class AcornWorkbookPolicy
         Preserve the user's exact worksheet name, including spaces and capitalization. Use the user request's actual values. Return the JSON alone. The application handles the editor, tool calls and approvals.
         """;
 
-    internal string Hash(JsonElement value) =>
-        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
+    internal string Hash(JsonElement value)
+    {
+        try
+        {
+            return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("AcornWorkbookPolicy.Hash failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     internal bool SupportsWorkbook(OneWireCapabilityDescriptor capability)
     {
         try
         {
-            using var schema = JsonDocument.Parse(capability.ParameterSchemaJson);
-            return schema.RootElement.ValueKind == JsonValueKind.Object &&
-                schema.RootElement.TryGetProperty("properties", out var properties) &&
-                properties.ValueKind == JsonValueKind.Object && properties.TryGetProperty("workbook", out _);
+            try
+            {
+                using var schema = JsonDocument.Parse(capability.ParameterSchemaJson);
+                return schema.RootElement.ValueKind == JsonValueKind.Object &&
+                    schema.RootElement.TryGetProperty("properties", out var properties) &&
+                    properties.ValueKind == JsonValueKind.Object && properties.TryGetProperty("workbook", out _);
+            }
+            catch (Exception error) when (error is JsonException or InvalidOperationException)
+            {
+                return false;
+            }
         }
-        catch (Exception error) when (error is JsonException or InvalidOperationException)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            return false;
+            diagnosticLogger.LogError("AcornWorkbookPolicy.SupportsWorkbook failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
     internal AcornDecision Decide(Guid operationId, string peerId, JsonElement workbook)
     {
-        if (!TryMeasureWorksheet(workbook, out var expected))
-            throw new InvalidDataException("A verified workbook requires supported typed rows and numeric SUM ranges.");
-        var contract = new AcornDeliveryContract(operationId, PublisherDocumentDeliveryStore.Capability, peerId, Verifier, Hash(workbook))
+        try
         {
-            ExpectedWorksheetSha256 = expected
-        };
-        return new(operationId, Revision, "construct", "native-workbook",
-            "Build the approved workbook in PublisherStudio. Reopen the returned XLSX and check its cells and totals in LocalGPT.",
-            contract, 1);
+            if (!TryMeasureWorksheet(workbook, out var expected))
+                throw new InvalidDataException("A verified workbook requires supported typed rows and numeric SUM ranges.");
+            var contract = new AcornDeliveryContract(operationId, PublisherDocumentDeliveryStore.Capability, peerId, Verifier, Hash(workbook))
+            {
+                ExpectedWorksheetSha256 = expected
+            };
+            return new(operationId, Revision, "construct", "native-workbook",
+                "Build the approved workbook in PublisherStudio. Reopen the returned XLSX and check its cells and totals in LocalGPT.",
+                contract, 1);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("AcornWorkbookPolicy.Decide failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     internal bool TryReadResultCandidate(MultiModelCouncilResult result, out JsonElement workbook)
     {
-        var answer = result.FinalAnswer.Trim();
-        if (TryReadCandidate(answer, out workbook))
-            return true;
+        try
+        {
+            var answer = result.FinalAnswer.Trim();
+            if (TryReadCandidate(answer, out workbook))
+                return true;
 
-        // Only undo presentation encoding when a successful provider step supplied this exact final answer.
-        // A raw cell may intentionally contain entity-like text, which must survive unchanged.
-        return result.Steps.Any(step => step.VisibleContentHtmlEncoded && string.IsNullOrWhiteSpace(step.Error) &&
-                string.Equals(step.VisibleContent.Trim(), answer, StringComparison.Ordinal)) &&
-            TryReadCandidate(WebUtility.HtmlDecode(answer), out workbook);
+            // Only undo presentation encoding when a successful provider step supplied this exact final answer.
+            // A raw cell may intentionally contain entity-like text, which must survive unchanged.
+            return result.Steps.Any(step => step.VisibleContentHtmlEncoded && string.IsNullOrWhiteSpace(step.Error) &&
+                    string.Equals(step.VisibleContent.Trim(), answer, StringComparison.Ordinal)) &&
+                TryReadCandidate(WebUtility.HtmlDecode(answer), out workbook);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("AcornWorkbookPolicy.TryReadResultCandidate failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     internal bool TryReadCandidate(string? answer, out JsonElement workbook)
     {
-        workbook = default;
-        if (string.IsNullOrWhiteSpace(answer))
-            return false;
-        var text = answer.Trim();
-        if (text.StartsWith("```", StringComparison.Ordinal))
-        {
-            var firstLineEnd = text.IndexOf('\n');
-            var lastLineStart = text.LastIndexOf('\n');
-            if (firstLineEnd < 3 || lastLineStart <= firstLineEnd ||
-                text[(lastLineStart + 1)..].Trim() != "```")
-                return false;
-            var language = text[3..firstLineEnd].Trim();
-            if (language.Length != 0 && !language.Equals("json", StringComparison.OrdinalIgnoreCase))
-                return false;
-            text = text[(firstLineEnd + 1)..lastLineStart];
-        }
-
         try
         {
-            using var parsed = JsonDocument.Parse(text, new JsonDocumentOptions { MaxDepth = 8, AllowDuplicateProperties = false });
-            var candidate = parsed.RootElement;
-            if (candidate.ValueKind != JsonValueKind.Object || candidate.EnumerateObject().Count() != 2 ||
-                !candidate.TryGetProperty("sheetName", out var name) || name.ValueKind != JsonValueKind.String ||
-                string.IsNullOrWhiteSpace(name.GetString()) || !candidate.TryGetProperty("rows", out var rows) ||
-                rows.ValueKind != JsonValueKind.Array || rows.GetArrayLength() is < 1 or > 256 ||
-                rows.EnumerateArray().Any(row => row.ValueKind != JsonValueKind.Array || row.GetArrayLength() is < 1 or > 64))
+            workbook = default;
+            if (string.IsNullOrWhiteSpace(answer))
                 return false;
-            workbook = candidate.Clone();
-            return true;
+            var text = answer.Trim();
+            if (text.StartsWith("```", StringComparison.Ordinal))
+            {
+                var firstLineEnd = text.IndexOf('\n');
+                var lastLineStart = text.LastIndexOf('\n');
+                if (firstLineEnd < 3 || lastLineStart <= firstLineEnd ||
+                    text[(lastLineStart + 1)..].Trim() != "```")
+                    return false;
+                var language = text[3..firstLineEnd].Trim();
+                if (language.Length != 0 && !language.Equals("json", StringComparison.OrdinalIgnoreCase))
+                    return false;
+                text = text[(firstLineEnd + 1)..lastLineStart];
+            }
+
+            try
+            {
+                using var parsed = JsonDocument.Parse(text, new JsonDocumentOptions { MaxDepth = 8, AllowDuplicateProperties = false });
+                var candidate = parsed.RootElement;
+                if (candidate.ValueKind != JsonValueKind.Object || candidate.EnumerateObject().Count() != 2 ||
+                    !candidate.TryGetProperty("sheetName", out var name) || name.ValueKind != JsonValueKind.String ||
+                    string.IsNullOrWhiteSpace(name.GetString()) || !candidate.TryGetProperty("rows", out var rows) ||
+                    rows.ValueKind != JsonValueKind.Array || rows.GetArrayLength() is < 1 or > 256 ||
+                    rows.EnumerateArray().Any(row => row.ValueKind != JsonValueKind.Array || row.GetArrayLength() is < 1 or > 64))
+                    return false;
+                workbook = candidate.Clone();
+                return true;
+            }
+            catch (JsonException)
+            {
+                return false;
+            }
         }
-        catch (JsonException)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            return false;
+            diagnosticLogger.LogError("AcornWorkbookPolicy.TryReadCandidate failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
@@ -108,144 +150,187 @@ public sealed partial class AcornWorkbookPolicy
     // the final name before the first approval, input hash or delivery is created.
     internal bool TryBindWorksheetName(JsonElement context, JsonElement proposed, out JsonElement workbook)
     {
-        workbook = proposed;
-        var replace = context.TryGetProperty("ExactWorksheetName", out var value);
-        if (replace && (value.ValueKind != JsonValueKind.String ||
-            context.EnumerateObject().Count(p => p.NameEquals("ExactWorksheetName")) != 1))
-            return false;
         try
         {
-            var name = (replace ? value : proposed.GetProperty("sheetName")).GetString()!;
-            if (string.IsNullOrWhiteSpace(name) || name.Length > 31 || name.StartsWith('\'') || name.EndsWith('\'') ||
-                name.IndexOfAny(['\\', '/', '?', ':', '*', '[', ']']) >= 0 || name.Any(char.IsControl))
+            workbook = proposed;
+            var replace = context.TryGetProperty("ExactWorksheetName", out var value);
+            if (replace && (value.ValueKind != JsonValueKind.String ||
+                context.EnumerateObject().Count(p => p.NameEquals("ExactWorksheetName")) != 1))
                 return false;
-            XmlConvert.VerifyXmlChars(name);
-            if (replace)
-                workbook = JsonSerializer.SerializeToElement(new { sheetName = name, rows = proposed.GetProperty("rows") });
-            return true;
+            try
+            {
+                var name = (replace ? value : proposed.GetProperty("sheetName")).GetString()!;
+                if (string.IsNullOrWhiteSpace(name) || name.Length > 31 || name.StartsWith('\'') || name.EndsWith('\'') ||
+                    name.IndexOfAny(['\\', '/', '?', ':', '*', '[', ']']) >= 0 || name.Any(char.IsControl))
+                    return false;
+                XmlConvert.VerifyXmlChars(name);
+                if (replace)
+                    workbook = JsonSerializer.SerializeToElement(new { sheetName = name, rows = proposed.GetProperty("rows") });
+                return true;
+            }
+            catch (Exception error) when (error is XmlException or InvalidOperationException or JsonException)
+            {
+                return false;
+            }
         }
-        catch (Exception error) when (error is XmlException or InvalidOperationException or JsonException)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            return false;
+            diagnosticLogger.LogError("AcornWorkbookPolicy.TryBindWorksheetName failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
     // Keep the proposal-envelope learning verdict separate. Only request approval for inputs
     // the typed-v1 receiver can construct. PublisherStudio still builds and verifies the file.
-    internal bool CanSubmitCells(JsonElement workbook) => TryMeasureWorksheet(workbook, out _);
+    internal bool CanSubmitCells(JsonElement workbook)
+    {
+        try
+        {
+            return TryMeasureWorksheet(workbook, out _);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("AcornWorkbookPolicy.CanSubmitCells failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     internal bool TryMeasureWorksheet(JsonElement workbook, out string? digest)
     {
-        digest = null;
-        if (workbook.ValueKind != JsonValueKind.Object || workbook.EnumerateObject().Count() != 2 ||
-            !workbook.TryGetProperty("sheetName", out var name) || name.ValueKind != JsonValueKind.String ||
-            !workbook.TryGetProperty("rows", out var table) || table.ValueKind != JsonValueKind.Array ||
-            table.GetArrayLength() is < 1 or > 256)
-            return false;
-        var rows = table.EnumerateArray().ToArray();
-        if (rows.Any(row => row.ValueKind != JsonValueKind.Array || row.GetArrayLength() is < 1 or > 64) ||
-            rows.Sum(row => row.GetArrayLength()) > 8192)
-            return false;
-        // Index only the bounded rows. JsonElement array lookups scan nested objects.
-        var cells = rows.Select(row => row.EnumerateArray().ToArray()).ToArray();
-        var usable = false;
         try
         {
-            using var sheet = new WorksheetDigest(name.GetString()!, rows.Length, cells.Max(row => row.Length));
-            for (var y = 0; y < cells.Length; y++)
-            for (var x = 0; x < cells[y].Length; x++)
-            {
-                var cell = cells[y][x];
-                if (cell.ValueKind == JsonValueKind.Null) continue;
-                var address = Address(y + 1, x + 1);
-                switch (cell.ValueKind)
-                {
-                    case JsonValueKind.String:
-                        var text = cell.GetString()!;
-                        if (text.Length > 32767)
-                            return false;
-                        XmlConvert.VerifyXmlChars(text);
-                        usable |= !string.IsNullOrWhiteSpace(text);
-                        sheet.Append(address, "inlineStr", text);
-                        break;
-                    case JsonValueKind.True:
-                    case JsonValueKind.False:
-                        usable = true;
-                        sheet.Append(address, "b", cell.GetBoolean() ? "1" : "0");
-                        break;
-                    case JsonValueKind.Number:
-                        if (!cell.TryGetDecimal(out var number) || !FitsExcel(number))
-                            return false;
-                        usable = true;
-                        sheet.Append(address, "n", ExcelNumber(number));
-                        break;
-                    case JsonValueKind.Object:
-                        if (cell.EnumerateObject().Count() != 1 || !cell.TryGetProperty("sum", out var sum) ||
-                            sum.ValueKind != JsonValueKind.String || !TryTotal(sum.GetString()!, cells, out var total))
-                            return false;
-                        sheet.Append(address, "n", ExcelNumber(total), $"SUM({sum.GetString()})");
-                        break;
-                    default:
-                        return false;
-                }
-            }
-            if (usable) digest = sheet.Finish();
-            return usable;
-        }
-        catch (Exception error) when (error is XmlException or InvalidOperationException or OverflowException)
-        {
-            return false;
-        }
-
-        string ExcelNumber(decimal value) => ((double)value).ToString("G15", CultureInfo.InvariantCulture);
-
-        bool FitsExcel(decimal value) =>
-            decimal.TryParse(ExcelNumber(value), NumberStyles.Float,
-                CultureInfo.InvariantCulture, out var saved) && saved == value;
-
-        bool TryTotal(string range, JsonElement[][] rows, out decimal total)
-        {
-            total = 0m;
-            var split = range.IndexOf(':');
-            if (split < 0 || range.Length > 11 ||
-                !TryAddress(range.AsSpan(0, split), out var top, out var left) ||
-                !TryAddress(range.AsSpan(split + 1), out var bottom, out var right) ||
-                top > bottom || left > right || bottom > rows.Length)
+            digest = null;
+            if (workbook.ValueKind != JsonValueKind.Object || workbook.EnumerateObject().Count() != 2 ||
+                !workbook.TryGetProperty("sheetName", out var name) || name.ValueKind != JsonValueKind.String ||
+                !workbook.TryGetProperty("rows", out var table) || table.ValueKind != JsonValueKind.Array ||
+                table.GetArrayLength() is < 1 or > 256)
                 return false;
-            for (var y = top; y <= bottom; y++)
+            var rows = table.EnumerateArray().ToArray();
+            if (rows.Any(row => row.ValueKind != JsonValueKind.Array || row.GetArrayLength() is < 1 or > 64) ||
+                rows.Sum(row => row.GetArrayLength()) > 8192)
+                return false;
+            // Index only the bounded rows. JsonElement array lookups scan nested objects.
+            var cells = rows.Select(row => row.EnumerateArray().ToArray()).ToArray();
+            var usable = false;
+            try
             {
-                var row = rows[y - 1];
-                if (right > row.Length)
-                    return false;
-                for (var x = left; x <= right; x++)
+                using var sheet = new WorksheetDigest(name.GetString()!, rows.Length, cells.Max(row => row.Length));
+                for (var y = 0; y < cells.Length; y++)
+                for (var x = 0; x < cells[y].Length; x++)
                 {
-                    var literal = row[x - 1];
-                    if (literal.ValueKind != JsonValueKind.Number || !literal.TryGetDecimal(out var number))
-                        return false;
-                    total += number;
+                    var cell = cells[y][x];
+                    if (cell.ValueKind == JsonValueKind.Null) continue;
+                    var address = Address(y + 1, x + 1);
+                    switch (cell.ValueKind)
+                    {
+                        case JsonValueKind.String:
+                            var text = cell.GetString()!;
+                            if (text.Length > 32767)
+                                return false;
+                            XmlConvert.VerifyXmlChars(text);
+                            usable |= !string.IsNullOrWhiteSpace(text);
+                            sheet.Append(address, "inlineStr", text);
+                            break;
+                        case JsonValueKind.True:
+                        case JsonValueKind.False:
+                            usable = true;
+                            sheet.Append(address, "b", cell.GetBoolean() ? "1" : "0");
+                            break;
+                        case JsonValueKind.Number:
+                            if (!cell.TryGetDecimal(out var number) || !FitsExcel(number))
+                                return false;
+                            usable = true;
+                            sheet.Append(address, "n", ExcelNumber(number));
+                            break;
+                        case JsonValueKind.Object:
+                            if (cell.EnumerateObject().Count() != 1 || !cell.TryGetProperty("sum", out var sum) ||
+                                sum.ValueKind != JsonValueKind.String || !TryTotal(sum.GetString()!, cells, out var total))
+                                return false;
+                            sheet.Append(address, "n", ExcelNumber(total), $"SUM({sum.GetString()})");
+                            break;
+                        default:
+                            return false;
+                    }
                 }
+                if (usable) digest = sheet.Finish();
+                return usable;
             }
-            return FitsExcel(total);
+            catch (Exception error) when (error is XmlException or InvalidOperationException or OverflowException)
+            {
+                return false;
+            }
+
+            string ExcelNumber(decimal value) => ((double)value).ToString("G15", CultureInfo.InvariantCulture);
+
+            bool FitsExcel(decimal value) =>
+                decimal.TryParse(ExcelNumber(value), NumberStyles.Float,
+                    CultureInfo.InvariantCulture, out var saved) && saved == value;
+
+            bool TryTotal(string range, JsonElement[][] rows, out decimal total)
+            {
+                total = 0m;
+                var split = range.IndexOf(':');
+                if (split < 0 || range.Length > 11 ||
+                    !TryAddress(range.AsSpan(0, split), out var top, out var left) ||
+                    !TryAddress(range.AsSpan(split + 1), out var bottom, out var right) ||
+                    top > bottom || left > right || bottom > rows.Length)
+                    return false;
+                for (var y = top; y <= bottom; y++)
+                {
+                    var row = rows[y - 1];
+                    if (right > row.Length)
+                        return false;
+                    for (var x = left; x <= right; x++)
+                    {
+                        var literal = row[x - 1];
+                        if (literal.ValueKind != JsonValueKind.Number || !literal.TryGetDecimal(out var number))
+                            return false;
+                        total += number;
+                    }
+                }
+                return FitsExcel(total);
+            }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("AcornWorkbookPolicy.TryMeasureWorksheet failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
     private bool TryAddress(ReadOnlySpan<char> address, out int row, out int column)
     {
-        row = column = 0;
-        while (column <= 64 && !address.IsEmpty && char.IsAsciiLetterUpper(address[0]))
+        try
         {
-            column = column * 26 + address[0] - 'A' + 1;
-            address = address[1..];
+            row = column = 0;
+            while (column <= 64 && !address.IsEmpty && char.IsAsciiLetterUpper(address[0]))
+            {
+                column = column * 26 + address[0] - 'A' + 1;
+                address = address[1..];
+            }
+            return column is >= 1 and <= 64 && address.Length is >= 1 and <= 3 &&
+                address[0] != '0' && !address.ContainsAnyExceptInRange('0', '9') &&
+                int.TryParse(address, NumberStyles.None, CultureInfo.InvariantCulture, out row) && row is >= 1 and <= 256;
         }
-        return column is >= 1 and <= 64 && address.Length is >= 1 and <= 3 &&
-            address[0] != '0' && !address.ContainsAnyExceptInRange('0', '9') &&
-            int.TryParse(address, NumberStyles.None, CultureInfo.InvariantCulture, out row) && row is >= 1 and <= 256;
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("AcornWorkbookPolicy.TryAddress failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     internal bool TryGetWorkbook(JsonElement parameters, out JsonElement workbook)
     {
-        workbook = default;
-        return parameters.ValueKind == JsonValueKind.Object &&
-            parameters.TryGetProperty("workbook", out workbook) && workbook.ValueKind == JsonValueKind.Object;
+        try
+        {
+            workbook = default;
+            return parameters.ValueKind == JsonValueKind.Object &&
+                parameters.TryGetProperty("workbook", out workbook) && workbook.ValueKind == JsonValueKind.Object;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("AcornWorkbookPolicy.TryGetWorkbook failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

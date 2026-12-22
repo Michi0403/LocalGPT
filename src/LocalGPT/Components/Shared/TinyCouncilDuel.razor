@@ -115,6 +115,7 @@
 </details>
 
 @code {
+    /// <summary>Resolves the controls used to compare browser teams.</summary>
     [Parameter, EditorRequired] public Func<IJSObjectReference?> Controls { get; set; } = default!;
     private readonly string[] Moves = ["ATTACK", "GUARD", "RECOVER", "WAIT"];
     private sealed record Fighter(string Role, string Name, string Color, string Crest, string Icon, string Prop = "")
@@ -151,7 +152,11 @@
         finally { busy = false; }
     }
 
-    private Task StartAsync() => RunAsync(async () =>
+    private Task StartAsync()
+    {
+        try
+        {
+            return RunAsync(async () =>
     {
         if (session != null || Controls() is not { } controls) return;
         pair = await controls.InvokeAsync<Fighter[]>("entrants", lifetime.Token);
@@ -172,8 +177,19 @@
         playing = !result.Completed;
         message = "Choose both moves to begin.";
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TinyCouncilDuel.StartAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private Task SuggestAsync() => RunAsync(async () =>
+    private Task SuggestAsync()
+    {
+        try
+        {
+            return RunAsync(async () =>
     {
         if (!playing || session is null || Controls() is not { } controls) return;
         foreach (var f in pair) { f.LastMove = f.Move; f.Move = ""; }
@@ -184,8 +200,19 @@
         for (int i = 0; i < pair.Length; i++) pair[i].Move = Moves.Contains(votes[i]) ? votes[i] : "";
         message = pair.Any(f => f.Move.Length == 0) ? "Missing a valid vote. Pick a move manually." : "Review the proposed moves.";
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TinyCouncilDuel.SuggestAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private Task PlayAsync() => RunAsync(async () =>
+    private Task PlayAsync()
+    {
+        try
+        {
+            return RunAsync(async () =>
     {
         if (!playing || session is null || pair.Any(f => !Moves.Contains(f.Move))) return;
         playing = false;
@@ -201,16 +228,42 @@
         animation++;
         playing = !result.Completed;
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TinyCouncilDuel.PlayAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task EndMatchAsync()
     {
-        if (session?.Status == "Running") await Games.EndAsync(session.Id);
-        playing = false;
-        session = null;
-        message = "";
+        try
+        {
+            if (session?.Status == "Running") await Games.EndAsync(session.Id);
+            playing = false;
+            session = null;
+            message = "";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TinyCouncilDuel.EndMatchAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private Task CloseAsync() => RunAsync(EndMatchAsync);
+    private Task CloseAsync()
+    {
+        try
+        {
+            return RunAsync(EndMatchAsync);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TinyCouncilDuel.CloseAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     public async ValueTask DisposeAsync()
     {

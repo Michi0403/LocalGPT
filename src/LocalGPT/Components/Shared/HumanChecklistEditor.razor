@@ -24,6 +24,7 @@
         break;
 }
 @code {
+    /// <summary>Describes the checklist input requested from the user.</summary>
     [Parameter, EditorRequired] public HumanChecklistField Field { get; set; } = default!;
     [Parameter] public IReadOnlyList<string> Choices { get; set; } = [];
     [Parameter] public string Value { get; set; } = "";

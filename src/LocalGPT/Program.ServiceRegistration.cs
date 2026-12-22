@@ -434,7 +434,7 @@ namespace LocalGPT
                 builder.Services.AddSingleton<IWorkspaceVisionOcrService, WorkspaceVisionOcrService>();
                 builder.Services.AddSingleton<IOneWirePeerRegistry, OneWirePeerRegistry>();
                 builder.Services.AddSingleton<PublisherStoryDeliveryStore>();
-                builder.Services.AddSingleton<AcornWorkbookPolicy>();
+                builder.Services.AddSingleton(provider => new AcornWorkbookPolicy(provider.GetRequiredService<ILogger<AcornWorkbookPolicy>>()));
                 builder.Services.AddSingleton<ZergWorkbookDelivery>();
                 builder.Services.AddSingleton<WorkbookGoalReconciliationService>();
                 builder.Services.AddHostedService(provider => provider.GetRequiredService<WorkbookGoalReconciliationService>());

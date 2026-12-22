@@ -2,6 +2,7 @@ using LocalGPT.BusinessObjects;
 
 namespace LocalGPT.Interfaces;
 
+/// <summary>Schedules Council activities and tracks their results.</summary>
 public interface ICouncilActivityScheduler
 {
     event Action? Changed;

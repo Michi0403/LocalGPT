@@ -195,35 +195,42 @@
     /// <returns>A task that completes when the operation has finished.</returns>
     private async Task LoadFullEvidenceAsync()
     {
-        Logger.LogDebug("Component method ProviderModelBenchmarkTaskEvidence.LoadFullEvidenceAsync completed.");
-        if (isLoadingFullEvidence || string.IsNullOrWhiteSpace(Task.EvidenceArtifactId))
-            return;
-        isLoadingFullEvidence = true;
-        fullEvidenceError = string.Empty;
-        ProviderModelBenchmarkTaskEvidenceArchive? loadedEvidence = null;
-        var nextError = string.Empty;
         try
         {
-            loadedEvidence = await BenchmarkService.LoadTaskEvidenceAsync(Task.EvidenceArtifactId).ConfigureAwait(false);
-            if (loadedEvidence is null)
-                nextError = "The durable task artifact is unavailable or could not be validated.";
-        }
-        catch (OperationCanceledException)
-        {
-            nextError = "Loading the durable task artifact was cancelled.";
-        }
-        catch
-        {
-            nextError = "The durable task artifact could not be loaded. The bounded report evidence above remains available.";
-        }
+            Logger.LogDebug("Component method ProviderModelBenchmarkTaskEvidence.LoadFullEvidenceAsync completed.");
+            if (isLoadingFullEvidence || string.IsNullOrWhiteSpace(Task.EvidenceArtifactId))
+                return;
+            isLoadingFullEvidence = true;
+            fullEvidenceError = string.Empty;
+            ProviderModelBenchmarkTaskEvidenceArchive? loadedEvidence = null;
+            var nextError = string.Empty;
+            try
+            {
+                loadedEvidence = await BenchmarkService.LoadTaskEvidenceAsync(Task.EvidenceArtifactId).ConfigureAwait(false);
+                if (loadedEvidence is null)
+                    nextError = "The durable task artifact is unavailable or could not be validated.";
+            }
+            catch (OperationCanceledException)
+            {
+                nextError = "Loading the durable task artifact was cancelled.";
+            }
+            catch
+            {
+                nextError = "The durable task artifact could not be loaded. The bounded report evidence above remains available.";
+            }
 
-        await InvokeAsync(() =>
+            await InvokeAsync(() =>
+            {
+                fullEvidence = loadedEvidence;
+                fullEvidenceError = nextError;
+                isLoadingFullEvidence = false;
+            }).ConfigureAwait(false);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            fullEvidence = loadedEvidence;
-            fullEvidenceError = nextError;
-            isLoadingFullEvidence = false;
-        }).ConfigureAwait(false);
-    
+            Logger.LogError("ProviderModelBenchmarkTaskEvidence.LoadFullEvidenceAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
 

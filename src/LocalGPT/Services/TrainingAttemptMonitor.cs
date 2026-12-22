@@ -10,10 +10,32 @@ public sealed class TrainingAttemptMonitor(ILocalGptApplicationPathService paths
     IPlatformRuntimeService platform, ILogger<TrainingAttemptMonitor> logger)
 {
     /// <summary>Marks an active receipt interrupted only after acquiring its original owner's lease.</summary>
-    public void Reconcile(CancellationToken cancellationToken) => Scan(reconcile: true, maximum: 0, cancellationToken);
+    public void Reconcile(CancellationToken cancellationToken)
+    {
+        try
+        {
+            Scan(reconcile: true, maximum: 0, cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("TrainingAttemptMonitor.Reconcile failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>Projects existing attempt receipts for the monitor without modifying them or launching work.</summary>
-    internal IReadOnlyList<PythonJobSnapshot> ReadJobs(int maximum) => Scan(reconcile: false, maximum, CancellationToken.None);
+    internal IReadOnlyList<PythonJobSnapshot> ReadJobs(int maximum)
+    {
+        try
+        {
+            return Scan(reconcile: false, maximum, CancellationToken.None);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("TrainingAttemptMonitor.ReadJobs failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private PythonJobSnapshot[] Scan(bool reconcile, int maximum, CancellationToken cancellationToken)
     {
@@ -109,70 +131,86 @@ public sealed class TrainingAttemptMonitor(ILocalGptApplicationPathService paths
 
     private JsonObject? CheckOwner(string path, Guid attemptId, JsonObject receipt, bool reconcile)
     {
-        var folder = Path.GetDirectoryName(path)!;
-        if (!Guid.TryParse(receipt["ownerId"]?.ToString(), out var ownerId) || ownerId == Guid.Empty)
-        {
-            receipt["status"] = "unverified";
-            return receipt;
-        }
-        var lease = Path.Combine(folder, $"owner-{ownerId:N}.lock");
-        FileStream ownership;
         try
         {
-            if (!File.Exists(lease) || File.GetAttributes(lease).HasFlag(FileAttributes.ReparsePoint))
+            var folder = Path.GetDirectoryName(path)!;
+            if (!Guid.TryParse(receipt["ownerId"]?.ToString(), out var ownerId) || ownerId == Guid.Empty)
             {
                 receipt["status"] = "unverified";
                 return receipt;
             }
-            ownership = new FileStream(lease, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-        }
-        catch (IOException ex) when (platform.ToolchainPlatform == ToolchainPlatformKind.Windows
-            ? (ex.HResult & 0xffff) is 32 or 33
-            : (ex.HResult & 0xffff) is 11 or 35)
-        {
-            return receipt; // Another process holds this attempt's exclusive lease.
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            receipt["status"] = "unverified";
-            return receipt;
-        }
-        using (ownership)
-        {
-            // The previous owner may have completed between our initial read and lease acquisition.
-            var current = ReadReceipt(path, attemptId);
-            if (current == null || !Guid.TryParse(current["ownerId"]?.ToString(), out var currentOwner) || currentOwner != ownerId)
-                return null;
-            var status = current["status"]?.GetValue<string>();
-            if (status is not ("queued" or "running")) return current;
-            if (!reconcile)
-            {
-                current["status"] = "unavailable";
-                return current;
-            }
-            current["lastOwnedStatus"] = status;
-            current["status"] = "interrupted";
-            current["updatedAtUtc"] = DateTime.UtcNow;
-            var temporary = Path.Combine(folder, $"recovery-{Guid.NewGuid():N}.tmp");
+            var lease = Path.Combine(folder, $"owner-{ownerId:N}.lock");
+            FileStream ownership;
             try
             {
-                using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                    JsonSerializer.Serialize(stream, current);
-                File.Move(temporary, path, overwrite: true);
+                if (!File.Exists(lease) || File.GetAttributes(lease).HasFlag(FileAttributes.ReparsePoint))
+                {
+                    receipt["status"] = "unverified";
+                    return receipt;
+                }
+                ownership = new FileStream(lease, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
             }
-            finally { if (File.Exists(temporary)) File.Delete(temporary); }
-            return current;
+            catch (IOException ex) when (platform.ToolchainPlatform == ToolchainPlatformKind.Windows
+                ? (ex.HResult & 0xffff) is 32 or 33
+                : (ex.HResult & 0xffff) is 11 or 35)
+            {
+                return receipt; // Another process holds this attempt's exclusive lease.
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                receipt["status"] = "unverified";
+                return receipt;
+            }
+            using (ownership)
+            {
+                // The previous owner may have completed between our initial read and lease acquisition.
+                var current = ReadReceipt(path, attemptId);
+                if (current == null || !Guid.TryParse(current["ownerId"]?.ToString(), out var currentOwner) || currentOwner != ownerId)
+                    return null;
+                var status = current["status"]?.GetValue<string>();
+                if (status is not ("queued" or "running")) return current;
+                if (!reconcile)
+                {
+                    current["status"] = "unavailable";
+                    return current;
+                }
+                current["lastOwnedStatus"] = status;
+                current["status"] = "interrupted";
+                current["updatedAtUtc"] = DateTime.UtcNow;
+                var temporary = Path.Combine(folder, $"recovery-{Guid.NewGuid():N}.tmp");
+                try
+                {
+                    using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                        JsonSerializer.Serialize(stream, current);
+                    File.Move(temporary, path, overwrite: true);
+                }
+                finally { if (File.Exists(temporary)) File.Delete(temporary); }
+                return current;
+            }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("TrainingAttemptMonitor.CheckOwner failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
     private JsonObject? ReadReceipt(string path, Guid attemptId)
     {
-        if (!File.Exists(path) || File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) return null;
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-        if (stream.Length is 0 or > 8192 || JsonNode.Parse(stream) is not JsonObject receipt ||
-            !Guid.TryParse(receipt["attemptId"]?.ToString(), out var id) || id != attemptId ||
-            receipt["submittedAtUtc"] is not JsonValue submitted || !submitted.TryGetValue<DateTime>(out _) ||
-            receipt["updatedAtUtc"] is not JsonValue updated || !updated.TryGetValue<DateTime>(out _)) return null;
-        return receipt;
+        try
+        {
+            if (!File.Exists(path) || File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) return null;
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            if (stream.Length is 0 or > 8192 || JsonNode.Parse(stream) is not JsonObject receipt ||
+                !Guid.TryParse(receipt["attemptId"]?.ToString(), out var id) || id != attemptId ||
+                receipt["submittedAtUtc"] is not JsonValue submitted || !submitted.TryGetValue<DateTime>(out _) ||
+                receipt["updatedAtUtc"] is not JsonValue updated || !updated.TryGetValue<DateTime>(out _)) return null;
+            return receipt;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("TrainingAttemptMonitor.ReadReceipt failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

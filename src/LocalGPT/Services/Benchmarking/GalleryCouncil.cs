@@ -10,13 +10,25 @@ public sealed class GalleryCouncil(IMultiModelCouncilService councils, IProvider
     IDxAiFunctionRegistry functions, ILocalAiRuntimeService runtime, GalleryPublicationService publications, ILogger<GalleryCouncil> logger)
 {
     private readonly JsonSerializerOptions json = new(JsonSerializerDefaults.Web) { MaxDepth = 12, DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
-    internal async Task<MultiModelCouncilModelCandidate[]> ModelsAsync(CancellationToken token) =>
-        (await providers.GetCandidatesAsync(token)).Where(m => m.IsInstalled && m.IsLocal && m.ToReference().CanParticipateInChat)
+    internal async Task<MultiModelCouncilModelCandidate[]> ModelsAsync(CancellationToken token)
+    {
+        try
+        {
+            return (await providers.GetCandidatesAsync(token)).Where(m => m.IsInstalled && m.IsLocal && m.ToReference().CanParticipateInChat)
             .OrderBy(x => x.DisplayName).ToArray();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("GalleryCouncil.ModelsAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     internal async Task<(Guid Id, GalleryPlan? Plan)> PlanAsync(string brief, MultiModelCouncilModelCandidate author,
         MultiModelCouncilModelCandidate? reviewer, int count, CancellationToken token)
     {
+        try
+        {
         if (count is < 1 or > 12 || string.IsNullOrWhiteSpace(brief) || brief.Length > 2500) throw new ArgumentException();
         var current = await ModelsAsync(token);
         var selected = new[] { author, reviewer }.OfType<MultiModelCouncilModelCandidate>().DistinctBy(m => m.SelectionKey)
@@ -42,6 +54,12 @@ public sealed class GalleryCouncil(IMultiModelCouncilService councils, IProvider
             GenerateImplementationArtifact = false, KeyaccountReviewEnabled = false
         }, token);
         return (id, ReadProposal(result.FinalAnswer ?? "", count, id));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("GalleryCouncil.PlanAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     internal GalleryPlan? ReadProposal(string answer, int count, Guid? id = null)
@@ -73,14 +91,22 @@ public sealed class GalleryCouncil(IMultiModelCouncilService councils, IProvider
 
     internal async Task<string> QueueAsync(GalleryBatch batch, Guid? conversation, CancellationToken token)
     {
-        publications.Validate(batch.Plan);
-        var probe = await runtime.ProbeAsync(token);
-        if (!probe.ProbeSucceeded || probe.RestartRequired) return "RuntimeUnavailable";
-        var receipt = await functions.InvokeAsync(GalleryProductionFunction.Name, new DxAiFunctionInvocationRequest
+        try
         {
-            RequestedBy = "Gallery Council", ConversationId = conversation,
-            Parameters = JsonSerializer.SerializeToElement(batch, json)
-        }, token);
-        return receipt.Status;
+            publications.Validate(batch.Plan);
+            var probe = await runtime.ProbeAsync(token);
+            if (!probe.ProbeSucceeded || probe.RestartRequired) return "RuntimeUnavailable";
+            var receipt = await functions.InvokeAsync(GalleryProductionFunction.Name, new DxAiFunctionInvocationRequest
+            {
+                RequestedBy = "Gallery Council", ConversationId = conversation,
+                Parameters = JsonSerializer.SerializeToElement(batch, json)
+            }, token);
+            return receipt.Status;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("GalleryCouncil.QueueAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

@@ -3,7 +3,7 @@ using LocalGPT.Interfaces;
 namespace LocalGPT.Services;
 
 /// <summary>Shared executable-search helpers for operating-system-specific Ollama platform services.</summary>
-public abstract class OllamaPlatformServiceBase : IOllamaPlatformService
+public abstract class OllamaPlatformServiceBase(ILogger<OllamaPlatformServiceBase> diagnosticLogger) : IOllamaPlatformService
 {
     /// <summary>
     /// Gets the platform name value that forms part of the Ollama platform service base state consumed or produced by the surrounding workflow.
@@ -44,7 +44,7 @@ public abstract class OllamaPlatformServiceBase : IOllamaPlatformService
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("Ollama mounted-storage discovery failed: {0}", exception);
+            diagnosticLogger.LogError("OllamaPlatformServiceBase.ResolveMountedStorageRoots failed ({FailureType}).", exception.GetType().Name);
             return [];
         }
     }
@@ -111,7 +111,7 @@ public abstract class OllamaPlatformServiceBase : IOllamaPlatformService
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("Ollama model-store discovery failed: {0}", exception);
+            diagnosticLogger.LogError("OllamaPlatformServiceBase.DiscoverModelDirectories failed ({FailureType}).", exception.GetType().Name);
             return [];
         }
     }
@@ -128,6 +128,8 @@ public abstract class OllamaPlatformServiceBase : IOllamaPlatformService
         }
         catch (Exception exception)
         {
+            diagnosticLogger.LogDebug("OllamaPlatformServiceBase.AddCandidate handled an exception ({FailureType}).", exception.GetType().Name);
+
             System.Diagnostics.Trace.TraceWarning("Skipping an invalid Ollama model-store path candidate: {0}", exception.Message);
         }
     }
@@ -147,6 +149,8 @@ public abstract class OllamaPlatformServiceBase : IOllamaPlatformService
         }
         catch (Exception exception)
         {
+            diagnosticLogger.LogDebug("OllamaPlatformServiceBase.AddKnownStoreShapes handled an exception ({FailureType}).", exception.GetType().Name);
+
             System.Diagnostics.Trace.TraceWarning("Skipping invalid Ollama model-store shapes below a mounted root: {0}", exception.Message);
         }
     }
@@ -174,7 +178,7 @@ public abstract class OllamaPlatformServiceBase : IOllamaPlatformService
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("Ollama executable discovery failed: {0}", exception);
+            diagnosticLogger.LogError("OllamaPlatformServiceBase.ResolveExecutable failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -191,7 +195,7 @@ public abstract class OllamaPlatformServiceBase : IOllamaPlatformService
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("Ollama GUI executable classification failed: {0}", exception);
+            diagnosticLogger.LogError("OllamaPlatformServiceBase.IsGuiExecutable failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -210,14 +214,14 @@ public abstract class OllamaPlatformServiceBase : IOllamaPlatformService
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("Ollama home-path expansion failed: {0}", exception);
+            diagnosticLogger.LogError("OllamaPlatformServiceBase.ExpandHome failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
 }
 
 /// <summary>Resolves Windows Ollama installations from standard per-user/system locations and PATH.</summary>
-public sealed class WindowsOllamaPlatformService : OllamaPlatformServiceBase
+public sealed class WindowsOllamaPlatformService(ILogger<WindowsOllamaPlatformService> diagnosticLogger) : OllamaPlatformServiceBase(diagnosticLogger)
 {
     /// <summary>
     /// Gets the executable path comparer used by this windows Ollama platform instance to locate the associated file-system resource.
@@ -250,7 +254,7 @@ public sealed class WindowsOllamaPlatformService : OllamaPlatformServiceBase
     }
     catch (Exception exception)
     {
-        System.Diagnostics.Trace.TraceError("WindowsOllamaPlatformService.ResolveDefaultModelDirectory failed: {0}", exception);
+        diagnosticLogger.LogError("WindowsOllamaPlatformService.ResolveDefaultModelDirectory failed ({FailureType}).", exception.GetType().Name);
         throw;
     }
 }
@@ -271,7 +275,7 @@ public sealed class WindowsOllamaPlatformService : OllamaPlatformServiceBase
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("Windows mounted-drive discovery failed: {0}", exception);
+            diagnosticLogger.LogError("WindowsOllamaPlatformService.ResolveMountedStorageRoots failed ({FailureType}).", exception.GetType().Name);
             return [];
         }
     }
@@ -305,7 +309,7 @@ public sealed class WindowsOllamaPlatformService : OllamaPlatformServiceBase
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("Windows Ollama candidate discovery failed: {0}", exception);
+            diagnosticLogger.LogError("WindowsOllamaPlatformService.GetKnownExecutableCandidates failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -326,14 +330,14 @@ public sealed class WindowsOllamaPlatformService : OllamaPlatformServiceBase
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("Windows Ollama GUI executable classification failed: {0}", exception);
+            diagnosticLogger.LogError("WindowsOllamaPlatformService.IsGuiExecutable failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
 }
 
 /// <summary>Resolves native macOS Ollama command-line installations from Homebrew/common user locations and PATH.</summary>
-public sealed class MacOsOllamaPlatformService : OllamaPlatformServiceBase
+public sealed class MacOsOllamaPlatformService(ILogger<MacOsOllamaPlatformService> diagnosticLogger) : OllamaPlatformServiceBase(diagnosticLogger)
 {
     /// <summary>
     /// Gets the platform name value that forms part of the mac OS Ollama platform state consumed or produced by the surrounding workflow.
@@ -354,7 +358,7 @@ public sealed class MacOsOllamaPlatformService : OllamaPlatformServiceBase
     }
     catch (Exception exception)
     {
-        System.Diagnostics.Trace.TraceError("MacOsOllamaPlatformService.ResolveDefaultModelDirectory failed: {0}", exception);
+        diagnosticLogger.LogError("MacOsOllamaPlatformService.ResolveDefaultModelDirectory failed ({FailureType}).", exception.GetType().Name);
         throw;
     }
 }
@@ -371,7 +375,7 @@ public sealed class MacOsOllamaPlatformService : OllamaPlatformServiceBase
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("macOS mounted-volume discovery failed: {0}", exception);
+            diagnosticLogger.LogError("MacOsOllamaPlatformService.ResolveMountedStorageRoots failed ({FailureType}).", exception.GetType().Name);
             return [];
         }
     }
@@ -395,14 +399,14 @@ public sealed class MacOsOllamaPlatformService : OllamaPlatformServiceBase
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("macOS Ollama candidate discovery failed: {0}", exception);
+            diagnosticLogger.LogError("MacOsOllamaPlatformService.GetKnownExecutableCandidates failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
 }
 
 /// <summary>Resolves Linux Ollama command-line installations from common system/user locations and PATH.</summary>
-public sealed class LinuxOllamaPlatformService : OllamaPlatformServiceBase
+public sealed class LinuxOllamaPlatformService(ILogger<LinuxOllamaPlatformService> diagnosticLogger) : OllamaPlatformServiceBase(diagnosticLogger)
 {
     /// <summary>
     /// Gets the platform name value that forms part of the linux Ollama platform state consumed or produced by the surrounding workflow.
@@ -421,7 +425,7 @@ public sealed class LinuxOllamaPlatformService : OllamaPlatformServiceBase
     }
     catch (Exception exception)
     {
-        System.Diagnostics.Trace.TraceError("LinuxOllamaPlatformService.ResolveDefaultModelDirectory failed: {0}", exception);
+        diagnosticLogger.LogError("LinuxOllamaPlatformService.ResolveDefaultModelDirectory failed ({FailureType}).", exception.GetType().Name);
         throw;
     }
 }
@@ -452,7 +456,7 @@ public sealed class LinuxOllamaPlatformService : OllamaPlatformServiceBase
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("Linux mounted-volume discovery failed: {0}", exception);
+            diagnosticLogger.LogError("LinuxOllamaPlatformService.ResolveMountedStorageRoots failed ({FailureType}).", exception.GetType().Name);
             return [];
         }
     }
@@ -469,14 +473,14 @@ public sealed class LinuxOllamaPlatformService : OllamaPlatformServiceBase
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("Linux Ollama candidate discovery failed: {0}", exception);
+            diagnosticLogger.LogError("LinuxOllamaPlatformService.GetKnownExecutableCandidates failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
 }
 
 /// <summary>Fallback platform service that restricts Ollama discovery to PATH on unsupported operating systems.</summary>
-public sealed class GenericOllamaPlatformService : OllamaPlatformServiceBase
+public sealed class GenericOllamaPlatformService(ILogger<GenericOllamaPlatformService> diagnosticLogger) : OllamaPlatformServiceBase(diagnosticLogger)
 {
     /// <summary>
     /// Gets the platform name value that forms part of the generic Ollama platform state consumed or produced by the surrounding workflow.
@@ -495,7 +499,7 @@ public sealed class GenericOllamaPlatformService : OllamaPlatformServiceBase
     }
     catch (Exception exception)
     {
-        System.Diagnostics.Trace.TraceError("GenericOllamaPlatformService.ResolveDefaultModelDirectory failed: {0}", exception);
+        diagnosticLogger.LogError("GenericOllamaPlatformService.ResolveDefaultModelDirectory failed ({FailureType}).", exception.GetType().Name);
         throw;
     }
 }
@@ -512,7 +516,7 @@ public sealed class GenericOllamaPlatformService : OllamaPlatformServiceBase
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("Generic Ollama candidate discovery failed: {0}", exception);
+            diagnosticLogger.LogError("GenericOllamaPlatformService.GetKnownExecutableCandidates failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }

@@ -433,7 +433,7 @@ namespace LocalGPT.Services
             }
             catch (Exception exception)
             {
-                System.Diagnostics.Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(MinecraftModWorkspaceService), nameof(CreateBuildCommandDisplay), exception);
+                logger.LogError("MinecraftModWorkspaceService.CreateBuildCommandDisplay failed ({FailureType}).", exception.GetType().Name);
                 throw;
             }
         }

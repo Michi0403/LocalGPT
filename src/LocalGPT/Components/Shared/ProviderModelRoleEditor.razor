@@ -66,7 +66,17 @@
         .Select(item => new TeamOption(item.TeamKey, item.TeamName + " · " + item.TeamKey)).ToArray();
     private IReadOnlyList<RoleOption> RoleOptions => _roles.Where(item => item.TeamKey == _team && item.IsEnabled)
         .Select(item => new RoleOption(item.RoleName, item.RoleName + " · " + item.SelectionMode)).ToArray();
-    private async Task OpenAsync() { _visible = true; await LoadAsync(); }
+    private async Task OpenAsync() {
+        try
+        {
+            _visible = true; await LoadAsync();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ProviderModelRoleEditor.OpenAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     private async Task LoadAsync()
     {
         _busy = true;
@@ -85,24 +95,48 @@
     /// <returns>A completed task for the synchronous selection update.</returns>
     private Task TeamChangedAsync(string key)
     {
-        _team = key;
-        _restrict = false;
-        UpdateSelection();
-        return Task.CompletedTask;
+        try
+        {
+            _team = key;
+            _restrict = false;
+            UpdateSelection();
+            return Task.CompletedTask;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ProviderModelRoleEditor.TeamChangedAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
     private void UpdateSelection()
     {
-        _selected = _roles.Where(item => item.TeamKey == _team && item.Assigned).Select(item => item.RoleName).ToArray();
-        _modelServers = _roles.FirstOrDefault(r => r.TeamKey == _team)?.ModelServers ?? new();
-        _serversChanged = false;
+        try
+        {
+            _selected = _roles.Where(item => item.TeamKey == _team && item.Assigned).Select(item => item.RoleName).ToArray();
+            _modelServers = _roles.FirstOrDefault(r => r.TeamKey == _team)?.ModelServers ?? new();
+            _serversChanged = false;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ProviderModelRoleEditor.UpdateSelection failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
     /// <summary>Receives the selected role keys from the DevExpress multiselect control.</summary>
     /// <param name="values">The role keys currently selected by the user.</param>
     /// <returns>A completed task for the synchronous selection update.</returns>
     private Task SelectedChangedAsync(IEnumerable<string> values)
     {
-        _selected = values.ToArray();
-        return Task.CompletedTask;
+        try
+        {
+            _selected = values.ToArray();
+            return Task.CompletedTask;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ProviderModelRoleEditor.SelectedChangedAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
     private async Task SaveAsync()
     {
@@ -123,5 +157,16 @@
         catch (Exception ex) { Logger.LogWarning(ex, "Model role assignment failed."); _status = ex.Message; }
         finally { _busy = false; }
     }
-    private void Close() => _visible = false;
+    private void Close()
+    {
+        try
+        {
+            _visible = false;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ProviderModelRoleEditor.Close failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

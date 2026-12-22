@@ -72,6 +72,7 @@
 </div>
 
 @code {
+    /// <summary>Lists supported weight file extensions.</summary>
     private readonly List<string> extensions = [".gguf", ".safetensors"];
     private WeightLibrary library = new("", []);
     private WeightFileTransfer? pending;
@@ -81,36 +82,67 @@
     private CancellationTokenSource? operation;
     private bool busy => operation is not null;
 
-    protected override Task OnInitializedAsync() => RunAsync(async token =>
+    protected override Task OnInitializedAsync()
+    {
+        try
+        {
+            return RunAsync(async token =>
     {
         var options = await Runtime.GetRuntimeConfigurationAsync(token);
         maxBytes = (int)Math.Clamp(options.MaximumInputMegabytes * 1048576L, 0, int.MaxValue);
         Refresh();
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("WeightLibraryPanel.OnInitializedAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private void Refresh()
     {
         try
         {
-            library = Runtime.GetWeightLibrary();
-            if (!library.Files.Contains(localFile)) localFile = "";
+            try
+            {
+                library = Runtime.GetWeightLibrary();
+                if (!library.Files.Contains(localFile)) localFile = "";
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                library = new("", []);
+                localFile = "";
+                status = "Check access to the configured model folder.";
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            library = new("", []);
-            localFile = "";
-            status = "Check access to the configured model folder.";
+            Logger.LogError("WeightLibraryPanel.Refresh failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
     private void SelectCatalog(string value)
     {
-        if (BrowserHelperModelCatalog.Models.FirstOrDefault(m => m.FileName == value) is not { } entry) return;
-        (catalogFile, repository, remoteFile, revision, digest) =
-            (entry.FileName, entry.Repository, entry.FileName, entry.Revision, entry.Sha256);
+        try
+        {
+            if (BrowserHelperModelCatalog.Models.FirstOrDefault(m => m.FileName == value) is not { } entry) return;
+            (catalogFile, repository, remoteFile, revision, digest) =
+                (entry.FileName, entry.Repository, entry.FileName, entry.Revision, entry.Sha256);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("WeightLibraryPanel.SelectCatalog failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private Task ImportAsync(FilesUploadingEventArgs args) => RunAsync(async token =>
+    private Task ImportAsync(FilesUploadingEventArgs args)
+    {
+        try
+        {
+            return RunAsync(async token =>
     {
         if (!allowImport || args.Files.FirstOrDefault() is not { } file) return;
         await using var stream = file.OpenReadStream(maxBytes);
@@ -120,14 +152,36 @@
         Refresh();
         status = $"Imported {imported.Name} · SHA-256 {imported.Sha256}";
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("WeightLibraryPanel.ImportAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private Task InspectAsync() => RunAsync(async token =>
+    private Task InspectAsync()
+    {
+        try
+        {
+            return RunAsync(async token =>
     {
         var file = await Runtime.InspectWeightAsync(localFile, token);
         status = $"{file.Name} · {file.Bytes:N0} bytes · SHA-256 {file.Sha256}";
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("WeightLibraryPanel.InspectAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private Task ReviewAsync(bool publishing) => RunAsync(async token =>
+    private Task ReviewAsync(bool publishing)
+    {
+        try
+        {
+            return RunAsync(async token =>
     {
         var repo = repository.Trim();
         if (string.IsNullOrWhiteSpace(repo)) { status = "Enter the Hugging Face repository first."; return; }
@@ -141,8 +195,19 @@
         else pending = new(repo, remoteFile.Trim(), revision.Trim(), digest.Trim());
         status = "";
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("WeightLibraryPanel.ReviewAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private Task TransferAsync() => RunAsync(async token =>
+    private Task TransferAsync()
+    {
+        try
+        {
+            return RunAsync(async token =>
     {
         if (pending is not { } transfer || !confirmed) return;
         if (upload)
@@ -159,6 +224,13 @@
         }
         Reset();
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("WeightLibraryPanel.TransferAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task RunAsync(Func<CancellationToken, Task> work)
     {
@@ -180,6 +252,27 @@
         }
     }
 
-    private void Reset() { pending = null; confirmed = false; }
-    public void Dispose() => operation?.Cancel();
+    private void Reset() {
+        try
+        {
+            pending = null; confirmed = false;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("WeightLibraryPanel.Reset failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
+    public void Dispose()
+    {
+        try
+        {
+            operation?.Cancel();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("WeightLibraryPanel.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

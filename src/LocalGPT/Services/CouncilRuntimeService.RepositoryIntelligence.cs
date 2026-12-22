@@ -446,7 +446,15 @@ namespace LocalGPT.Services
         /// <returns>The resulting sequence.</returns>
         public IEnumerable<string> EnumerateNestedArchitectureRoots(string rootPath, ILogger logger)
         {
-            return text.EnumerateNestedArchitectureRoots(rootPath, logger);
+            try
+            {
+                return text.EnumerateNestedArchitectureRoots(rootPath, logger);
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                serviceLogger.LogError("CouncilRuntimeService.EnumerateNestedArchitectureRoots failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
         /// <summary>Executes the safe enumerate directories operation.</summary>
         /// <param name="rootPath">Input value for rootPath.</param>
@@ -454,7 +462,15 @@ namespace LocalGPT.Services
         /// <returns>The resulting sequence.</returns>
         public IEnumerable<string> SafeEnumerateDirectories(string rootPath, ILogger logger)
         {
-            return text.SafeEnumerateDirectories(rootPath, logger);
+            try
+            {
+                return text.SafeEnumerateDirectories(rootPath, logger);
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                serviceLogger.LogError("CouncilRuntimeService.SafeEnumerateDirectories failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
         /// <summary>Executes the safe enumerate directory infos operation.</summary>
         /// <param name="rootPath">Input value for rootPath.</param>
@@ -462,7 +478,15 @@ namespace LocalGPT.Services
         /// <returns>The resulting sequence.</returns>
         public IEnumerable<DirectoryInfo> SafeEnumerateDirectoryInfos(string rootPath, ILogger logger)
         {
-            return text.SafeEnumerateDirectoryInfos(rootPath, logger);
+            try
+            {
+                return text.SafeEnumerateDirectoryInfos(rootPath, logger);
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                serviceLogger.LogError("CouncilRuntimeService.SafeEnumerateDirectoryInfos failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
         /// <summary>Executes the looks like windows dev docs root operation.</summary>
         /// <param name="rootPath">Input value for rootPath.</param>
@@ -534,7 +558,15 @@ namespace LocalGPT.Services
         /// <returns>The operation result.</returns>
         public bool LooksLikeArchitectureRoot(string rootPath, ILogger logger)
         {
-            return text.LooksLikeArchitectureRoot(rootPath, logger);
+            try
+            {
+                return text.LooksLikeArchitectureRoot(rootPath, logger);
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                serviceLogger.LogError("CouncilRuntimeService.LooksLikeArchitectureRoot failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
         /// <summary>Executes the create stable guid operation.</summary>
         /// <param name="value">Input value for value.</param>

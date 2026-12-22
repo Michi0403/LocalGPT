@@ -85,17 +85,25 @@ namespace LocalGPT.Services
 
         public async Task<Guid?> FindCouncilConversationIdAsync(string marker, string preferredProvider, CancellationToken cancellationToken = default)
         {
-            ArgumentException.ThrowIfNullOrWhiteSpace(marker);
-            var db = await CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-            await using var configuredDbAsyncDisposal = db.ConfigureAwait(false);
-            return await db.Conversations
-                .Where(conversation => conversation.Messages.Any(message =>
-                    message.Role == ChatRole.Assistant.Value && message.Content.Contains(marker)))
-                .OrderByDescending(conversation => conversation.ProviderName == preferredProvider)
-                .ThenByDescending(conversation => conversation.UpdatedAtUtc)
-                .ThenBy(conversation => conversation.Id)
-                .Select(conversation => (Guid?)conversation.Id)
-                .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                ArgumentException.ThrowIfNullOrWhiteSpace(marker);
+                var db = await CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+                await using var configuredDbAsyncDisposal = db.ConfigureAwait(false);
+                return await db.Conversations
+                    .Where(conversation => conversation.Messages.Any(message =>
+                        message.Role == ChatRole.Assistant.Value && message.Content.Contains(marker)))
+                    .OrderByDescending(conversation => conversation.ProviderName == preferredProvider)
+                    .ThenByDescending(conversation => conversation.UpdatedAtUtc)
+                    .ThenBy(conversation => conversation.Id)
+                    .Select(conversation => (Guid?)conversation.Id)
+                    .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                logger.LogError("EfChatMemoryService.FindCouncilConversationIdAsync failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
 
         /// <summary>
@@ -158,11 +166,31 @@ namespace LocalGPT.Services
             IReadOnlyList<BlazorChatMessage> messages,
             Guid? conversationId = null,
             CancellationToken cancellationToken = default)
-            => await SaveCoreAsync(providerName, messages, conversationId, null, cancellationToken);
+        {
+            try
+            {
+                return await SaveCoreAsync(providerName, messages, conversationId, null, cancellationToken);
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                logger.LogError("EfChatMemoryService.SaveConversationAsync failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
+        }
 
         public Task<Guid?> SaveContinuationAsync(string providerName, IReadOnlyList<BlazorChatMessage> messages,
             ChatMemoryConversationSnapshot source, CancellationToken cancellationToken)
-            => SaveCoreAsync(providerName, messages, source.Id, source.UpdatedAtUtc, cancellationToken);
+        {
+            try
+            {
+                return SaveCoreAsync(providerName, messages, source.Id, source.UpdatedAtUtc, cancellationToken);
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                logger.LogError("EfChatMemoryService.SaveContinuationAsync failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
+        }
 
         private async Task<Guid?> SaveCoreAsync(string providerName, IReadOnlyList<BlazorChatMessage> messages,
             Guid? conversationId, DateTime? expectedUpdate, CancellationToken cancellationToken)

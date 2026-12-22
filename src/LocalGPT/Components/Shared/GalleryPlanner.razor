@@ -76,6 +76,7 @@
 </div>
 
 @code {
+    /// <summary>Links the gallery plan to its originating conversation.</summary>
     [Parameter] public Guid? ConversationId { get; set; }
     [Parameter] public EventCallback Requested { get; set; }
     private CancellationTokenSource? operation;
@@ -88,19 +89,41 @@
     private int count = 4;
     private bool submitted, busy;
     private bool Editable => !busy && batch.Plan == null;
-    private void Reset() { run = Guid.Empty; submitted = false; batch.Plan = null; status = ""; }
+    private void Reset() {
+        try
+        {
+            run = Guid.Empty; submitted = false; batch.Plan = null; status = "";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("GalleryPlanner.Reset failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private void ReviewSaved()
     {
-        if (!Editable) return;
-        Reset();
-        batch.Plan = Council.ReadProposal(saved, count);
-        status = batch.Plan == null ? "Check the proposal, color palette and image count." :
-            "Review the proposed prompts, style and settings. No images have been generated.";
-        if (batch.Plan != null) saved = "";
+        try
+        {
+            if (!Editable) return;
+            Reset();
+            batch.Plan = Council.ReadProposal(saved, count);
+            status = batch.Plan == null ? "Check the proposal, color palette and image count." :
+                "Review the proposed prompts, style and settings. No images have been generated.";
+            if (batch.Plan != null) saved = "";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("GalleryPlanner.ReviewSaved failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private Task FindAsync() => ExecuteAsync(async token =>
+    private Task FindAsync()
+    {
+        try
+        {
+            return ExecuteAsync(async token =>
     {
         Reset();
         author = reviewer = null;
@@ -110,8 +133,19 @@
         status = authors.Length == 0 ? "No local chat models available." :
             images.Length == 0 ? "No installed image generator. You can still plan." : "Choose the Council and generator.";
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("GalleryPlanner.FindAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private Task PlanAsync() => ExecuteAsync(async token =>
+    private Task PlanAsync()
+    {
+        try
+        {
+            return ExecuteAsync(async token =>
     {
         if (author == null) return;
         status = "Council is planning the website. View Session progress for active steps.";
@@ -119,8 +153,19 @@
         status = batch.Plan == null ? "The Council’s plan needs revision. Inspect the session. No image generation was requested."
             : "Review the proposed prompts, style and settings. No images have been generated.";
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("GalleryPlanner.PlanAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private Task QueueAsync() => ExecuteAsync(async token =>
+    private Task QueueAsync()
+    {
+        try
+        {
+            return ExecuteAsync(async token =>
     {
         if (submitted) return;
         batch.GraftImageLoraDeploymentId = null;
@@ -142,6 +187,13 @@
             : $"Request status · {state}. Check the inbox before retrying.";
         await Requested.InvokeAsync();
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("GalleryPlanner.QueueAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task ExecuteAsync(Func<CancellationToken,Task> action)
     {
@@ -157,5 +209,16 @@
         }
         finally { operation.Dispose(); operation = null; busy = false; }
     }
-    public void Dispose() => operation?.Cancel();
+    public void Dispose()
+    {
+        try
+        {
+            operation?.Cancel();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("GalleryPlanner.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

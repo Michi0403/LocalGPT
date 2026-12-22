@@ -30,8 +30,23 @@ public partial class TacoSetupGuide
         .GroupBy(file => file.Name).Select(group => group.MinBy(file => file.Bytes)!)
         .OrderBy(file => file.Bytes).ToArray();
 
-    private string T(string key, string fallback) => Localization.Get($"Companion.Plan.{key}", fallback: fallback);
-    private string Title(Topic item) => item switch
+    private string T(string key, string fallback)
+    {
+        try
+        {
+            return Localization.Get($"Companion.Plan.{key}", fallback: fallback);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoSetupGuide.T failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
+    private string Title(Topic item)
+    {
+        try
+        {
+            return item switch
     {
         Topic.Providers => T("Providers", "Providers"),
         Topic.Teams => T("Teams", "Teams"),
@@ -40,6 +55,13 @@ public partial class TacoSetupGuide
         Topic.Mcp => "MCP",
         _ => T("Practice", "Training")
     };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoSetupGuide.Title failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private string[] Options => topic == Topic.Providers ? ["Ollama", "LM Studio", "llama.cpp"] :
         [T("Code", "Software"), T("Research", "Research"), T("Writing", "Writing")];
@@ -53,8 +75,16 @@ public partial class TacoSetupGuide
 
     private void SelectOption(int index)
     {
-        if (topic == Topic.Providers) provider = Options[index];
-        else workflow = index;
+        try
+        {
+            if (topic == Topic.Providers) provider = Options[index];
+            else workflow = index;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoSetupGuide.SelectOption failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private (string Path, string Text) Destination => topic switch
@@ -113,22 +143,46 @@ public partial class TacoSetupGuide
 
     private BrowserHelperModel[] FittingModels()
     {
-        var remaining = Budget * GiB;
-        return choices.TakeWhile(file => (remaining -= file.Bytes) >= 0).ToArray();
+        try
+        {
+            var remaining = Budget * GiB;
+            return choices.TakeWhile(file => (remaining -= file.Bytes) >= 0).ToArray();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoSetupGuide.FittingModels failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void UseManualSpace(decimal value)
     {
-        freeGiB = value;
-        drive = null;
-        removable = false;
+        try
+        {
+            freeGiB = value;
+            drive = null;
+            removable = false;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoSetupGuide.UseManualSpace failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void SelectDrive(Volume volume)
     {
-        drive = volume.Root;
-        freeGiB = volume.Free;
-        removable = volume.Removable;
+        try
+        {
+            drive = volume.Root;
+            freeGiB = volume.Free;
+            removable = volume.Removable;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoSetupGuide.SelectDrive failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void CheckPairings()

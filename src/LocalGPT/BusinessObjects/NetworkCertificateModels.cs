@@ -150,33 +150,40 @@ public sealed class NetworkCertificateCreateRequest : IValidatableObject
     /// <returns>Field-associated errors for invalid certificate combinations.</returns>
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
-        if (!Enum.IsDefined(KeySize) || !Enum.IsDefined(Hash))
-            yield return new ValidationResult("Select a supported RSA key size and hash algorithm.", [nameof(KeySize), nameof(Hash)]);
+        try
+        {
+            if (!Enum.IsDefined(KeySize) || !Enum.IsDefined(Hash))
+                yield return new ValidationResult("Select a supported RSA key size and hash algorithm.", [nameof(KeySize), nameof(Hash)]);
 
-        var selectedKeyUsages = (KeyUsages ?? []).Distinct().ToArray();
-        if (selectedKeyUsages.Length == 0 || selectedKeyUsages.Contains(X509KeyUsageFlags.None) ||
-            selectedKeyUsages.Any(value => !Enum.IsDefined(value)))
-            yield return new ValidationResult("Select one or more individual X.509 key usages.", [nameof(KeyUsages)]);
+            var selectedKeyUsages = (KeyUsages ?? []).Distinct().ToArray();
+            if (selectedKeyUsages.Length == 0 || selectedKeyUsages.Contains(X509KeyUsageFlags.None) ||
+                selectedKeyUsages.Any(value => !Enum.IsDefined(value)))
+                yield return new ValidationResult("Select one or more individual X.509 key usages.", [nameof(KeyUsages)]);
 
-        var keyUsage = selectedKeyUsages.Aggregate(X509KeyUsageFlags.None, (combined, current) => combined | current);
-        if ((keyUsage & (X509KeyUsageFlags.EncipherOnly | X509KeyUsageFlags.DecipherOnly)) != 0 &&
-            (keyUsage & X509KeyUsageFlags.KeyAgreement) == 0)
-            yield return new ValidationResult("EncipherOnly and DecipherOnly require KeyAgreement.", [nameof(KeyUsages)]);
+            var keyUsage = selectedKeyUsages.Aggregate(X509KeyUsageFlags.None, (combined, current) => combined | current);
+            if ((keyUsage & (X509KeyUsageFlags.EncipherOnly | X509KeyUsageFlags.DecipherOnly)) != 0 &&
+                (keyUsage & X509KeyUsageFlags.KeyAgreement) == 0)
+                yield return new ValidationResult("EncipherOnly and DecipherOnly require KeyAgreement.", [nameof(KeyUsages)]);
 
-        if (IsCertificateAuthority && (keyUsage & X509KeyUsageFlags.KeyCertSign) == 0)
-            yield return new ValidationResult("Certificate authorities must select KeyCertSign.", [nameof(IsCertificateAuthority), nameof(KeyUsages)]);
-        if (!IsCertificateAuthority && (keyUsage & (X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign)) != 0)
-            yield return new ValidationResult("KeyCertSign and CrlSign require Certificate Authority mode.", [nameof(IsCertificateAuthority), nameof(KeyUsages)]);
+            if (IsCertificateAuthority && (keyUsage & X509KeyUsageFlags.KeyCertSign) == 0)
+                yield return new ValidationResult("Certificate authorities must select KeyCertSign.", [nameof(IsCertificateAuthority), nameof(KeyUsages)]);
+            if (!IsCertificateAuthority && (keyUsage & (X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign)) != 0)
+                yield return new ValidationResult("KeyCertSign and CrlSign require Certificate Authority mode.", [nameof(IsCertificateAuthority), nameof(KeyUsages)]);
 
-        var selectedRoles = (ExtendedKeyUsages ?? []).Distinct().ToArray();
+            var selectedRoles = (ExtendedKeyUsages ?? []).Distinct().ToArray();
 
-        if (RequireServerAuthentication && IsCertificateAuthority)
-            yield return new ValidationResult("An HTTPS listener needs an end-entity certificate, not a Certificate Authority.", [nameof(IsCertificateAuthority), nameof(RequireServerAuthentication)]);
-        if (RequireServerAuthentication && !selectedRoles.Contains(NetworkCertificateExtendedKeyUsage.ServerAuthentication))
-            yield return new ValidationResult("HTTPS requires the ServerAuthentication EKU.", [nameof(ExtendedKeyUsages), nameof(RequireServerAuthentication)]);
-        if (RequireServerAuthentication &&
-            (keyUsage & (X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment)) == 0)
-            yield return new ValidationResult("HTTPS requires DigitalSignature or KeyEncipherment.", [nameof(KeyUsages), nameof(RequireServerAuthentication)]);
+            if (RequireServerAuthentication && IsCertificateAuthority)
+                yield return new ValidationResult("An HTTPS listener needs an end-entity certificate, not a Certificate Authority.", [nameof(IsCertificateAuthority), nameof(RequireServerAuthentication)]);
+            if (RequireServerAuthentication && !selectedRoles.Contains(NetworkCertificateExtendedKeyUsage.ServerAuthentication))
+                yield return new ValidationResult("HTTPS requires the ServerAuthentication EKU.", [nameof(ExtendedKeyUsages), nameof(RequireServerAuthentication)]);
+            if (RequireServerAuthentication &&
+                (keyUsage & (X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment)) == 0)
+                yield return new ValidationResult("HTTPS requires DigitalSignature or KeyEncipherment.", [nameof(KeyUsages), nameof(RequireServerAuthentication)]);
+        }
+        finally
+        {
+            System.Diagnostics.Trace.TraceInformation("NetworkCertificateCreateRequest.Validate enumeration ended.");
+        }
     }
 }
 

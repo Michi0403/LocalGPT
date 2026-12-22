@@ -290,7 +290,15 @@ public sealed class LocalGptRequestFactoryService(ILocalGptRuntimePolicyDataServ
     /// <returns>The t produced by the operation.</returns>
     private T Created<T>(T request, string operation)
     {
-        logger.LogTrace("Created default request model for {Operation}.", operation);
-        return request;
+        try
+        {
+            logger.LogTrace("Created default request model for {Operation}.", operation);
+            return request;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptRequestFactoryService.Created failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

@@ -143,8 +143,16 @@
     private string peer = "", captureNote = "";
     private void UpdatePeers()
     {
-        peers = Delivery.CapturePeers(recording);
-        if (!peers.Contains(peer)) peer = peers.Length == 1 ? peers[0] : "";
+        try
+        {
+            peers = Delivery.CapturePeers(recording);
+            if (!peers.Contains(peer)) peer = peers.Length == 1 ? peers[0] : "";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ChatOfficeDownloads.UpdatePeers failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task RequestCaptureAsync()
@@ -181,17 +189,25 @@
 
     private async Task RecoverAsync(Guid id)
     {
-        if (checking) return;
-        checking = true;
-        checkedId = id;
         try
         {
-            recovery = await Delivery.RecoverAsync(ConversationId, id, lifetime.Token)
-                ? "Requested the original receipt. No new document will be created."
-                : "Reconnect the same peer and check the original approval. No order was repeated.";
+            if (checking) return;
+            checking = true;
+            checkedId = id;
+            try
+            {
+                recovery = await Delivery.RecoverAsync(ConversationId, id, lifetime.Token)
+                    ? "Requested the original receipt. No new document will be created."
+                    : "Reconnect the same peer and check the original approval. No order was repeated.";
+            }
+            catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+            finally { checking = false; }
         }
-        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-        finally { checking = false; }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ChatOfficeDownloads.RecoverAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private OneWireWorkItem? editor;
@@ -201,58 +217,98 @@
     /// <summary>Subscribes to Office work results for this component's lifetime.</summary>
     protected override void OnInitialized()
     {
-        Logger.LogDebug("Subscribing chat to PublisherStudio document delivery.");
-        UpdatePeers();
-        WorkSpooler.DocumentAvailable += OnDocumentAvailable;
-        WorkSpooler.ExternalResultApplied += OnWorkResult;
+        try
+        {
+            Logger.LogDebug("Subscribing chat to PublisherStudio document delivery.");
+            UpdatePeers();
+            WorkSpooler.DocumentAvailable += OnDocumentAvailable;
+            WorkSpooler.ExternalResultApplied += OnWorkResult;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ChatOfficeDownloads.OnInitialized failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Loads completed files for the selected conversation.</summary>
     protected override void OnParametersSet()
     {
-        Logger.LogDebug("Loading PublisherStudio documents for the active conversation.");
-        var orders = WorkSpooler.GetConversation(ConversationId);
-        editor = orders.FirstOrDefault(item => item.CapabilityKey == "publisher.sessions.list");
-        documents = orders
-            .Where(item => item.DocumentConversationId == ConversationId &&
-                           item.Status == OneWireWorkStatus.Completed && item.DocumentBytes is { Length: > 0 } && (item.DocumentKind != "pdf" || item.SupportsPdfPreview))
-            .ToArray();
-        captures = orders.Where(item => item.CapabilityKey is "publisher.screen.capture" or "publisher.screen.record" &&
-            !documents.Contains(item)).ToArray();
-        outstanding = orders.Where(item => item.CapabilityKey == ChatDeliveryService.Capability &&
-            !documents.Contains(item)).ToArray();
+        try
+        {
+            Logger.LogDebug("Loading PublisherStudio documents for the active conversation.");
+            var orders = WorkSpooler.GetConversation(ConversationId);
+            editor = orders.FirstOrDefault(item => item.CapabilityKey == "publisher.sessions.list");
+            documents = orders
+                .Where(item => item.DocumentConversationId == ConversationId &&
+                               item.Status == OneWireWorkStatus.Completed && item.DocumentBytes is { Length: > 0 } && (item.DocumentKind != "pdf" || item.SupportsPdfPreview))
+                .ToArray();
+            captures = orders.Where(item => item.CapabilityKey is "publisher.screen.capture" or "publisher.screen.record" &&
+                !documents.Contains(item)).ToArray();
+            outstanding = orders.Where(item => item.CapabilityKey == ChatDeliveryService.Capability &&
+                !documents.Contains(item)).ToArray();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ChatOfficeDownloads.OnParametersSet failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void OnWorkResult(Guid id)
     {
-        if (WorkSpooler.Get(id) is { DocumentBytes: null, DocumentConversationId: Guid chat })
-            OnDocumentAvailable(chat);
+        try
+        {
+            if (WorkSpooler.Get(id) is { DocumentBytes: null, DocumentConversationId: Guid chat })
+                OnDocumentAvailable(chat);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ChatOfficeDownloads.OnWorkResult failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Refreshes this chat when its own approved file arrives.</summary>
     /// <param name="conversationId">Conversation associated with the returned file.</param>
     private void OnDocumentAvailable(Guid conversationId)
     {
-        Logger.LogDebug("Received a PublisherStudio document notification.");
-        if (conversationId != ConversationId || lifetime.IsCancellationRequested)
-            return;
+        try
+        {
+            Logger.LogDebug("Received a PublisherStudio document notification.");
+            if (conversationId != ConversationId || lifetime.IsCancellationRequested)
+                return;
 
-        TaskRunner.Run(nameof(ChatOfficeDownloads), "RefreshOfficeDownloads",
-            _ => InvokeAsync(async () =>
-            {
-                OnParametersSet();
-                await OnReturned.InvokeAsync();
-                StateHasChanged();
-            }), lifetime.Token);
+            TaskRunner.Run(nameof(ChatOfficeDownloads), "RefreshOfficeDownloads",
+                _ => InvokeAsync(async () =>
+                {
+                    OnParametersSet();
+                    await OnReturned.InvokeAsync();
+                    StateHasChanged();
+                }), lifetime.Token);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ChatOfficeDownloads.OnDocumentAvailable failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Releases the spooler event subscription and cancels pending updates.</summary>
     public void Dispose()
     {
-        Logger.LogDebug("Disposing chat Office download notifications.");
-        WorkSpooler.DocumentAvailable -= OnDocumentAvailable;
-        WorkSpooler.ExternalResultApplied -= OnWorkResult;
-        lifetime.Cancel();
-        lifetime.Dispose();
+        try
+        {
+            Logger.LogDebug("Disposing chat Office download notifications.");
+            WorkSpooler.DocumentAvailable -= OnDocumentAvailable;
+            WorkSpooler.ExternalResultApplied -= OnWorkResult;
+            lifetime.Cancel();
+            lifetime.Dispose();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ChatOfficeDownloads.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

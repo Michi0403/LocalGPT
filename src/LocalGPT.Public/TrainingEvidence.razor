@@ -47,6 +47,7 @@
 </section>
 
 @code {
+    /// <summary>Identifies the source of the published training evidence.</summary>
     private const string Source = "https://github.com/Michi0403/LocalGPT/blob/main/maintenance/validation/";
     private sealed record Group(string Id, string Title, string Note, Test[] Tests);
     private sealed record Test(string Task, string Model, string FirstLabel, string First, string SecondLabel,

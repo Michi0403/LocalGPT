@@ -5,7 +5,7 @@ namespace LocalGPT.Services.Persistence;
 /// <summary>
 /// One-way startup gate shared by database initialization and the database logger worker.
 /// </summary>
-public sealed class DatabaseLoggerReadiness : IDatabaseLoggerReadiness
+public sealed class DatabaseLoggerReadiness(ILogger<DatabaseLoggerReadiness> diagnosticLogger) : IDatabaseLoggerReadiness
 {
     /// <summary>
     /// Stores the internal ready state used by <see cref="DatabaseLoggerReadiness"/> while executing its surrounding workflow.
@@ -35,7 +35,7 @@ public sealed class DatabaseLoggerReadiness : IDatabaseLoggerReadiness
     }
     catch (Exception __serviceMethodException)
     {
-        System.Diagnostics.Trace.TraceError($"Service method DatabaseLoggerReadiness.WaitUntilReadyAsync failed: {__serviceMethodException}");
+        diagnosticLogger.LogError("DatabaseLoggerReadiness.WaitUntilReadyAsync failed ({FailureType}).", __serviceMethodException.GetType().Name);
         throw;
     }
 }
@@ -50,7 +50,7 @@ public sealed class DatabaseLoggerReadiness : IDatabaseLoggerReadiness
     }
     catch (Exception __serviceMethodException)
     {
-        System.Diagnostics.Trace.TraceError($"Service method DatabaseLoggerReadiness.MarkReady failed: {__serviceMethodException}");
+        diagnosticLogger.LogError("DatabaseLoggerReadiness.MarkReady failed ({FailureType}).", __serviceMethodException.GetType().Name);
         throw;
     }
 }

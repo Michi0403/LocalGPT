@@ -141,6 +141,16 @@ public sealed class ModelAdapterRevisionService(
         }
     }
 
-    private bool SameRoleProfile(NutsRoleEvidence left, NutsRoleEvidence right) =>
-        left.TeamKey == right.TeamKey && left.Role == right.Role && left.ProfileName == right.ProfileName;
+    private bool SameRoleProfile(NutsRoleEvidence left, NutsRoleEvidence right)
+    {
+        try
+        {
+            return left.TeamKey == right.TeamKey && left.Role == right.Role && left.ProfileName == right.ProfileName;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ModelAdapterRevisionService.SameRoleProfile failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

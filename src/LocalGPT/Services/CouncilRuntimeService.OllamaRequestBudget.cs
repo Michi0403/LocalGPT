@@ -20,30 +20,58 @@ namespace LocalGPT.Services
         /// <returns>Whether the provider identified a context-capacity problem.</returns>
         public bool OllamaThinkingChatClientIsProviderContextRejection(string? error)
         {
-            if (string.IsNullOrWhiteSpace(error))
-                return false;
-            return (error.Contains("context", StringComparison.OrdinalIgnoreCase) ||
-                    error.Contains("num_ctx", StringComparison.OrdinalIgnoreCase)) &&
-                   (error.Contains("exceed", StringComparison.OrdinalIgnoreCase) ||
-                    error.Contains("longer than the context length", StringComparison.OrdinalIgnoreCase) ||
-                    error.Contains("too long", StringComparison.OrdinalIgnoreCase) ||
-                    error.Contains("too large", StringComparison.OrdinalIgnoreCase) ||
-                    error.Contains("maximum", StringComparison.OrdinalIgnoreCase) ||
-                    error.Contains("limit", StringComparison.OrdinalIgnoreCase));
+            try
+            {
+                if (string.IsNullOrWhiteSpace(error))
+                    return false;
+                return (error.Contains("context", StringComparison.OrdinalIgnoreCase) ||
+                        error.Contains("num_ctx", StringComparison.OrdinalIgnoreCase)) &&
+                       (error.Contains("exceed", StringComparison.OrdinalIgnoreCase) ||
+                        error.Contains("longer than the context length", StringComparison.OrdinalIgnoreCase) ||
+                        error.Contains("too long", StringComparison.OrdinalIgnoreCase) ||
+                        error.Contains("too large", StringComparison.OrdinalIgnoreCase) ||
+                        error.Contains("maximum", StringComparison.OrdinalIgnoreCase) ||
+                        error.Contains("limit", StringComparison.OrdinalIgnoreCase));
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                serviceLogger.LogError("CouncilRuntimeService.OllamaThinkingChatClientIsProviderContextRejection failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
 
         /// <summary>Recognizes Ollama's explicit rejection of chat completion for a model.</summary>
         /// <param name="error">Provider response body or exception text.</param>
         /// <returns>Whether the model itself is unsupported for this route.</returns>
-        internal bool IsOllamaChatUnsupportedError(string? error) =>
-            error?.TrimEnd(' ', '\t', '\r', '\n', '}', '"')
+        internal bool IsOllamaChatUnsupportedError(string? error)
+        {
+            try
+            {
+                return error?.TrimEnd(' ', '\t', '\r', '\n', '}', '"')
                 .EndsWith("does not support chat", StringComparison.OrdinalIgnoreCase) == true;
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                serviceLogger.LogError("CouncilRuntimeService.IsOllamaChatUnsupportedError failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
+        }
 
         /// <summary>Reads the operator's choice to use approximate rather than full configured Ollama context allocations.</summary>
         /// <param name="logger">Logger of the calling Ollama client.</param>
         /// <returns>True only when the persisted request policy opts into estimated fitting.</returns>
-        public bool OllamaThinkingChatClientUseEstimatedContextFitting(ILogger logger) =>
-            ReadOllamaRequestBudgetPolicy(logger).UseEstimatedContextFitting;
+        public bool OllamaThinkingChatClientUseEstimatedContextFitting(ILogger logger)
+        {
+            try
+            {
+                return ReadOllamaRequestBudgetPolicy(logger).UseEstimatedContextFitting;
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                serviceLogger.LogError("CouncilRuntimeService.OllamaThinkingChatClientUseEstimatedContextFitting failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
+        }
 
         /// <summary>
         /// Computes the effective <c>num_predict</c> and <c>num_ctx</c> for one Ollama chat request. Explicit thinking
@@ -118,24 +146,32 @@ namespace LocalGPT.Services
         internal (OllamaRequestBudget Budget, int ThinkingTokens) FitOllamaRequestOutput(
             OllamaRequestBudget budget, int requestedOutput, bool thinkingRequested, string modelName, ILogger logger)
         {
-            var policy = ReadOllamaRequestBudgetPolicy(logger);
-            var margin = Math.Max(0, policy.ContextSafetyMarginTokens);
-            var availableOutput = (long)budget.NumCtx.GetValueOrDefault() - budget.EstimatedPromptTokens - margin;
-            var visibleLimit = Math.Clamp(requestedOutput, 64, budget.NumPredict);
-            var minimumVisible = Math.Clamp(policy.MinimumFittedOutputTokens, 64, visibleLimit);
-            var fittedOutput = (int)Math.Clamp(availableOutput, minimumVisible, budget.NumPredict);
-            var visible = Math.Min(visibleLimit, fittedOutput);
-            var thinking = thinkingRequested ? fittedOutput - visible : 0;
-            var required = budget.EstimatedPromptTokens + visible + thinking + margin;
-            logger.LogInformation(
-                "Ollama fitted output for {Model}: context {Context}, estimated prompt {Prompt}, margin {Margin}, visible allocation {Visible}, thinking reserve {Thinking}, num_predict {Output}, estimated total {Required}.",
-                modelName, budget.NumCtx, budget.EstimatedPromptTokens, margin, visible, thinking, visible + thinking, required);
-            return (budget with
+            try
             {
-                NumPredict = visible + thinking,
-                RequiredContextTokens = required,
-                PromptExceedsMaximum = required > budget.NumCtx.GetValueOrDefault()
-            }, thinking);
+                var policy = ReadOllamaRequestBudgetPolicy(logger);
+                var margin = Math.Max(0, policy.ContextSafetyMarginTokens);
+                var availableOutput = (long)budget.NumCtx.GetValueOrDefault() - budget.EstimatedPromptTokens - margin;
+                var visibleLimit = Math.Clamp(requestedOutput, 64, budget.NumPredict);
+                var minimumVisible = Math.Clamp(policy.MinimumFittedOutputTokens, 64, visibleLimit);
+                var fittedOutput = (int)Math.Clamp(availableOutput, minimumVisible, budget.NumPredict);
+                var visible = Math.Min(visibleLimit, fittedOutput);
+                var thinking = thinkingRequested ? fittedOutput - visible : 0;
+                var required = budget.EstimatedPromptTokens + visible + thinking + margin;
+                logger.LogInformation(
+                    "Ollama fitted output for {Model}: context {Context}, estimated prompt {Prompt}, margin {Margin}, visible allocation {Visible}, thinking reserve {Thinking}, num_predict {Output}, estimated total {Required}.",
+                    modelName, budget.NumCtx, budget.EstimatedPromptTokens, margin, visible, thinking, visible + thinking, required);
+                return (budget with
+                {
+                    NumPredict = visible + thinking,
+                    RequiredContextTokens = required,
+                    PromptExceedsMaximum = required > budget.NumCtx.GetValueOrDefault()
+                }, thinking);
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                serviceLogger.LogError("CouncilRuntimeService.FitOllamaRequestOutput failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
 
         /// <summary>Allocates the smallest configured context increment covering the complete fitted payload.</summary>
@@ -169,8 +205,16 @@ namespace LocalGPT.Services
         // Only numeric policy values cross into the tab. Browser prompts stay on the device.
         internal (double CharactersPerToken, int MaximumOutputTokens, int Margin) BrowserReplyPolicy(ILogger logger)
         {
-            var policy = ReadOllamaRequestBudgetPolicy(logger) ?? new OllamaRequestBudgetPolicy();
-            return (policy.EffectiveCharactersPerToken, Math.Max(64, policy.MaximumOutputTokens), Math.Max(0, policy.ContextSafetyMarginTokens));
+            try
+            {
+                var policy = ReadOllamaRequestBudgetPolicy(logger) ?? new OllamaRequestBudgetPolicy();
+                return (policy.EffectiveCharactersPerToken, Math.Max(64, policy.MaximumOutputTokens), Math.Max(0, policy.ContextSafetyMarginTokens));
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                serviceLogger.LogError("CouncilRuntimeService.BrowserReplyPolicy failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
 
         private OllamaRequestBudgetPolicy ReadOllamaRequestBudgetPolicy(ILogger logger)

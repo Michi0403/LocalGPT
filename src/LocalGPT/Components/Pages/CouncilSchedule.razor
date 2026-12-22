@@ -62,6 +62,7 @@
 </div>
 
 @code {
+    /// <summary>Identifies the scheduled activity requested by the route.</summary>
     [SupplyParameterFromQuery(Name = "eventId")] public Guid? Requested { get; set; }
     [SupplyParameterFromQuery(Name = "team")] public string? RequestedTeam { get; set; }
     [SupplyParameterFromQuery(Name = "conversation")] public Guid? RequestedChat { get; set; }
@@ -74,34 +75,73 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (queryApplied) return;
-        queryApplied = true;
-        selectedId = Requested;
-        if (RequestedTeam != null || RequestedChat != null || Solo)
+        try
         {
-            New(null, false);
-            draft!.Kind = Solo ? ScheduledActivityKind.SoloChat : ScheduledActivityKind.Council;
-            draft.TeamKey = string.IsNullOrWhiteSpace(RequestedTeam) ? "general" : RequestedTeam;
-            draft.SettingsSource = RequestedChat;
-            var target = draft;
-            try
+            if (queryApplied) return;
+            queryApplied = true;
+            selectedId = Requested;
+            if (RequestedTeam != null || RequestedChat != null || Solo)
             {
-                var scope = Reports.SourceScope(RequestedChat, !Solo, draft.TeamKey);
-                target.InputFolder = await Reports.FolderAsync(scope, lifetime.Token);
-                if (RequestedChat.HasValue)
-                    target.Servers = await Access.ReadChatAsync(RequestedChat, Solo ? "" : McpAccessService.CouncilChat, lifetime.Token);
+                New(null, false);
+                draft!.Kind = Solo ? ScheduledActivityKind.SoloChat : ScheduledActivityKind.Council;
+                draft.TeamKey = string.IsNullOrWhiteSpace(RequestedTeam) ? "general" : RequestedTeam;
+                draft.SettingsSource = RequestedChat;
+                var target = draft;
+                try
+                {
+                    var scope = Reports.SourceScope(RequestedChat, !Solo, draft.TeamKey);
+                    target.InputFolder = await Reports.FolderAsync(scope, lifetime.Token);
+                    if (RequestedChat.HasValue)
+                        target.Servers = await Access.ReadChatAsync(RequestedChat, Solo ? "" : McpAccessService.CouncilChat, lifetime.Token);
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogWarning("Cannot prefill schedule ({Reason}).", ex.GetType().Name);
+                    notice = "Could not load default report or tool settings. Check the selection before scheduling.";
+                }
             }
-            catch (Exception ex)
-            {
-                Logger.LogWarning("Cannot prefill schedule ({Reason}).", ex.GetType().Name);
-                notice = "Could not load default report or tool settings. Check the selection before scheduling.";
-            }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilSchedule.OnParametersSetAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
-    private void CloseEditor() { draft = null; editing = null; }
-    private void CloseResult() => selectedId = null;
-    private void Choose(Guid id) { if (draft == null) selectedId = id; }
+    private void CloseEditor() {
+        try
+        {
+            draft = null; editing = null;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilSchedule.CloseEditor failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
+    private void CloseResult()
+    {
+        try
+        {
+            selectedId = null;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilSchedule.CloseResult failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
+    private void Choose(Guid id) {
+        try
+        {
+            if (draft == null) selectedId = id;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilSchedule.Choose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private void New(ActivityEntry? from, bool edit)
     {
@@ -132,44 +172,76 @@
 
     private void Postpone(ActivityEntry from)
     {
-        New(from, false);
-        if (draft == null) return;
-        if (from.Result?.Conversation is Guid chat)
+        try
         {
-            draft.Context = ScheduledChatContext.Selected;
-            draft.ConversationId = chat;
+            New(from, false);
+            if (draft == null) return;
+            if (from.Result?.Conversation is Guid chat)
+            {
+                draft.Context = ScheduledChatContext.Selected;
+                draft.ConversationId = chat;
+            }
+            draft.Prompt = $"Review unfinished meeting {from.Item.Id:D}. Check existing files, work orders and approvals first. " +
+                "Continue only the missing deliverables. Never repeat an uncertain or completed operation. " +
+                "If evidence is missing, ask for a decision. Original objective:\n" + draft.Prompt;
+            notice = "Review the remaining objective, context and date before saving this one-time meeting.";
         }
-        draft.Prompt = $"Review unfinished meeting {from.Item.Id:D}. Check existing files, work orders and approvals first. " +
-            "Continue only the missing deliverables. Never repeat an uncertain or completed operation. " +
-            "If evidence is missing, ask for a decision. Original objective:\n" + draft.Prompt;
-        notice = "Review the remaining objective, context and date before saving this one-time meeting.";
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilSchedule.Postpone failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void CheckBrowser(ActivityEntry from)
     {
-        editing = null;
-        draft = Delivery.PrepareCheck(from, Runner.Endpoints());
-        notice = draft == null ? "Reconnect the same PublisherStudio peer with browser result support." : "";
+        try
+        {
+            editing = null;
+            draft = Delivery.PrepareCheck(from, Runner.Endpoints());
+            notice = draft == null ? "Reconnect the same PublisherStudio peer with browser result support." : "";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilSchedule.CheckBrowser failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void Follow(ActivityEntry from)
     {
-        New(null, false);
-        draft!.AfterSeries = from.Item.SeriesId;
-        draft.InputFolder = from.Plan.OutputFolder;
-        if (draft.InputFolder.Length > 0)
+        try
         {
-            draft.Kind = ScheduledActivityKind.FolderReport;
-            draft.OutputFolder = draft.InputFolder + "/Summary";
+            New(null, false);
+            draft!.AfterSeries = from.Item.SeriesId;
+            draft.InputFolder = from.Plan.OutputFolder;
+            if (draft.InputFolder.Length > 0)
+            {
+                draft.Kind = ScheduledActivityKind.FolderReport;
+                draft.OutputFolder = draft.InputFolder + "/Summary";
+            }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilSchedule.Follow failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
     private async Task SaveAsync(CouncilActivityPlan plan)
     {
-        selectedId = await Schedule.ScheduleAsync(plan, editing?.Item.Id, editing?.Item.Version, lifetime.Token);
-        CloseEditor();
-        notice = "Activity scheduled. Select it in the calendar to see its status and results.";
-        await RefreshAsync();
+        try
+        {
+            selectedId = await Schedule.ScheduleAsync(plan, editing?.Item.Id, editing?.Item.Version, lifetime.Token);
+            CloseEditor();
+            notice = "Activity scheduled. Select it in the calendar to see its status and results.";
+            await RefreshAsync();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilSchedule.SaveAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private IReadOnlyList<ActivityEntry> entries = [];
@@ -179,14 +251,30 @@
     private int refreshVersion;
     protected override async Task OnInitializedAsync()
     {
-        Schedule.Changed += OnChange;
-        await RefreshAsync();
+        try
+        {
+            Schedule.Changed += OnChange;
+            await RefreshAsync();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilSchedule.OnInitializedAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void OnChange()
     {
-        if (!lifetime.IsCancellationRequested)
-            Tasks.Run(nameof(CouncilSchedule), nameof(RefreshAsync), _ => InvokeAsync(RefreshAsync), lifetime.Token);
+        try
+        {
+            if (!lifetime.IsCancellationRequested)
+                Tasks.Run(nameof(CouncilSchedule), nameof(RefreshAsync), _ => InvokeAsync(RefreshAsync), lifetime.Token);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilSchedule.OnChange failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task RefreshAsync()
@@ -214,8 +302,16 @@
 
     public void Dispose()
     {
-        Schedule.Changed -= OnChange;
-        lifetime.Cancel();
-        lifetime.Dispose();
+        try
+        {
+            Schedule.Changed -= OnChange;
+            lifetime.Cancel();
+            lifetime.Dispose();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilSchedule.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

@@ -91,7 +91,11 @@ public sealed class HuggingFaceModelCatalogService(
         }
     }
 
-    private string?[] GetPipelineTags(LocalAiCapability capability) => capability switch
+    private string?[] GetPipelineTags(LocalAiCapability capability)
+    {
+        try
+        {
+            return capability switch
     {
         LocalAiCapability.ImageGeneration => ["text-to-image"],
         LocalAiCapability.ImageEditing => ["image-to-image"],
@@ -105,55 +109,70 @@ public sealed class HuggingFaceModelCatalogService(
         LocalAiCapability.Embeddings => ["feature-extraction", "sentence-similarity"],
         _ => [null]
     };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("HuggingFaceModelCatalogService.GetPipelineTags failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task<List<HuggingFaceModelSearchResult>> SearchPageAsync(
         HttpClient client, string route, string? pipelineTag, string? token, LocalAiCapability capability,
         CancellationToken cancellationToken)
     {
-        using var message = new HttpRequestMessage(HttpMethod.Get, pipelineTag is null
-            ? route
-            : $"{route}&pipeline_tag={Uri.EscapeDataString(pipelineTag)}");
-        if (!string.IsNullOrWhiteSpace(token))
-            message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        message.Headers.UserAgent.ParseAdd("LocalGPT/4.9.4");
+        try
+        {
+            using var message = new HttpRequestMessage(HttpMethod.Get, pipelineTag is null
+                ? route
+                : $"{route}&pipeline_tag={Uri.EscapeDataString(pipelineTag)}");
+            if (!string.IsNullOrWhiteSpace(token))
+                message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            message.Headers.UserAgent.ParseAdd("LocalGPT/4.9.4");
 
-        using var response = await client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
-        var results = new List<HuggingFaceModelSearchResult>();
-        if (document.RootElement.ValueKind != JsonValueKind.Array)
-            return results;
-        foreach (var item in document.RootElement.EnumerateArray())
-            {
-                var modelId = GetString(item, "modelId");
-                if (string.IsNullOrWhiteSpace(modelId))
-                    modelId = GetString(item, "id");
-                if (string.IsNullOrWhiteSpace(modelId))
-                    continue;
-                var tags = item.TryGetProperty("tags", out var tagsNode) && tagsNode.ValueKind == JsonValueKind.Array
-                    ? tagsNode.EnumerateArray().Where(value => value.ValueKind == JsonValueKind.String).Select(value => value.GetString() ?? string.Empty).Where(value => value.Length > 0).ToList()
-                    : [];
-                var modelPipelineTag = GetString(item, "pipeline_tag");
-                var capabilities = DetectCapabilities(modelId, modelPipelineTag, tags);
-                if (capability != LocalAiCapability.Unknown && !capabilities.Contains(capability))
-                    continue;
-                results.Add(new HuggingFaceModelSearchResult
+            using var response = await client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+            var results = new List<HuggingFaceModelSearchResult>();
+            if (document.RootElement.ValueKind != JsonValueKind.Array)
+                return results;
+            foreach (var item in document.RootElement.EnumerateArray())
                 {
-                    ModelId = modelId,
-                    Author = modelId.Contains('/') ? modelId[..modelId.IndexOf('/')] : string.Empty,
-                    PipelineTag = modelPipelineTag,
-                    LibraryName = GetString(item, "library_name"),
-                    IsPrivate = GetBoolean(item, "private"),
-                    IsGated = item.TryGetProperty("gated", out var gated) && gated.ValueKind is JsonValueKind.True or JsonValueKind.String,
-                    Downloads = GetInt64(item, "downloads"),
-                    Likes = (int)Math.Min(int.MaxValue, GetInt64(item, "likes")),
-                    LastModifiedUtc = DateTime.TryParse(GetString(item, "lastModified"), out var modified) ? modified.ToUniversalTime() : null,
-                    Tags = tags,
-                    Capabilities = capabilities
-                });
-            }
-        return results;
+                    var modelId = GetString(item, "modelId");
+                    if (string.IsNullOrWhiteSpace(modelId))
+                        modelId = GetString(item, "id");
+                    if (string.IsNullOrWhiteSpace(modelId))
+                        continue;
+                    var tags = item.TryGetProperty("tags", out var tagsNode) && tagsNode.ValueKind == JsonValueKind.Array
+                        ? tagsNode.EnumerateArray().Where(value => value.ValueKind == JsonValueKind.String).Select(value => value.GetString() ?? string.Empty).Where(value => value.Length > 0).ToList()
+                        : [];
+                    var modelPipelineTag = GetString(item, "pipeline_tag");
+                    var capabilities = DetectCapabilities(modelId, modelPipelineTag, tags);
+                    if (capability != LocalAiCapability.Unknown && !capabilities.Contains(capability))
+                        continue;
+                    results.Add(new HuggingFaceModelSearchResult
+                    {
+                        ModelId = modelId,
+                        Author = modelId.Contains('/') ? modelId[..modelId.IndexOf('/')] : string.Empty,
+                        PipelineTag = modelPipelineTag,
+                        LibraryName = GetString(item, "library_name"),
+                        IsPrivate = GetBoolean(item, "private"),
+                        IsGated = item.TryGetProperty("gated", out var gated) && gated.ValueKind is JsonValueKind.True or JsonValueKind.String,
+                        Downloads = GetInt64(item, "downloads"),
+                        Likes = (int)Math.Min(int.MaxValue, GetInt64(item, "likes")),
+                        LastModifiedUtc = DateTime.TryParse(GetString(item, "lastModified"), out var modified) ? modified.ToUniversalTime() : null,
+                        Tags = tags,
+                        Capabilities = capabilities
+                    });
+                }
+            return results;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("HuggingFaceModelCatalogService.SearchPageAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>

@@ -18,7 +18,7 @@ $sourceRoot = if ($isLocalGpt) { Join-Path $root 'src/LocalGPT' } else { Join-Pa
 function Remove-NonCode([string]$Text) {
     $withoutRawStrings = [regex]::Replace($Text, '(?s)\$*@?"{3,}.*?"{3,}', { param($match) ' ' * $match.Length })
     $withoutBlockComments = [regex]::Replace($withoutRawStrings, '(?s)/\*.*?\*/', { param($match) ' ' * $match.Length })
-    return [regex]::Replace($withoutBlockComments, '(?m)//.*$', '')
+    return [regex]::Replace($withoutBlockComments, '(?m)//[^\r\n]*', { param($match) ' ' * $match.Length })
 }
 
 function Invoke-StaticFallback {
@@ -28,7 +28,7 @@ function Invoke-StaticFallback {
         $allowedFiles += @('PublisherStudioServiceCollectionExtensions.cs', 'StreamingServiceCollectionExtensions.cs')
     }
 
-    $declarationPattern = '(?m)^\s*(?:public|private|protected|internal)\s+(?:(?:sealed|partial|new|unsafe|readonly|abstract)\s+)*static\s+[^\r\n]+'
+    $declarationPattern = '(?m)^[ \t]*(?:public|private|protected|internal)\s+(?:(?:sealed|partial|new|unsafe|readonly|abstract)\s+)*static\s+[^\r\n]+'
     foreach ($file in Get-ChildItem -LiteralPath $sourceRoot -Recurse -File | Where-Object {
         $_.Extension -in @('.cs', '.razor') -and
         $_.FullName -notmatch '[\\/](?:bin|obj|Migrations)[\\/]' -and
@@ -59,7 +59,7 @@ function Invoke-StaticFallback {
             if ($relative -like 'Extensions/*') {
                 if ($declaration -match '\bstatic\s+class\s+\w+Extensions\b') { continue }
                 $signatureWindow = $code.Substring($match.Index, [Math]::Min(1000, $code.Length - $match.Index))
-                if ($declaration -match '\b(?:public|internal)\s+static\b' -and $signatureWindow -match '\(\s*this\s+') { continue }
+                if ($declaration -match '\b(?:public|internal)\s+static\b' -and $signatureWindow -match '^[^{;=()]*\(\s*this\s+') { continue }
             }
             $failures.Add("$relative|$declaration")
         }
@@ -254,4 +254,8 @@ function Invoke-MethodFallback {
 }
 
 if ($Mode -in @('static', 'all')) { Invoke-StaticFallback }
+if ($Mode -in @('methods', 'all')) {
+    Invoke-MethodFallback
+    & (Join-Path $PSScriptRoot 'Assert-ServiceMethodResilience.ps1')
+}
 if ($Mode -in @('runtime', 'all')) { Invoke-RuntimeFallback }

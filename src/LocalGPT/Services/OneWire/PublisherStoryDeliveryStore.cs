@@ -202,38 +202,54 @@ public sealed class PublisherStoryDeliveryStore
     {
         try
         {
-            var path = Path.Combine(directory, $"{requestId:N}.delivery");
-            var data = File.ReadAllBytes(path);
-            var delivery = JsonSerializer.Deserialize<Delivery>(protector.Unprotect(data));
-            return delivery?.RequestMessageId == requestId
-                ? delivery : throw new InvalidDataException("The delivery record has an unexpected request identity.");
+            try
+            {
+                var path = Path.Combine(directory, $"{requestId:N}.delivery");
+                var data = File.ReadAllBytes(path);
+                var delivery = JsonSerializer.Deserialize<Delivery>(protector.Unprotect(data));
+                return delivery?.RequestMessageId == requestId
+                    ? delivery : throw new InvalidDataException("The delivery record has an unexpected request identity.");
+            }
+            catch (FileNotFoundException) { return null; }
+            catch (DirectoryNotFoundException) { return null; }
         }
-        catch (FileNotFoundException) { return null; }
-        catch (DirectoryNotFoundException) { return null; }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PublisherStoryDeliveryStore.Read failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void Write(Delivery delivery, bool overwrite)
     {
-        Directory.CreateDirectory(directory);
-        var destination = Path.Combine(directory, $"{delivery.RequestMessageId:N}.delivery");
-        var temporary = Path.Combine(directory, $"{Guid.NewGuid():N}.tmp");
-        var data = protector.Protect(JsonSerializer.SerializeToUtf8Bytes(delivery));
         try
         {
-            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            Directory.CreateDirectory(directory);
+            var destination = Path.Combine(directory, $"{delivery.RequestMessageId:N}.delivery");
+            var temporary = Path.Combine(directory, $"{Guid.NewGuid():N}.tmp");
+            var data = protector.Protect(JsonSerializer.SerializeToUtf8Bytes(delivery));
+            try
             {
-                stream.Write(data);
-                stream.Flush(flushToDisk: true);
+                using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    stream.Write(data);
+                    stream.Flush(flushToDisk: true);
+                }
+                File.Move(temporary, destination, overwrite);
             }
-            File.Move(temporary, destination, overwrite);
+            finally
+            {
+                try { File.Delete(temporary); }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    logger.LogWarning("Could not remove a temporary StoryEditor delivery file: {ErrorType}.", exception.GetType().Name);
+                }
+            }
         }
-        finally
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            try { File.Delete(temporary); }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                logger.LogWarning("Could not remove a temporary StoryEditor delivery file: {ErrorType}.", exception.GetType().Name);
-            }
+            logger.LogError("PublisherStoryDeliveryStore.Write failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 

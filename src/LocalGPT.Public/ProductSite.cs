@@ -1,5 +1,6 @@
 namespace LocalGPT.PublicSite;
 
+/// <summary>Groups the LocalGPT and PublisherStudio product catalogs.</summary>
 internal sealed record Products(ProductSite Local, ProductSite Publisher);
 
 internal sealed record ProductSite(string Name, string Prefix, string Repository, SiteCatalog Catalog, Documentation? Docs)

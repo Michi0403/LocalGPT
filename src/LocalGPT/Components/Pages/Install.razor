@@ -2084,7 +2084,11 @@
 
 @code {
     /// <summary>Shows setup status and progress beside the matching Local AI operation.</summary>
-    private RenderFragment LocalAiProgress(string? operation) => @<div>
+    private RenderFragment LocalAiProgress(string? operation)
+    {
+        try
+        {
+            return @<div>
         @if (LocalAiOperation == operation && !string.IsNullOrWhiteSpace(LocalAiStatusText))
         {
             <div class="installer-status-line" role="status">
@@ -2096,4 +2100,11 @@
             </div>
         }
     </div>;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("Install.LocalAiProgress failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

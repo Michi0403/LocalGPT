@@ -114,8 +114,18 @@ public sealed partial class CodeGenerationWorkflowService : ICodeGenerationWorkf
     /// <returns>The code generation review snapshot produced by the operation.</returns>
     public Task<CodeGenerationReviewSnapshot> CreateReviewAsync(
         CreateCodeGenerationReviewRequest request,
-        CancellationToken cancellationToken = default) =>
-        CreateReviewCoreAsync(request, null, cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return CreateReviewCoreAsync(request, null, cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("CodeGenerationWorkflowService.CreateReviewAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>Creates a review or promotes the complete Council draft atomically.</summary>
     /// <param name="request">Exact reviewed generation payload.</param>

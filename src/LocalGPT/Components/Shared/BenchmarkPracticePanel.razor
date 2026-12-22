@@ -55,6 +55,7 @@
 </details>
 
 @code {
+    /// <summary>Prevents starting practice while the parent workflow is busy.</summary>
     [Parameter] public bool Disabled { get; set; }
     [Parameter] public EventCallback<NutsBenchmarkScenario> OpenScenario { get; set; }
     private EfCoreFilterExercise.Outcome? query;
@@ -66,29 +67,74 @@
 
     private void ChangeBalance(int value)
     {
-        proposal = value;
-        balance = null;
-        status = "";
+        try
+        {
+            proposal = value;
+            balance = null;
+            status = "";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("BenchmarkPracticePanel.ChangeBalance failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private Task CheckQueryAsync() => ExecuteAsync(async token =>
+    private Task CheckQueryAsync()
+    {
+        try
+        {
+            return ExecuteAsync(async token =>
     {
         query = null;
         query = await Filters.RunAsync(token);
         status = "Tenant isolation verified in a temporary SQLite database.";
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("BenchmarkPracticePanel.CheckQueryAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private Task CheckBalance() => ExecuteAsync(_ =>
+    private Task CheckBalance()
+    {
+        try
+        {
+            return ExecuteAsync(_ =>
     {
         balance = null;
         balance = Reviews.CheckBalance(proposal);
         status = balance.Changed == 0 ? "The proposed balance already matched." : "ACORN corrected the copy.";
         return Task.CompletedTask;
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("BenchmarkPracticePanel.CheckBalance failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private Task OpenAsync() => ExecuteAsync(_ => OpenScenario.InvokeAsync(Reviews.FilterComparison()));
+    private Task OpenAsync()
+    {
+        try
+        {
+            return ExecuteAsync(_ => OpenScenario.InvokeAsync(Reviews.FilterComparison()));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("BenchmarkPracticePanel.OpenAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private Task SaveAsync() => ExecuteAsync(async token =>
+    private Task SaveAsync()
+    {
+        try
+        {
+            return ExecuteAsync(async token =>
     {
         if (query == null || balance == null) return;
         var bytes = JsonSerializer.SerializeToUtf8Bytes(new { format = "localgpt.practice.v1", query, balance, modelCalls = 0 }, JsonSerializerOptions.Web);
@@ -96,6 +142,13 @@
         await JavaScript.InvokeVoidAsync("localGptChatUi.downloadBenchmarkEvidence", token, "localgpt-practice.json", stream);
         status = "Practice results prepared for download.";
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("BenchmarkPracticePanel.SaveAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task ExecuteAsync(Func<CancellationToken, Task> action)
     {
@@ -112,5 +165,16 @@
         finally { active = null; }
     }
 
-    public void Dispose() => active?.Cancel();
+    public void Dispose()
+    {
+        try
+        {
+            active?.Cancel();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("BenchmarkPracticePanel.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

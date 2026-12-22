@@ -495,10 +495,18 @@ namespace LocalGPT.Services
 
         private async Task<IReadOnlyDictionary<string, string>> LoadWorkflowPromptsAsync(CancellationToken cancellationToken)
         {
-            var prompts = await promptConfig.ListPromptsAsync("en", cancellationToken).ConfigureAwait(false);
-            return prompts.Where(prompt => prompt.Key.StartsWith("CouncilWorkflow", StringComparison.Ordinal))
-                .GroupBy(prompt => prompt.Key, StringComparer.Ordinal)
-                .ToDictionary(group => group.Key, group => group.MaxBy(prompt => prompt.LastUpdated)!.Text, StringComparer.Ordinal);
+            try
+            {
+                var prompts = await promptConfig.ListPromptsAsync("en", cancellationToken).ConfigureAwait(false);
+                return prompts.Where(prompt => prompt.Key.StartsWith("CouncilWorkflow", StringComparison.Ordinal))
+                    .GroupBy(prompt => prompt.Key, StringComparer.Ordinal)
+                    .ToDictionary(group => group.Key, group => group.MaxBy(prompt => prompt.LastUpdated)!.Text, StringComparer.Ordinal);
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                logger.LogError("MultiModelCouncilService.LoadWorkflowPromptsAsync failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
 
         /// <summary>

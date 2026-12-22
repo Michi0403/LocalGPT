@@ -5,6 +5,7 @@ using Microsoft.JSInterop;
 
 namespace LocalGPT.Components.Shared;
 
+/// <summary>Links the selected benchmark to its practice and Council review controls.</summary>
 public partial class ProviderModelBenchmarkCouncilPanel
 {
     private string nativeQualificationId = string.Empty;
@@ -16,14 +17,22 @@ public partial class ProviderModelBenchmarkCouncilPanel
 
     private void OpenPractice(NutsBenchmarkScenario batch)
     {
-        if (isBusy || scenarioEditor == null) return;
         try
         {
-            scenarioEditor.OpenPractice(batch);
-            runNutsScenario = true;
-            statusText = "The exercises are ready for review in the editor.";
+            if (isBusy || scenarioEditor == null) return;
+            try
+            {
+                scenarioEditor.OpenPractice(batch);
+                runNutsScenario = true;
+                statusText = "The exercises are ready for review in the editor.";
+            }
+            catch (ArgumentException ex) { statusText = ex.Message; }
         }
-        catch (ArgumentException ex) { statusText = ex.Message; }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ProviderModelBenchmarkCouncilPanel.OpenPractice failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task LoadDifficultyAsync()
@@ -67,8 +76,30 @@ public partial class ProviderModelBenchmarkCouncilPanel
         }
     }
 
-    private Task RunNativeAsync() => ExecuteNativeAsync(resume: false);
-    private Task ResumeNativeAsync() => ExecuteNativeAsync(resume: true);
+    private Task RunNativeAsync()
+    {
+        try
+        {
+            return ExecuteNativeAsync(resume: false);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ProviderModelBenchmarkCouncilPanel.RunNativeAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
+    private Task ResumeNativeAsync()
+    {
+        try
+        {
+            return ExecuteNativeAsync(resume: true);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ProviderModelBenchmarkCouncilPanel.ResumeNativeAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task ExecuteNativeAsync(bool resume)
     {
@@ -137,24 +168,32 @@ public partial class ProviderModelBenchmarkCouncilPanel
 
     private async Task LoadNativeAsync()
     {
-        if (isBusy || !Guid.TryParse(nativeLookupId, out var id)) return;
-        isBusy = true;
         try
         {
-            await using var scope = ScopeFactory.CreateAsyncScope();
-            var result = await scope.ServiceProvider.GetRequiredService<NativeNutsAssessmentService>().LoadPracticeAsync(id, CancellationToken.None);
-            nativeCases = result.Cases;
-            difficulty = result.Difficulty;
-            difficultySource = $"Native assessment {id:D}.";
-            statusText = $"Stored native assessment {id:D}";
+            if (isBusy || !Guid.TryParse(nativeLookupId, out var id)) return;
+            isBusy = true;
+            try
+            {
+                await using var scope = ScopeFactory.CreateAsyncScope();
+                var result = await scope.ServiceProvider.GetRequiredService<NativeNutsAssessmentService>().LoadPracticeAsync(id, CancellationToken.None);
+                nativeCases = result.Cases;
+                difficulty = result.Difficulty;
+                difficultySource = $"Native assessment {id:D}.";
+                statusText = $"Stored native assessment {id:D}";
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException or ArgumentException)
+            {
+                difficulty = null;
+                nativeCases = [];
+                statusText = "The native assessment record is unavailable.";
+            }
+            finally { isBusy = false; }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException or ArgumentException)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            difficulty = null;
-            nativeCases = [];
-            statusText = "The native assessment record is unavailable.";
+            Logger.LogError("ProviderModelBenchmarkCouncilPanel.LoadNativeAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
-        finally { isBusy = false; }
     }
 
     private async Task ExportNativeAsync()

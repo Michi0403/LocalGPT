@@ -173,7 +173,18 @@ public sealed class PublisherMediaDeliveryService
         }
     }
 
-    private bool IsSha256(string? value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigit);
+    private bool IsSha256(string? value)
+    {
+        try
+        {
+            return value is { Length: 64 } && value.All(char.IsAsciiHexDigit);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PublisherMediaDeliveryService.IsSha256 failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     internal async Task<PublisherMediaReadResult> ReadAsync(string peerId, PublisherMediaReadRequest request, CancellationToken cancellationToken)
     {
@@ -266,44 +277,71 @@ public sealed class PublisherMediaDeliveryService
     // Called under gate. Publish the new in-memory state only once the receipt is durable.
     private void Save(Guid correlationId, PublisherMediaDeliveryRegistration delivery)
     {
-        var updated = Unexpired(requests);
-        updated[correlationId] = delivery;
-        var directory = Path.GetDirectoryName(storePath)!;
-        Directory.CreateDirectory(directory);
-        var temporary = Path.Combine(directory, $"{Guid.NewGuid():N}.tmp");
-        var data = protector.Protect(JsonSerializer.SerializeToUtf8Bytes(updated));
         try
         {
-            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            var updated = Unexpired(requests);
+            updated[correlationId] = delivery;
+            var directory = Path.GetDirectoryName(storePath)!;
+            Directory.CreateDirectory(directory);
+            var temporary = Path.Combine(directory, $"{Guid.NewGuid():N}.tmp");
+            var data = protector.Protect(JsonSerializer.SerializeToUtf8Bytes(updated));
+            try
             {
-                stream.Write(data);
-                stream.Flush(flushToDisk: true);
+                using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    stream.Write(data);
+                    stream.Flush(flushToDisk: true);
+                }
+                File.Move(temporary, storePath, overwrite: true);
+                requests = updated;
             }
-            File.Move(temporary, storePath, overwrite: true);
-            requests = updated;
+            finally
+            {
+                try { File.Delete(temporary); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    logger.LogWarning(error, "Could not remove a temporary PublisherStudio media receipt.");
+                }
+            }
         }
-        finally
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            try { File.Delete(temporary); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            {
-                logger.LogWarning(error, "Could not remove a temporary PublisherStudio media receipt.");
-            }
+            logger.LogError("PublisherMediaDeliveryService.Save failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
     private Dictionary<Guid, PublisherMediaDeliveryRegistration> Unexpired(
         Dictionary<Guid, PublisherMediaDeliveryRegistration> deliveries)
     {
-        var now = DateTimeOffset.UtcNow;
-        return deliveries.Where(pair => pair.Value.ExpiresUtc > now).ToDictionary();
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            return deliveries.Where(pair => pair.Value.ExpiresUtc > now).ToDictionary();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PublisherMediaDeliveryService.Unexpired failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private string? GetGenerationContentType(string functionName) => functionName switch
+    private string? GetGenerationContentType(string functionName)
+    {
+        try
+        {
+            return functionName switch
     {
         "localai.image.generate" or "localai.image.edit.workspace" => "image/png",
         "localai.video.generate" or "localai.video.from-image.workspace" => "video/mp4",
         "localai.audio.generate" => "audio/wav",
         _ => null
     };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PublisherMediaDeliveryService.GetGenerationContentType failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

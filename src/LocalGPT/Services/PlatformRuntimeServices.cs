@@ -6,7 +6,7 @@ using System.Buffers.Binary;
 namespace LocalGPT.Services;
 
 /// <summary>Windows filesystem and platform identity implementation.</summary>
-public sealed class WindowsPlatformRuntimeService : IPlatformRuntimeService
+public sealed class WindowsPlatformRuntimeService(ILogger<WindowsPlatformRuntimeService> diagnosticLogger) : IPlatformRuntimeService
 {
     /// <summary>
     /// Gets the toolchain platform value that forms part of the windows platform runtime state consumed or produced by the surrounding workflow.
@@ -21,19 +21,51 @@ public sealed class WindowsPlatformRuntimeService : IPlatformRuntimeService
     public string ProviderBootstrapToken => "windows";
 
     /// <inheritdoc />
-    public bool IsCompatiblePythonBinary(string path) => true;
+    public bool IsCompatiblePythonBinary(string path)
+    {
+        try
+        {
+            return true;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("WindowsPlatformRuntimeService.IsCompatiblePythonBinary failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <inheritdoc />
-    public string GetNativeExecutableName(string baseName) => baseName + ".exe";
+    public string GetNativeExecutableName(string baseName)
+    {
+        try
+        {
+            return baseName + ".exe";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("WindowsPlatformRuntimeService.GetNativeExecutableName failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <inheritdoc />
-    public bool SupportsPyTorchBackend(string backend) =>
-        RuntimeInformation.OSArchitecture == Architecture.X64 && (backend switch
+    public bool SupportsPyTorchBackend(string backend)
+    {
+        try
+        {
+            return RuntimeInformation.OSArchitecture == Architecture.X64 && (backend switch
         {
             "cuda" or "rocm" => true,
             "xpu" => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000),
             _ => false
         });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("WindowsPlatformRuntimeService.SupportsPyTorchBackend failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Gets the path comparer used by this windows platform runtime instance to locate the associated file-system resource.
@@ -59,7 +91,7 @@ public sealed class WindowsPlatformRuntimeService : IPlatformRuntimeService
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(WindowsPlatformRuntimeService), nameof(NormalizeAbsolutePath), exception);
+            diagnosticLogger.LogError("WindowsPlatformRuntimeService.NormalizeAbsolutePath failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -76,7 +108,7 @@ public sealed class WindowsPlatformRuntimeService : IPlatformRuntimeService
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(WindowsPlatformRuntimeService), nameof(PathsEqual), exception);
+            diagnosticLogger.LogError("WindowsPlatformRuntimeService.PathsEqual failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -101,7 +133,7 @@ public sealed class WindowsPlatformRuntimeService : IPlatformRuntimeService
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(WindowsPlatformRuntimeService), nameof(IsSameOrDescendantPath), exception);
+            diagnosticLogger.LogError("WindowsPlatformRuntimeService.IsSameOrDescendantPath failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -120,7 +152,7 @@ public sealed class WindowsPlatformRuntimeService : IPlatformRuntimeService
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(WindowsPlatformRuntimeService), nameof(PrepareToolchainProcessInvocation), exception);
+            diagnosticLogger.LogError("WindowsPlatformRuntimeService.PrepareToolchainProcessInvocation failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -151,14 +183,14 @@ public sealed class WindowsPlatformRuntimeService : IPlatformRuntimeService
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(WindowsPlatformRuntimeService), nameof(IsProtectedWorkspaceRoot), exception);
+            diagnosticLogger.LogError("WindowsPlatformRuntimeService.IsProtectedWorkspaceRoot failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
 }
 
 /// <summary>Unix/macOS/Linux filesystem and platform identity implementation.</summary>
-public sealed class UnixPlatformRuntimeService : IPlatformRuntimeService
+public sealed class UnixPlatformRuntimeService(ILogger<UnixPlatformRuntimeService> diagnosticLogger) : IPlatformRuntimeService
 {
     /// <summary>
     /// Stores the internal is mac OS state used by <see cref="UnixPlatformRuntimeService"/> while executing its surrounding workflow.
@@ -188,60 +220,89 @@ public sealed class UnixPlatformRuntimeService : IPlatformRuntimeService
     /// <inheritdoc />
     public bool IsCompatiblePythonBinary(string path)
     {
-        if (!isMacOS || RuntimeInformation.OSArchitecture != Architecture.Arm64)
-            return true;
-
-        // Inspect the Mach-O headers before launching anything. An x86-only interpreter
-        // can successfully answer a version probe through Rosetta and appear usable.
-        const uint arm64Cpu = 0x0100000C;
         try
         {
-            using var stream = File.OpenRead(path);
-            Span<byte> header = stackalloc byte[8];
-            stream.ReadExactly(header);
-            uint magic = BinaryPrimitives.ReadUInt32BigEndian(header);
-            if (magic == 0xCFFAEDFE)
-                return BinaryPrimitives.ReadUInt32LittleEndian(header[4..]) == arm64Cpu;
-            if (magic == 0xFEEDFACF)
-                return BinaryPrimitives.ReadUInt32BigEndian(header[4..]) == arm64Cpu;
-            if (magic is not (0xCAFEBABE or 0xCAFEBABF or 0xBEBAFECA or 0xBFBAFECA))
-                return false;
+            if (!isMacOS || RuntimeInformation.OSArchitecture != Architecture.Arm64)
+                return true;
 
-            bool littleEndian = magic is 0xBEBAFECA or 0xBFBAFECA;
-            int stride = magic is 0xCAFEBABF or 0xBFBAFECA ? 32 : 20;
-            uint count = littleEndian ? BinaryPrimitives.ReadUInt32LittleEndian(header[4..])
-                : BinaryPrimitives.ReadUInt32BigEndian(header[4..]);
-            if (count == 0 || count > 64 || stream.Length < 8L + stride * count)
-                return false;
-            for (int index = 0; index < count; index++)
+            // Inspect the Mach-O headers before launching anything. An x86-only interpreter
+            // can successfully answer a version probe through Rosetta and appear usable.
+            const uint arm64Cpu = 0x0100000C;
+            try
             {
-                stream.Position = 8L + index * stride;
-                stream.ReadExactly(header[..4]);
-                uint cpu = littleEndian ? BinaryPrimitives.ReadUInt32LittleEndian(header)
-                    : BinaryPrimitives.ReadUInt32BigEndian(header);
-                if (cpu == arm64Cpu)
-                    return true;
+                using var stream = File.OpenRead(path);
+                Span<byte> header = stackalloc byte[8];
+                stream.ReadExactly(header);
+                uint magic = BinaryPrimitives.ReadUInt32BigEndian(header);
+                if (magic == 0xCFFAEDFE)
+                    return BinaryPrimitives.ReadUInt32LittleEndian(header[4..]) == arm64Cpu;
+                if (magic == 0xFEEDFACF)
+                    return BinaryPrimitives.ReadUInt32BigEndian(header[4..]) == arm64Cpu;
+                if (magic is not (0xCAFEBABE or 0xCAFEBABF or 0xBEBAFECA or 0xBFBAFECA))
+                    return false;
+
+                bool littleEndian = magic is 0xBEBAFECA or 0xBFBAFECA;
+                int stride = magic is 0xCAFEBABF or 0xBFBAFECA ? 32 : 20;
+                uint count = littleEndian ? BinaryPrimitives.ReadUInt32LittleEndian(header[4..])
+                    : BinaryPrimitives.ReadUInt32BigEndian(header[4..]);
+                if (count == 0 || count > 64 || stream.Length < 8L + stride * count)
+                    return false;
+                for (int index = 0; index < count; index++)
+                {
+                    stream.Position = 8L + index * stride;
+                    stream.ReadExactly(header[..4]);
+                    uint cpu = littleEndian ? BinaryPrimitives.ReadUInt32LittleEndian(header)
+                        : BinaryPrimitives.ReadUInt32BigEndian(header);
+                    if (cpu == arm64Cpu)
+                        return true;
+                }
+                return false;
             }
-            return false;
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                System.Diagnostics.Trace.TraceWarning("Python architecture inspection failed: {0}", exception.GetType().Name);
+                return false;
+            }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            System.Diagnostics.Trace.TraceWarning("Python architecture inspection failed: {0}", exception.GetType().Name);
-            return false;
+            diagnosticLogger.LogError("UnixPlatformRuntimeService.IsCompatiblePythonBinary failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
     /// <inheritdoc />
-    public string GetNativeExecutableName(string baseName) => baseName;
+    public string GetNativeExecutableName(string baseName)
+    {
+        try
+        {
+            return baseName;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("UnixPlatformRuntimeService.GetNativeExecutableName failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <inheritdoc />
-    public bool SupportsPyTorchBackend(string backend) =>
-        backend switch
+    public bool SupportsPyTorchBackend(string backend)
+    {
+        try
+        {
+            return backend switch
         {
             "mps" => OperatingSystem.IsMacOSVersionAtLeast(14) && RuntimeInformation.ProcessArchitecture == Architecture.Arm64,
             "cuda" or "rocm" or "xpu" => isLinux && RuntimeInformation.OSArchitecture == Architecture.X64,
             _ => false
         };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("UnixPlatformRuntimeService.SupportsPyTorchBackend failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Gets the path comparer used by this unix platform runtime instance to locate the associated file-system resource.
@@ -267,7 +328,7 @@ public sealed class UnixPlatformRuntimeService : IPlatformRuntimeService
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(UnixPlatformRuntimeService), nameof(NormalizeAbsolutePath), exception);
+            diagnosticLogger.LogError("UnixPlatformRuntimeService.NormalizeAbsolutePath failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -284,7 +345,7 @@ public sealed class UnixPlatformRuntimeService : IPlatformRuntimeService
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(UnixPlatformRuntimeService), nameof(PathsEqual), exception);
+            diagnosticLogger.LogError("UnixPlatformRuntimeService.PathsEqual failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -309,7 +370,7 @@ public sealed class UnixPlatformRuntimeService : IPlatformRuntimeService
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(UnixPlatformRuntimeService), nameof(IsSameOrDescendantPath), exception);
+            diagnosticLogger.LogError("UnixPlatformRuntimeService.IsSameOrDescendantPath failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -324,7 +385,7 @@ public sealed class UnixPlatformRuntimeService : IPlatformRuntimeService
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(UnixPlatformRuntimeService), nameof(PrepareToolchainProcessInvocation), exception);
+            diagnosticLogger.LogError("UnixPlatformRuntimeService.PrepareToolchainProcessInvocation failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -364,7 +425,7 @@ public sealed class UnixPlatformRuntimeService : IPlatformRuntimeService
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(UnixPlatformRuntimeService), nameof(IsProtectedWorkspaceRoot), exception);
+            diagnosticLogger.LogError("UnixPlatformRuntimeService.IsProtectedWorkspaceRoot failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }

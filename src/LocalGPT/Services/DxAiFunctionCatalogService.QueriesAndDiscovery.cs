@@ -131,50 +131,57 @@ public sealed partial class DxAiFunctionCatalogService
     /// <returns>The collection produced by the operation.</returns>
     private IEnumerable<DxAiFunctionCatalogEntry> DiscoverPublicServiceMethods()
     {
-        var assembly = typeof(Program).Assembly;
-        foreach (var implementation in assembly.DefinedTypes
-            .Where(type => type is { IsClass: true, IsAbstract: false, IsPublic: true } &&
-                type.Namespace?.StartsWith("LocalGPT.Services", StringComparison.Ordinal) == true))
+        try
         {
-            foreach (var method in implementation.DeclaredMethods.Where(IsSupportedPublicMethod))
+            var assembly = typeof(Program).Assembly;
+            foreach (var implementation in assembly.DefinedTypes
+                .Where(type => type is { IsClass: true, IsAbstract: false, IsPublic: true } &&
+                    type.Namespace?.StartsWith("LocalGPT.Services", StringComparison.Ordinal) == true))
             {
-                var contract = ResolveContract(implementation.AsType(), method);
-                var parameterTypeNames = method.GetParameters()
-                    .Select(parameter => parameter.ParameterType.AssemblyQualifiedName ?? parameter.ParameterType.FullName ?? parameter.ParameterType.Name)
-                    .ToList();
-                var stableParameterTypeNames = method.GetParameters()
-                    .Select(parameter => GetStableTypeIdentity(parameter.ParameterType));
-                var signature = $"{implementation.FullName}|{method.Name}|{string.Join('|', stableParameterTypeNames)}";
-                var shortHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(signature))).ToLowerInvariant()[..12];
-                var display = $"{implementation.Name}.{method.Name}";
-                var entry = new DxAiFunctionCatalogEntry
+                foreach (var method in implementation.DeclaredMethods.Where(IsSupportedPublicMethod))
                 {
-                    CatalogKey = $"service:{shortHash}",
-                    Kind = vocabulary.Get().CatalogPublicServiceMethod,
-                    FunctionName = $"service.{implementation.Name}.{method.Name}.{shortHash}",
-                    DisplayName = display,
-                    Purpose = $"Invoke the configured public service method {display} through dependency injection and the LocalGPT frontend confirmation path.",
-                    Method = "POST",
-                    Route = "/api/dxai/public-service/invoke",
-                    ParameterSchemaJson = BuildParameterSchema(method),
-                    Source = "PublicServiceMethodCatalog",
-                    ServiceContractTypeName = contract.AssemblyQualifiedName ?? contract.FullName ?? contract.Name,
-                    ImplementationTypeName = implementation.AssemblyQualifiedName ?? implementation.FullName ?? implementation.Name,
-                    ServiceMethodName = method.Name,
-                    ParameterTypeNamesJson = JsonSerializer.Serialize(parameterTypeNames),
-                    IsReadOnly = InferReadOnly(method),
-                    IsAvailable = true,
-                    IsEnabled = true,
-                    ExposeToAiChat = false,
-                    ExposeToOneWire = false,
-                    AllowRemoteInvocation = false,
-                    RequiresFrontendConfirmation = true,
-                    InteractionEditor = OneWireInteractionEditor.Json,
-                    IsSystemSeed = true
-                };
-                entry.DescriptorHash = ComputeDescriptorHash(entry);
-                yield return entry;
+                    var contract = ResolveContract(implementation.AsType(), method);
+                    var parameterTypeNames = method.GetParameters()
+                        .Select(parameter => parameter.ParameterType.AssemblyQualifiedName ?? parameter.ParameterType.FullName ?? parameter.ParameterType.Name)
+                        .ToList();
+                    var stableParameterTypeNames = method.GetParameters()
+                        .Select(parameter => GetStableTypeIdentity(parameter.ParameterType));
+                    var signature = $"{implementation.FullName}|{method.Name}|{string.Join('|', stableParameterTypeNames)}";
+                    var shortHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(signature))).ToLowerInvariant()[..12];
+                    var display = $"{implementation.Name}.{method.Name}";
+                    var entry = new DxAiFunctionCatalogEntry
+                    {
+                        CatalogKey = $"service:{shortHash}",
+                        Kind = vocabulary.Get().CatalogPublicServiceMethod,
+                        FunctionName = $"service.{implementation.Name}.{method.Name}.{shortHash}",
+                        DisplayName = display,
+                        Purpose = $"Invoke the configured public service method {display} through dependency injection and the LocalGPT frontend confirmation path.",
+                        Method = "POST",
+                        Route = "/api/dxai/public-service/invoke",
+                        ParameterSchemaJson = BuildParameterSchema(method),
+                        Source = "PublicServiceMethodCatalog",
+                        ServiceContractTypeName = contract.AssemblyQualifiedName ?? contract.FullName ?? contract.Name,
+                        ImplementationTypeName = implementation.AssemblyQualifiedName ?? implementation.FullName ?? implementation.Name,
+                        ServiceMethodName = method.Name,
+                        ParameterTypeNamesJson = JsonSerializer.Serialize(parameterTypeNames),
+                        IsReadOnly = InferReadOnly(method),
+                        IsAvailable = true,
+                        IsEnabled = true,
+                        ExposeToAiChat = false,
+                        ExposeToOneWire = false,
+                        AllowRemoteInvocation = false,
+                        RequiresFrontendConfirmation = true,
+                        InteractionEditor = OneWireInteractionEditor.Json,
+                        IsSystemSeed = true
+                    };
+                    entry.DescriptorHash = ComputeDescriptorHash(entry);
+                    yield return entry;
+                }
             }
+        }
+        finally
+        {
+            logger.LogTrace("DxAiFunctionCatalogService.DiscoverPublicServiceMethods enumeration ended.");
         }
     }
 

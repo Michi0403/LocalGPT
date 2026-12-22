@@ -139,6 +139,7 @@ else
 </dialog>
 
 @code {
+    /// <summary>Selects the PublisherStudio examples when enabled.</summary>
     [Parameter] public bool Publisher { get; set; }
     private sealed record Chapter(int Start, string Title, string Action, string Field, string Value, string Reason);
     private static readonly Chapter[] Chapters =

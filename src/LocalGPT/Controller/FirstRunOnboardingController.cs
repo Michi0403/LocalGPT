@@ -8,10 +8,11 @@ namespace LocalGPT.Controller;
 /// Exposes the bounded first-run setup status and completion operation to LocalGPT frontends.
 /// </summary>
 /// <param name="onboarding">Builds and persists the first-run guide.</param>
+/// <param name="diagnosticLogger">Receives operation failures without user or document content.</param>
 [ApiController]
 [Route("api/onboarding")]
 [DocumentationUpdated("2.1.20")]
-public sealed class FirstRunOnboardingController(IFirstRunOnboardingService onboarding) : ControllerBase
+public sealed class FirstRunOnboardingController(ILogger<FirstRunOnboardingController> diagnosticLogger, IFirstRunOnboardingService onboarding) : ControllerBase
 {
     /// <summary>
     /// Returns installer profiles, discovered local models, seeded councils and quick-start routes.
@@ -22,8 +23,18 @@ public sealed class FirstRunOnboardingController(IFirstRunOnboardingService onbo
     [HttpGet("status")]
     public async Task<ActionResult<FirstRunOnboardingStatus>> GetStatus(
         [FromQuery] bool refreshConnectivity = false,
-        CancellationToken cancellationToken = default) =>
-        Ok(await onboarding.GetStatusAsync(refreshConnectivity, cancellationToken).ConfigureAwait(false));
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return Ok(await onboarding.GetStatusAsync(refreshConnectivity, cancellationToken).ConfigureAwait(false));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("FirstRunOnboardingController.GetStatus failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Records that the user reviewed or dismissed the first-run guide.
@@ -36,8 +47,16 @@ public sealed class FirstRunOnboardingController(IFirstRunOnboardingService onbo
         [FromBody] CompleteFirstRunOnboardingRequest request,
         CancellationToken cancellationToken = default)
     {
-        await onboarding.CompleteAsync(request.UserConfirmed, cancellationToken).ConfigureAwait(false);
-        return Ok(new { completed = true });
+        try
+        {
+            await onboarding.CompleteAsync(request.UserConfirmed, cancellationToken).ConfigureAwait(false);
+            return Ok(new { completed = true });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("FirstRunOnboardingController.Complete failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }
 

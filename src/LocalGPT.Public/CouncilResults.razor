@@ -1,3 +1,5 @@
+@using Microsoft.Extensions.Logging
+@inject ILogger<CouncilResults> diagnosticLogger
 <section class="surface" id="models" aria-labelledby="results-title">
     <div class="section-title">
         <h2 id="results-title">Council capabilities</h2>
@@ -124,8 +126,19 @@
     </div>
 </section>
 @code {
-    private static string Report(string id) =>
-        $"https://github.com/Michi0403/LocalGPT/blob/main/maintenance/validation/VALIDATION-20261213-{id}.md";
+    /// <summary>Resolves a public report link for a benchmark result.</summary>
+    private string Report(string id)
+    {
+        try
+        {
+            return $"https://github.com/Michi0403/LocalGPT/blob/main/maintenance/validation/VALIDATION-20261213-{id}.md";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("CouncilResults.Report failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private sealed record Experiment(string Model, string Task, string Measure, string Before, string After, string Goal,
         string Report, string BeforeLabel = "Before", string AfterLabel = "After", string GoalLabel = "Goal");

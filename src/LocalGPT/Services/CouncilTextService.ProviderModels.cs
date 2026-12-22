@@ -12,9 +12,17 @@ public sealed partial class CouncilTextService
     /// <returns>The family segment of the model name.</returns>
     public string GetProviderModelFamily(string modelName)
     {
-        var family = modelName[(modelName.LastIndexOf('/') + 1)..];
-        var suffix = family.IndexOfAny([':', '@']);
-        return suffix >= 0 ? family[..suffix] : family;
+        try
+        {
+            var family = modelName[(modelName.LastIndexOf('/') + 1)..];
+            var suffix = family.IndexOfAny([':', '@']);
+            return suffix >= 0 ? family[..suffix] : family;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            serviceLogger.LogError("CouncilTextService.GetProviderModelFamily failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Recognizes documented architectures for model families that publish both dense and MoE variants.</summary>
@@ -23,26 +31,42 @@ public sealed partial class CouncilTextService
     /// <returns>The recognized architecture, or null when the variant is unknown.</returns>
     public string? GetKnownModelArchitecture(string modelName, string family)
     {
-        var name = modelName[(modelName.LastIndexOf('/') + 1)..].ToLowerInvariant();
-        return family.ToLowerInvariant() switch
+        try
         {
-            "qwen3.5" or "qwen3.6" when HasModelVariant(name, "35b-a3b") => "moe",
-            "qwen3.5" or "qwen3.6" when HasModelVariant(name, "27b") => "dense",
-            "gemma4" when HasModelVariant(name, "26b") => "moe",
-            "gemma4" when HasModelVariant(name, "31b") => "dense",
-            "gemma3" when HasModelVariant(name, "27b") => "dense",
-            _ => null
-        };
+            var name = modelName[(modelName.LastIndexOf('/') + 1)..].ToLowerInvariant();
+            return family.ToLowerInvariant() switch
+            {
+                "qwen3.5" or "qwen3.6" when HasModelVariant(name, "35b-a3b") => "moe",
+                "qwen3.5" or "qwen3.6" when HasModelVariant(name, "27b") => "dense",
+                "gemma4" when HasModelVariant(name, "26b") => "moe",
+                "gemma4" when HasModelVariant(name, "31b") => "dense",
+                "gemma3" when HasModelVariant(name, "27b") => "dense",
+                _ => null
+            };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            serviceLogger.LogError("CouncilTextService.GetKnownModelArchitecture failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private bool HasModelVariant(string name, string variant)
     {
+        try
+        {
         var tagSeparator = name.IndexOf(':');
         if (tagSeparator < 0)
             return false;
 
         var tag = name[(tagSeparator + 1)..];
         return tag == variant || tag.StartsWith(variant + "-", StringComparison.Ordinal) || tag.StartsWith(variant + "@", StringComparison.Ordinal);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            serviceLogger.LogError("CouncilTextService.HasModelVariant failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>

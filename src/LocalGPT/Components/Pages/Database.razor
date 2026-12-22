@@ -615,15 +615,27 @@
 
     async Task LoadKnowledgeListAsync(int page, string search)
     {
-        if (page < 0)
-            KnowledgeEntries = CouncilRuntime.SortKnowledgeEntries(await CouncilKnowledge.GetNotesAsync(includeArchived: true, take: 250).ConfigureAwait(true), Logger);
-        else
-            (KnowledgeEntries, morePassages) = await Passages.ReviewPageAsync(search, page).ConfigureAwait(true);
-        appliedSearch = search;
-        passagePage = page;
+        try
+        {
+            if (page < 0)
+                KnowledgeEntries = CouncilRuntime.SortKnowledgeEntries(await CouncilKnowledge.GetNotesAsync(includeArchived: true, take: 250).ConfigureAwait(true), Logger);
+            else
+                (KnowledgeEntries, morePassages) = await Passages.ReviewPageAsync(search, page).ConfigureAwait(true);
+            appliedSearch = search;
+            passagePage = page;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("Database.LoadKnowledgeListAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    Task ShowKnowledgeAsync(int page, string search) => RunUiActionAsync(async () =>
+    Task ShowKnowledgeAsync(int page, string search)
+    {
+        try
+        {
+            return RunUiActionAsync(async () =>
     {
         await LoadKnowledgeListAsync(page, search).ConfigureAwait(true);
         if (KnowledgeEntries.FirstOrDefault() is { } first)
@@ -633,6 +645,13 @@
         }
         else NewKnowledgeEntry();
     }, nameof(ShowKnowledgeAsync));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("Database.ShowKnowledgeAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     /// <summary>
     /// Gets or sets the selected knowledge entry value that forms part of the database state consumed or produced by the surrounding workflow.
     /// </summary>

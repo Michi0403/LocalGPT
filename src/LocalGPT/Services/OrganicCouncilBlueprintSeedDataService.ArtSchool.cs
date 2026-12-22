@@ -2,10 +2,15 @@ using LocalGPT.BusinessObjects;
 
 namespace LocalGPT.Services;
 
+/// <summary>Builds the Art School preset with its drafting and review roles.</summary>
 public sealed partial class OrganicCouncilBlueprintSeedDataService
 {
     // One writer owns the text, one producer requests artifacts. Reviewers never repeat a submission.
-    private OrganicCouncilTeamDefinition CreateArtSchoolTeam() => new()
+    private OrganicCouncilTeamDefinition CreateArtSchoolTeam()
+    {
+        try
+        {
+            return new()
     {
         Key = "art-school",
         DisplayName = "Art School",
@@ -59,4 +64,11 @@ public sealed partial class OrganicCouncilBlueprintSeedDataService
                 "LeaderSingle", producesFinalAnswer: true)
         ]
     };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OrganicCouncilBlueprintSeedDataService.CreateArtSchoolTeam failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

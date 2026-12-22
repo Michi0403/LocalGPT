@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace LocalGPT.PublicSite;
 
+/// <summary>Represents one published set of Council results.</summary>
 internal sealed record CouncilSnapshot(int Schema, DateTimeOffset Through, CouncilRole[] Roles, CouncilRow[] Models,
     CouncilHardware[]? Hardware = null, CouncilTask[]? Tasks = null, CouncilSetting[]? Settings = null,
     CouncilMedia[]? Media = null)

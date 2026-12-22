@@ -7,7 +7,8 @@ namespace LocalGPT.Services;
 /// <param name="benchmarks">Durable benchmark evidence store.</param>
 /// <param name="assessment">NUTS recommendation and role assignment service.</param>
 /// <param name="json">DXAI function payload binding and results.</param>
-public sealed class NutsRoleAssignmentFunction(
+/// <param name="diagnosticLogger">Receives operation failures without user or document content.</param>
+public sealed class NutsRoleAssignmentFunction(ILogger<NutsRoleAssignmentFunction> diagnosticLogger,
     IProviderModelBenchmarkService benchmarks, NutsBenchmarkAssessment assessment, IDxAiFunctionJsonService json)
     : IDxAiFunctionHandler
 {
@@ -29,23 +30,31 @@ public sealed class NutsRoleAssignmentFunction(
     /// <inheritdoc />
     public async Task<DxAiFunctionInvocationResult> InvokeAsync(DxAiFunctionInvocationRequest request, CancellationToken cancellationToken = default)
     {
-        if (!request.UserConfirmed)
-            return json.InvalidParameters("This change requires approval in the Human Collaboration Inbox.");
-        var binding = json.Bind<NutsRoleAssignmentParameters>(request.Parameters);
-        if (!binding.Succeeded || string.IsNullOrWhiteSpace(binding.Value.Preset) || binding.Value.Values is null)
-            return json.InvalidParameters(binding.Succeeded ? "Choose a Council preset." : binding.Error);
-
-        var report = await benchmarks.LoadStoredEvidenceAsync(binding.Value.BenchmarkId, cancellationToken).ConfigureAwait(false);
-        if (report is null)
-            return json.InvalidParameters("The completed benchmark evidence could not be loaded.");
         try
         {
-            var savedPreset = await assessment.AddApprovedModelsAsync(report, binding.Value.Preset, binding.Value.Values, cancellationToken).ConfigureAwait(false);
-            return json.Success(new { Preset = savedPreset, Message = $"Approved model additions saved to {savedPreset}. Select that preset in Chat." });
+            if (!request.UserConfirmed)
+                return json.InvalidParameters("This change requires approval in the Human Collaboration Inbox.");
+            var binding = json.Bind<NutsRoleAssignmentParameters>(request.Parameters);
+            if (!binding.Succeeded || string.IsNullOrWhiteSpace(binding.Value.Preset) || binding.Value.Values is null)
+                return json.InvalidParameters(binding.Succeeded ? "Choose a Council preset." : binding.Error);
+
+            var report = await benchmarks.LoadStoredEvidenceAsync(binding.Value.BenchmarkId, cancellationToken).ConfigureAwait(false);
+            if (report is null)
+                return json.InvalidParameters("The completed benchmark evidence could not be loaded.");
+            try
+            {
+                var savedPreset = await assessment.AddApprovedModelsAsync(report, binding.Value.Preset, binding.Value.Values, cancellationToken).ConfigureAwait(false);
+                return json.Success(new { Preset = savedPreset, Message = $"Approved model additions saved to {savedPreset}. Select that preset in Chat." });
+            }
+            catch (InvalidOperationException exception)
+            {
+                return json.InvalidParameters(exception.Message);
+            }
         }
-        catch (InvalidOperationException exception)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            return json.InvalidParameters(exception.Message);
+            diagnosticLogger.LogError("NutsRoleAssignmentFunction.InvokeAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 }

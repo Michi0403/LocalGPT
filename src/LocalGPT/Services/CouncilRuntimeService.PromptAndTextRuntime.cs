@@ -27,10 +27,20 @@ namespace LocalGPT.Services
         private const string UserTurnPrefix = "User:\n";
 
         /// <summary>Recognizes an intact goal with only the Council's standard single-turn framing.</summary>
-        internal bool IsSingleUserPrompt(string prompt, string goal) =>
-            !string.IsNullOrWhiteSpace(goal) &&
+        internal bool IsSingleUserPrompt(string prompt, string goal)
+        {
+            try
+            {
+                return !string.IsNullOrWhiteSpace(goal) &&
             string.Equals(prompt, ChatIntroduction + UserTurnPrefix + goal.Replace("\r\n", "\n", StringComparison.Ordinal),
                 StringComparison.Ordinal);
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                serviceLogger.LogError("CouncilRuntimeService.IsSingleUserPrompt failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
+        }
 
         /// <summary>
         /// Reconstructs a bounded DXAiChat prompt while retaining recent user turns and compact assistant consensus context without recursively feeding complete Council transcripts back into later runs.
@@ -464,7 +474,15 @@ namespace LocalGPT.Services
         /// <returns>The operation result.</returns>
         public string SanitizeForPrompt(string text, ILogger logger)
         {
-            return this.text.SanitizeForPrompt(text, logger);
+            try
+            {
+                return this.text.SanitizeForPrompt(text, logger);
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                serviceLogger.LogError("CouncilRuntimeService.SanitizeForPrompt failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
         /// <summary>Executes the analyze bytes operation.</summary>
         /// <param name="relativePath">Input value for relativePath.</param>

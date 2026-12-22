@@ -16,17 +16,25 @@ public sealed partial class DeferredDxAiInvocationService
     public async Task<bool> HasReviewExecutionRequestAsync(Guid councilRunId, DxAiFunctionInvocationRequest execution,
         CancellationToken cancellationToken = default)
     {
-        if (councilRunId == Guid.Empty || execution.Parameters.ValueKind != JsonValueKind.Object ||
-            string.IsNullOrWhiteSpace(execution.ConfirmationSummaryHash)) return false;
-        var parameters = execution.Parameters.GetRawText();
-        await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        return await db.DeferredDxAiInvocations.AsNoTracking().AnyAsync(x =>
-            x.CouncilRunId == councilRunId && x.FunctionName == "codegen.review.execute" &&
-            x.ProjectId == execution.ProjectId && x.ProjectVersionId == execution.ProjectVersionId &&
-            x.ConversationId == execution.ConversationId && x.ConfirmationSummaryHash == execution.ConfirmationSummaryHash &&
-            x.ParametersJson == parameters && db.HumanCollaborationRequests.Any(h =>
-                h.Id == x.ApprovalRequestId && h.CouncilRunId == councilRunId && h.CorrelationId == x.CorrelationId),
-            cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (councilRunId == Guid.Empty || execution.Parameters.ValueKind != JsonValueKind.Object ||
+                string.IsNullOrWhiteSpace(execution.ConfirmationSummaryHash)) return false;
+            var parameters = execution.Parameters.GetRawText();
+            await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+            return await db.DeferredDxAiInvocations.AsNoTracking().AnyAsync(x =>
+                x.CouncilRunId == councilRunId && x.FunctionName == "codegen.review.execute" &&
+                x.ProjectId == execution.ProjectId && x.ProjectVersionId == execution.ProjectVersionId &&
+                x.ConversationId == execution.ConversationId && x.ConfirmationSummaryHash == execution.ConfirmationSummaryHash &&
+                x.ParametersJson == parameters && db.HumanCollaborationRequests.Any(h =>
+                    h.Id == x.ApprovalRequestId && h.CouncilRunId == councilRunId && h.CorrelationId == x.CorrelationId),
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DeferredDxAiInvocationService.HasReviewExecutionRequestAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -37,17 +45,36 @@ public sealed partial class DeferredDxAiInvocationService
     /// <returns>Function name, status and timestamps of each recorded request, oldest first.</returns>
     public Task<IReadOnlyList<DeferredDxAiInvocationSummary>> GetForRunAsync(
         Guid councilRunId,
-        CancellationToken cancellationToken = default) => ReadRunRequestsAsync(councilRunId, null, cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return ReadRunRequestsAsync(councilRunId, null, cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DeferredDxAiInvocationService.GetForRunAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<DeferredDxAiInvocationSummary>> GetForRunFunctionsAsync(
         Guid councilRunId, IReadOnlyCollection<string> functionNames, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(functionNames);
-        if (functionNames.Count == 0)
-            return [];
-        var names = functionNames.Select(name => name.ToUpperInvariant()).Distinct(StringComparer.Ordinal).ToArray();
-        return await ReadRunRequestsAsync(councilRunId, names, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ArgumentNullException.ThrowIfNull(functionNames);
+            if (functionNames.Count == 0)
+                return [];
+            var names = functionNames.Select(name => name.ToUpperInvariant()).Distinct(StringComparer.Ordinal).ToArray();
+            return await ReadRunRequestsAsync(councilRunId, names, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DeferredDxAiInvocationService.GetForRunFunctionsAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task<IReadOnlyList<DeferredDxAiInvocationSummary>> ReadRunRequestsAsync(
@@ -92,107 +119,141 @@ public sealed partial class DeferredDxAiInvocationService
     public async Task<IReadOnlyList<DeferredGoalDeliveryEvidence>> GetForRunDeliveryAsync(
         Guid councilRunId, IReadOnlyList<GoalDeliveryRequirement> requirements, CancellationToken cancellationToken = default)
     {
-        var bound = requirements.Where(item => !string.IsNullOrWhiteSpace(item.PeerId) &&
-            !string.IsNullOrWhiteSpace(item.Target)).ToArray();
-        var names = bound.SelectMany(item => item.FunctionNames)
-            .Select(name => name.ToUpperInvariant()).Distinct(StringComparer.Ordinal).ToArray();
-        if (names.Length == 0)
-            return [];
-
-        await databaseGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-            var rows = await db.DeferredDxAiInvocations.AsNoTracking()
-                .Where(item => item.CouncilRunId == councilRunId && names.Contains(item.FunctionName.ToUpper()))
-                .OrderBy(item => item.CreatedAtUtc).ThenBy(item => item.Id)
-                .Select(item => new
-                {
-                    Summary = new DeferredDxAiInvocationSummary(
-                        item.Id, item.ApprovalRequestId, item.FunctionName, item.Status, item.ResultStatus, item.UpdatedAtUtc),
-                    item.ParametersJson,
-                    item.ResultSummary
-                })
-                .ToListAsync(cancellationToken).ConfigureAwait(false);
-            var observations = new List<DeferredGoalDeliveryEvidence>();
-            foreach (var row in rows)
+            var bound = requirements.Where(item => !string.IsNullOrWhiteSpace(item.PeerId) &&
+                !string.IsNullOrWhiteSpace(item.Target)).ToArray();
+            var names = bound.SelectMany(item => item.FunctionNames)
+                .Select(name => name.ToUpperInvariant()).Distinct(StringComparer.Ordinal).ToArray();
+            if (names.Length == 0)
+                return [];
+
+            await databaseGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                try
-                {
-                    using var parameters = JsonDocument.Parse(row.ParametersJson);
-                    var invocation = parameters.RootElement;
-                    var brokered = string.Equals(row.Summary.FunctionName, OrganicBrokerFunction, StringComparison.OrdinalIgnoreCase);
-                    var payload = brokered ? ReadDeliveryProperty(invocation, "payload") : invocation;
-                    var requestedPeer = ReadDeliveryString(invocation, "peerId");
-                    var requestedCapability = ReadDeliveryString(invocation, "capabilityKey");
-                    var dispatch = ReadDeliveryDispatch(row.ResultSummary, row.Summary.ResultStatus, out var value);
-                    foreach (var requirement in bound)
+                await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+                var rows = await db.DeferredDxAiInvocations.AsNoTracking()
+                    .Where(item => item.CouncilRunId == councilRunId && names.Contains(item.FunctionName.ToUpper()))
+                    .OrderBy(item => item.CreatedAtUtc).ThenBy(item => item.Id)
+                    .Select(item => new
                     {
-                        var target = ReadDeliveryString(payload, requirement.TargetParameter);
-                        if (!brokered && requirement.TargetParameter == "target")
-                            target = target.Trim();
-                        if (requirement.TargetParameter == "sessionId")
-                            target = Guid.TryParse(target, out var sessionId) ? sessionId.ToString("D") : string.Empty;
-                        if (!requirement.FunctionNames.Contains(row.Summary.FunctionName, StringComparer.OrdinalIgnoreCase) ||
-                            (brokered && !string.Equals(requestedCapability, requirement.CapabilityKey, StringComparison.OrdinalIgnoreCase)) ||
-                            !string.Equals(target, requirement.Target, StringComparison.Ordinal) ||
-                            ((brokered || requestedPeer.Length > 0) && !string.Equals(requestedPeer, requirement.PeerId, StringComparison.OrdinalIgnoreCase)) ||
-                            (value is not null && (!string.Equals(value.Value.PeerId, requirement.PeerId, StringComparison.OrdinalIgnoreCase) ||
-                                !string.Equals(value.Value.CapabilityKey, requirement.CapabilityKey, StringComparison.OrdinalIgnoreCase))))
-                            continue;
-                        observations.Add(new DeferredGoalDeliveryEvidence(requirement.CapabilityKey, row.Summary, dispatch));
+                        Summary = new DeferredDxAiInvocationSummary(
+                            item.Id, item.ApprovalRequestId, item.FunctionName, item.Status, item.ResultStatus, item.UpdatedAtUtc),
+                        item.ParametersJson,
+                        item.ResultSummary
+                    })
+                    .ToListAsync(cancellationToken).ConfigureAwait(false);
+                var observations = new List<DeferredGoalDeliveryEvidence>();
+                foreach (var row in rows)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    try
+                    {
+                        using var parameters = JsonDocument.Parse(row.ParametersJson);
+                        var invocation = parameters.RootElement;
+                        var brokered = string.Equals(row.Summary.FunctionName, OrganicBrokerFunction, StringComparison.OrdinalIgnoreCase);
+                        var payload = brokered ? ReadDeliveryProperty(invocation, "payload") : invocation;
+                        var requestedPeer = ReadDeliveryString(invocation, "peerId");
+                        var requestedCapability = ReadDeliveryString(invocation, "capabilityKey");
+                        var dispatch = ReadDeliveryDispatch(row.ResultSummary, row.Summary.ResultStatus, out var value);
+                        foreach (var requirement in bound)
+                        {
+                            var target = ReadDeliveryString(payload, requirement.TargetParameter);
+                            if (!brokered && requirement.TargetParameter == "target")
+                                target = target.Trim();
+                            if (requirement.TargetParameter == "sessionId")
+                                target = Guid.TryParse(target, out var sessionId) ? sessionId.ToString("D") : string.Empty;
+                            if (!requirement.FunctionNames.Contains(row.Summary.FunctionName, StringComparer.OrdinalIgnoreCase) ||
+                                (brokered && !string.Equals(requestedCapability, requirement.CapabilityKey, StringComparison.OrdinalIgnoreCase)) ||
+                                !string.Equals(target, requirement.Target, StringComparison.Ordinal) ||
+                                ((brokered || requestedPeer.Length > 0) && !string.Equals(requestedPeer, requirement.PeerId, StringComparison.OrdinalIgnoreCase)) ||
+                                (value is not null && (!string.Equals(value.Value.PeerId, requirement.PeerId, StringComparison.OrdinalIgnoreCase) ||
+                                    !string.Equals(value.Value.CapabilityKey, requirement.CapabilityKey, StringComparison.OrdinalIgnoreCase))))
+                                continue;
+                            observations.Add(new DeferredGoalDeliveryEvidence(requirement.CapabilityKey, row.Summary, dispatch));
+                        }
+                    }
+                    catch (JsonException)
+                    {
+                        logger.LogWarning("Deferred delivery request {DeferredInvocationId} has malformed stored parameters.", row.Summary.DeferredInvocationId);
                     }
                 }
-                catch (JsonException)
-                {
-                    logger.LogWarning("Deferred delivery request {DeferredInvocationId} has malformed stored parameters.", row.Summary.DeferredInvocationId);
-                }
+                return observations;
             }
-            return observations;
+            finally
+            {
+                databaseGate.Release();
+            }
         }
-        finally
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            databaseGate.Release();
+            logger.LogError("DeferredDxAiInvocationService.GetForRunDeliveryAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
     private DeferredDeliveryDispatch? ReadDeliveryDispatch(string summary, string status,
         out (string PeerId, string CapabilityKey)? destination)
     {
-        destination = null;
-        if (!string.Equals(status, "Queued", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(summary))
-            return null;
         try
         {
-            using var document = JsonDocument.Parse(summary);
-            var root = document.RootElement;
-            var value = ReadDeliveryProperty(root, "Value");
-            if (ReadDeliveryProperty(root, "Succeeded").ValueKind != JsonValueKind.True ||
-                value.ValueKind != JsonValueKind.Object)
+            destination = null;
+            if (!string.Equals(status, "Queued", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(summary))
                 return null;
-            destination = (ReadDeliveryString(value, "PeerId"), ReadDeliveryString(value, "CapabilityKey"));
-            if (!Guid.TryParse(ReadDeliveryString(value, "WorkItemId"), out var workItem) || workItem == Guid.Empty ||
-                !Guid.TryParse(ReadDeliveryString(value, "CorrelationId"), out var correlation) || correlation == Guid.Empty)
+            try
+            {
+                using var document = JsonDocument.Parse(summary);
+                var root = document.RootElement;
+                var value = ReadDeliveryProperty(root, "Value");
+                if (ReadDeliveryProperty(root, "Succeeded").ValueKind != JsonValueKind.True ||
+                    value.ValueKind != JsonValueKind.Object)
+                    return null;
+                destination = (ReadDeliveryString(value, "PeerId"), ReadDeliveryString(value, "CapabilityKey"));
+                if (!Guid.TryParse(ReadDeliveryString(value, "WorkItemId"), out var workItem) || workItem == Guid.Empty ||
+                    !Guid.TryParse(ReadDeliveryString(value, "CorrelationId"), out var correlation) || correlation == Guid.Empty)
+                    return null;
+                Guid? message = Guid.TryParse(ReadDeliveryString(value, "RequestMessageId"), out var messageId) && messageId != Guid.Empty
+                    ? messageId : null;
+                return new DeferredDeliveryDispatch(workItem, correlation, message);
+            }
+            catch (JsonException)
+            {
+                // A legacy result summary can be truncated. Keep its approval evidence without treating it as a dispatch receipt.
                 return null;
-            Guid? message = Guid.TryParse(ReadDeliveryString(value, "RequestMessageId"), out var messageId) && messageId != Guid.Empty
-                ? messageId : null;
-            return new DeferredDeliveryDispatch(workItem, correlation, message);
+            }
         }
-        catch (JsonException)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            // A legacy result summary can be truncated. Keep its approval evidence without treating it as a dispatch receipt.
-            return null;
+            logger.LogError("DeferredDxAiInvocationService.ReadDeliveryDispatch failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
-    private JsonElement ReadDeliveryProperty(JsonElement element, string name) =>
-        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) ? value : default;
+    private JsonElement ReadDeliveryProperty(JsonElement element, string name)
+    {
+        try
+        {
+            return element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) ? value : default;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DeferredDxAiInvocationService.ReadDeliveryProperty failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private string ReadDeliveryString(JsonElement element, string name)
     {
-        var value = ReadDeliveryProperty(element, name);
-        return value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : string.Empty;
+        try
+        {
+            var value = ReadDeliveryProperty(element, name);
+            return value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : string.Empty;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DeferredDxAiInvocationService.ReadDeliveryString failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
     /// <inheritdoc />
     public async Task<string> GetCodeGenerationBuildEvidenceAsync(Guid councilRunId, Guid reviewId, CancellationToken cancellationToken = default)

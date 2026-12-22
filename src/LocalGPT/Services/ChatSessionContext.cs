@@ -18,13 +18,31 @@ public sealed class ChatSessionContext(
 
     /// <inheritdoc/>
     public void CaptureOutgoingUploads(Guid conversationId, IReadOnlyList<ChatUploadWorkspaceInputFile> files)
-        => Interlocked.Exchange(ref outgoingUploads, files.Count == 0 ? null : new(conversationId, files));
+    {
+        try
+        {
+            Interlocked.Exchange(ref outgoingUploads, files.Count == 0 ? null : new(conversationId, files));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ChatSessionContext.CaptureOutgoingUploads failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <inheritdoc/>
     public IReadOnlyList<ChatUploadWorkspaceInputFile> TakeOutgoingUploads(Guid? conversationId)
     {
-        var captured = Interlocked.Exchange(ref outgoingUploads, null);
-        return captured is not null && captured.ConversationId == conversationId ? captured.Files : [];
+        try
+        {
+            var captured = Interlocked.Exchange(ref outgoingUploads, null);
+            return captured is not null && captured.ConversationId == conversationId ? captured.Files : [];
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ChatSessionContext.TakeOutgoingUploads failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
     /// <summary>
     /// Gets or sets the stable conversation identifier used to identify or correlate this chat session context instance with related application state.

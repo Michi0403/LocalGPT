@@ -95,7 +95,7 @@ public sealed class InitialDataFeedService(
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError($"Initial data feed path classification failed: {exception}");
+            logger.LogError("InitialDataFeedService.IsSupportedFeedPath failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }
@@ -118,7 +118,7 @@ public sealed class InitialDataFeedService(
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError($"Initial data feed repository-root resolution failed: {exception}");
+            logger.LogError("InitialDataFeedService.ResolveRepositoryRoot failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }

@@ -716,6 +716,8 @@ namespace LocalGPT.BusinessObjects
     /// </summary>
     public sealed class MultiModelCouncilStep
     {
+        /// <summary>Value-free evidence of model input assistance or rejection for this operation.</summary>
+        public string[] InputFeedback { get; set; } = [];
         public CouncilContextReceipt? ProjectContext { get; set; }
         internal NutsRouteRevision? ExecutionRoute { get; init; }
         internal int ProviderAttempts { get; init; }

@@ -142,6 +142,8 @@ public sealed class LocalGptMcpGatewayAccessor(
         }
         catch
         {
+            logger.LogError("LocalGptMcpGatewayAccessor.FilterFunctions failed.");
+
             throw;
         }
     }
@@ -202,6 +204,8 @@ public sealed class LocalGptMcpGatewayAccessor(
         }
         catch
         {
+            logger.LogDebug("LocalGptMcpGatewayAccessor.IsProjectAllowed handled an exception.");
+
             return false;
         }
     }
@@ -636,64 +640,72 @@ public sealed class LocalGptMcpGatewayAccessor(
     /// <returns>The JSON node produced by the operation.</returns>
     private JsonNode? RedactNode(JsonNode? node, bool artifactResult, bool knowledgeResult, bool toolchainResult)
     {
-        if (node is JsonValue scalar && scalar.TryGetValue<string>(out var scalarText))
+        try
         {
-            if (!Options.ExposeSystemPaths && LooksLikeSystemPath(scalarText))
-                return JsonValue.Create("[local path hidden by LocalGPT MCP gateway]");
-            if (!Options.ReturnDownloadUrls && LooksLikeDownloadUrl(scalarText))
-                return JsonValue.Create("[download URL hidden by LocalGPT MCP gateway]");
+            if (node is JsonValue scalar && scalar.TryGetValue<string>(out var scalarText))
+            {
+                if (!Options.ExposeSystemPaths && LooksLikeSystemPath(scalarText))
+                    return JsonValue.Create("[local path hidden by LocalGPT MCP gateway]");
+                if (!Options.ReturnDownloadUrls && LooksLikeDownloadUrl(scalarText))
+                    return JsonValue.Create("[download URL hidden by LocalGPT MCP gateway]");
+                return node;
+            }
+
+            if (node is JsonObject obj)
+            {
+                var sensitiveArtifact = artifactResult && !Options.ExposeSensitiveArtifacts &&
+                    obj.Any(pair => NormalizeKey(pair.Key) == "issensitive" && pair.Value is JsonValue flag && flag.TryGetValue<bool>(out var sensitive) && sensitive);
+                foreach (var pair in obj.ToList())
+                {
+                    var normalized = NormalizeKey(pair.Key);
+                    if (!Options.ReturnDownloadUrls && IsDownloadKey(normalized, pair.Value))
+                    {
+                        obj[pair.Key] = "[download URL hidden by LocalGPT MCP gateway]";
+                        continue;
+                    }
+                    if (toolchainResult && !Options.ExposeToolchainEnvironmentVariables && IsEnvironmentPayloadKey(normalized))
+                    {
+                        obj[pair.Key] = "[toolchain environment hidden by LocalGPT MCP gateway]";
+                        continue;
+                    }
+                    if (artifactResult && (!Options.ExposeArtifactValues || sensitiveArtifact) && IsPayloadValueKey(normalized))
+                    {
+                        obj[pair.Key] = sensitiveArtifact
+                            ? "[sensitive artifact payload hidden by LocalGPT MCP gateway]"
+                            : "[artifact payload hidden by LocalGPT MCP gateway]";
+                        continue;
+                    }
+                    if (knowledgeResult && !Options.ExposeKnowledgeContent && IsKnowledgeContentKey(normalized))
+                    {
+                        obj[pair.Key] = "[knowledge content hidden by LocalGPT MCP gateway]";
+                        continue;
+                    }
+                    var redactedChild = RedactNode(pair.Value, artifactResult, knowledgeResult, toolchainResult);
+                    if (!ReferenceEquals(redactedChild, pair.Value))
+                        obj[pair.Key] = redactedChild;
+                }
+                return obj;
+            }
+
+            if (node is JsonArray array)
+            {
+                for (var index = 0; index < array.Count; index++)
+                {
+                    var child = array[index];
+                    var redactedChild = RedactNode(child, artifactResult, knowledgeResult, toolchainResult);
+                    if (!ReferenceEquals(redactedChild, child))
+                        array[index] = redactedChild;
+                }
+                return array;
+            }
+
             return node;
         }
-
-        if (node is JsonObject obj)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            var sensitiveArtifact = artifactResult && !Options.ExposeSensitiveArtifacts &&
-                obj.Any(pair => NormalizeKey(pair.Key) == "issensitive" && pair.Value is JsonValue flag && flag.TryGetValue<bool>(out var sensitive) && sensitive);
-            foreach (var pair in obj.ToList())
-            {
-                var normalized = NormalizeKey(pair.Key);
-                if (!Options.ReturnDownloadUrls && IsDownloadKey(normalized, pair.Value))
-                {
-                    obj[pair.Key] = "[download URL hidden by LocalGPT MCP gateway]";
-                    continue;
-                }
-                if (toolchainResult && !Options.ExposeToolchainEnvironmentVariables && IsEnvironmentPayloadKey(normalized))
-                {
-                    obj[pair.Key] = "[toolchain environment hidden by LocalGPT MCP gateway]";
-                    continue;
-                }
-                if (artifactResult && (!Options.ExposeArtifactValues || sensitiveArtifact) && IsPayloadValueKey(normalized))
-                {
-                    obj[pair.Key] = sensitiveArtifact
-                        ? "[sensitive artifact payload hidden by LocalGPT MCP gateway]"
-                        : "[artifact payload hidden by LocalGPT MCP gateway]";
-                    continue;
-                }
-                if (knowledgeResult && !Options.ExposeKnowledgeContent && IsKnowledgeContentKey(normalized))
-                {
-                    obj[pair.Key] = "[knowledge content hidden by LocalGPT MCP gateway]";
-                    continue;
-                }
-                var redactedChild = RedactNode(pair.Value, artifactResult, knowledgeResult, toolchainResult);
-                if (!ReferenceEquals(redactedChild, pair.Value))
-                    obj[pair.Key] = redactedChild;
-            }
-            return obj;
+            logger.LogError("LocalGptMcpGatewayAccessor.RedactNode failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
-
-        if (node is JsonArray array)
-        {
-            for (var index = 0; index < array.Count; index++)
-            {
-                var child = array[index];
-                var redactedChild = RedactNode(child, artifactResult, knowledgeResult, toolchainResult);
-                if (!ReferenceEquals(redactedChild, child))
-                    array[index] = redactedChild;
-            }
-            return array;
-        }
-
-        return node;
     }
 
     /// <summary>
@@ -701,31 +713,75 @@ public sealed class LocalGptMcpGatewayAccessor(
     /// </summary>
     /// <param name="value">Value value supplied to the local GPT mcp gateway accessor operation and used when producing its result.</param>
     /// <returns>The string produced by the operation.</returns>
-    private string NormalizeKey(string value) => value.Replace("_", string.Empty, StringComparison.Ordinal)
+    private string NormalizeKey(string value)
+    {
+        try
+        {
+            return value.Replace("_", string.Empty, StringComparison.Ordinal)
         .Replace("-", string.Empty, StringComparison.Ordinal)
         .ToLowerInvariant();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpGatewayAccessor.NormalizeKey failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Determines whether environment payload key for <see cref="LocalGptMcpGatewayAccessor"/>, keeping the operation consistent with the state and invariants of the surrounding local GPT mcp gateway accessor workflow.
     /// </summary>
     /// <param name="normalized">Normalized value supplied to the local GPT mcp gateway accessor operation and used when producing its result.</param>
     /// <returns>A value indicating whether the requested condition or operation succeeded.</returns>
-    private bool IsEnvironmentPayloadKey(string normalized) => normalized.Contains("environmentvariable", StringComparison.Ordinal) ||
+    private bool IsEnvironmentPayloadKey(string normalized)
+    {
+        try
+        {
+            return normalized.Contains("environmentvariable", StringComparison.Ordinal) ||
         normalized is "env" or "envvars" or "environment" or "environmentjson";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpGatewayAccessor.IsEnvironmentPayloadKey failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Determines whether payload value key for <see cref="LocalGptMcpGatewayAccessor"/>, keeping the operation consistent with the state and invariants of the surrounding local GPT mcp gateway accessor workflow.
     /// </summary>
     /// <param name="normalized">Normalized value supplied to the local GPT mcp gateway accessor operation and used when producing its result.</param>
     /// <returns>A value indicating whether the requested condition or operation succeeded.</returns>
-    private bool IsPayloadValueKey(string normalized) => normalized is "value" or "content" or "data" or "payload" or "body" or "text" or "bytes";
+    private bool IsPayloadValueKey(string normalized)
+    {
+        try
+        {
+            return normalized is "value" or "content" or "data" or "payload" or "body" or "text" or "bytes";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpGatewayAccessor.IsPayloadValueKey failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Determines whether knowledge content key for <see cref="LocalGptMcpGatewayAccessor"/>, keeping the operation consistent with the state and invariants of the surrounding local GPT mcp gateway accessor workflow.
     /// </summary>
     /// <param name="normalized">Normalized value supplied to the local GPT mcp gateway accessor operation and used when producing its result.</param>
     /// <returns>A value indicating whether the requested condition or operation succeeded.</returns>
-    private bool IsKnowledgeContentKey(string normalized) => normalized is "content" or "body" or "text" or "value" or "payload";
+    private bool IsKnowledgeContentKey(string normalized)
+    {
+        try
+        {
+            return normalized is "content" or "body" or "text" or "value" or "payload";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpGatewayAccessor.IsKnowledgeContentKey failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Determines whether download key for <see cref="LocalGptMcpGatewayAccessor"/>, keeping the operation consistent with the state and invariants of the surrounding local GPT mcp gateway accessor workflow.
@@ -735,9 +791,17 @@ public sealed class LocalGptMcpGatewayAccessor(
     /// <returns>A value indicating whether the requested condition or operation succeeded.</returns>
     private bool IsDownloadKey(string normalized, JsonNode? value)
     {
-        if (normalized.Contains("downloadurl", StringComparison.Ordinal) || normalized.Contains("downloaduri", StringComparison.Ordinal))
-            return true;
-        return normalized is "url" or "uri" && value is JsonValue scalar && scalar.TryGetValue<string>(out var text) && LooksLikeDownloadUrl(text);
+        try
+        {
+            if (normalized.Contains("downloadurl", StringComparison.Ordinal) || normalized.Contains("downloaduri", StringComparison.Ordinal))
+                return true;
+            return normalized is "url" or "uri" && value is JsonValue scalar && scalar.TryGetValue<string>(out var text) && LooksLikeDownloadUrl(text);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpGatewayAccessor.IsDownloadKey failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -747,11 +811,19 @@ public sealed class LocalGptMcpGatewayAccessor(
     /// <returns>A value indicating whether the requested condition or operation succeeded.</returns>
     private bool LooksLikeDownloadUrl(string? value)
     {
-        if (string.IsNullOrWhiteSpace(value) || !Uri.TryCreate(value, UriKind.Absolute, out var uri) || !(uri.Scheme is "http" or "https"))
-            return false;
-        return uri.AbsolutePath.Contains("download", StringComparison.OrdinalIgnoreCase) ||
-               uri.AbsolutePath.Contains("artifact", StringComparison.OrdinalIgnoreCase) ||
-               uri.Query.Contains("download", StringComparison.OrdinalIgnoreCase);
+        try
+        {
+            if (string.IsNullOrWhiteSpace(value) || !Uri.TryCreate(value, UriKind.Absolute, out var uri) || !(uri.Scheme is "http" or "https"))
+                return false;
+            return uri.AbsolutePath.Contains("download", StringComparison.OrdinalIgnoreCase) ||
+                   uri.AbsolutePath.Contains("artifact", StringComparison.OrdinalIgnoreCase) ||
+                   uri.Query.Contains("download", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpGatewayAccessor.LooksLikeDownloadUrl failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -761,18 +833,26 @@ public sealed class LocalGptMcpGatewayAccessor(
     /// <returns>The string produced by the operation.</returns>
     private string Serialize(object? value)
     {
-        var json = JsonSerializer.Serialize(value, JsonOptions);
-        if (json.Length <= MaxResultCharacters)
-            return json;
-        var budget = Math.Max(256, MaxResultCharacters - 512);
-        var preview = json[..Math.Min(json.Length, budget)];
-        return JsonSerializer.Serialize(new
+        try
         {
-            truncated = true,
-            maxResultCharacters = MaxResultCharacters,
-            originalCharacters = json.Length,
-            preview
-        }, JsonOptions);
+            var json = JsonSerializer.Serialize(value, JsonOptions);
+            if (json.Length <= MaxResultCharacters)
+                return json;
+            var budget = Math.Max(256, MaxResultCharacters - 512);
+            var preview = json[..Math.Min(json.Length, budget)];
+            return JsonSerializer.Serialize(new
+            {
+                truncated = true,
+                maxResultCharacters = MaxResultCharacters,
+                originalCharacters = json.Length,
+                preview
+            }, JsonOptions);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpGatewayAccessor.Serialize failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -780,27 +860,71 @@ public sealed class LocalGptMcpGatewayAccessor(
     /// </summary>
     /// <param name="domain">Domain value supplied to the local GPT mcp gateway accessor operation and used when producing its result.</param>
     /// <returns>The string produced by the operation.</returns>
-    private string Disabled(string domain) => Serialize(new { error = "mcp_domain_disabled", domain });
+    private string Disabled(string domain)
+    {
+        try
+        {
+            return Serialize(new { error = "mcp_domain_disabled", domain });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpGatewayAccessor.Disabled failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     /// <summary>
     /// Performs denied for <see cref="LocalGptMcpGatewayAccessor"/>, keeping the operation consistent with the state and invariants of the surrounding local GPT mcp gateway accessor workflow.
     /// </summary>
     /// <param name="reason">Reason value supplied to the local GPT mcp gateway accessor operation and used when producing its result.</param>
     /// <returns>The string produced by the operation.</returns>
-    private string Denied(string reason) => Serialize(new { error = "mcp_access_denied", reason });
+    private string Denied(string reason)
+    {
+        try
+        {
+            return Serialize(new { error = "mcp_access_denied", reason });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpGatewayAccessor.Denied failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     /// <summary>
     /// Performs not found for <see cref="LocalGptMcpGatewayAccessor"/>, keeping the operation consistent with the state and invariants of the surrounding local GPT mcp gateway accessor workflow.
     /// </summary>
     /// <param name="kind">Kind value supplied to the local GPT mcp gateway accessor operation and used when producing its result.</param>
     /// <param name="id">Identifier of the resource to use for this operation.</param>
     /// <returns>The string produced by the operation.</returns>
-    private string NotFound(string kind, Guid id) => Serialize(new { error = "not_found", kind, id });
+    private string NotFound(string kind, Guid id)
+    {
+        try
+        {
+            return Serialize(new { error = "not_found", kind, id });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpGatewayAccessor.NotFound failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     /// <summary>
     /// Performs serialize error for <see cref="LocalGptMcpGatewayAccessor"/>, keeping the operation consistent with the state and invariants of the surrounding local GPT mcp gateway accessor workflow.
     /// </summary>
     /// <param name="code">Code value supplied to the local GPT mcp gateway accessor operation and used when producing its result.</param>
     /// <param name="message">Message value supplied to the local GPT mcp gateway accessor operation and used when producing its result.</param>
     /// <returns>The string produced by the operation.</returns>
-    private string SerializeError(string code, string message) => Serialize(new { error = code, message });
+    private string SerializeError(string code, string message)
+    {
+        try
+        {
+            return Serialize(new { error = code, message });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpGatewayAccessor.SerializeError failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Parses project allow list for <see cref="LocalGptMcpGatewayAccessor"/>, keeping the operation consistent with the state and invariants of the surrounding local GPT mcp gateway accessor workflow.
@@ -808,15 +932,23 @@ public sealed class LocalGptMcpGatewayAccessor(
     /// <returns>The hash set GUID produced by the operation.</returns>
     private HashSet<Guid> ParseProjectAllowList()
     {
-        var values = Split(Options.AllowedProjectIds);
-        var result = new HashSet<Guid>();
-        foreach (var value in values)
+        try
         {
-            if (!Guid.TryParse(value, out var id) || id == Guid.Empty)
-                throw new FormatException("The MCP project allow-list contains a value that is not a non-empty GUID.");
-            result.Add(id);
+            var values = Split(Options.AllowedProjectIds);
+            var result = new HashSet<Guid>();
+            foreach (var value in values)
+            {
+                if (!Guid.TryParse(value, out var id) || id == Guid.Empty)
+                    throw new FormatException("The MCP project allow-list contains a value that is not a non-empty GUID.");
+                result.Add(id);
+            }
+            return result;
         }
-        return result;
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpGatewayAccessor.ParseProjectAllowList failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -824,11 +956,22 @@ public sealed class LocalGptMcpGatewayAccessor(
     /// </summary>
     /// <param name="value">Value value supplied to the local GPT mcp gateway accessor operation and used when producing its result.</param>
     /// <returns>The collection produced by the operation.</returns>
-    private List<string> Split(string? value) => string.IsNullOrWhiteSpace(value)
+    private List<string> Split(string? value)
+    {
+        try
+        {
+            return string.IsNullOrWhiteSpace(value)
         ? []
         : value.Split([';', ',', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpGatewayAccessor.Split failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Finds project identifiers for <see cref="LocalGptMcpGatewayAccessor"/>, keeping the operation consistent with the state and invariants of the surrounding local GPT mcp gateway accessor workflow.
@@ -837,22 +980,30 @@ public sealed class LocalGptMcpGatewayAccessor(
     /// <returns>The collection produced by the operation.</returns>
     private IReadOnlyList<Guid> FindProjectIds(JsonElement arguments)
     {
-        var result = new List<Guid>();
-        if (arguments.ValueKind != JsonValueKind.Object)
-            return result;
-
-        foreach (var property in arguments.EnumerateObject())
+        try
         {
-            var normalized = property.Name.Replace("_", string.Empty, StringComparison.Ordinal).Replace("-", string.Empty, StringComparison.Ordinal);
-            if (!normalized.Equals("projectid", StringComparison.OrdinalIgnoreCase) &&
-                !normalized.Equals("localgptprojectid", StringComparison.OrdinalIgnoreCase))
-                continue;
+            var result = new List<Guid>();
+            if (arguments.ValueKind != JsonValueKind.Object)
+                return result;
 
-            if (property.Value.ValueKind == JsonValueKind.String && Guid.TryParse(property.Value.GetString(), out var parsed))
-                result.Add(parsed);
+            foreach (var property in arguments.EnumerateObject())
+            {
+                var normalized = property.Name.Replace("_", string.Empty, StringComparison.Ordinal).Replace("-", string.Empty, StringComparison.Ordinal);
+                if (!normalized.Equals("projectid", StringComparison.OrdinalIgnoreCase) &&
+                    !normalized.Equals("localgptprojectid", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                if (property.Value.ValueKind == JsonValueKind.String && Guid.TryParse(property.Value.GetString(), out var parsed))
+                    result.Add(parsed);
+            }
+
+            return result;
         }
-
-        return result;
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpGatewayAccessor.FindProjectIds failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -861,8 +1012,18 @@ public sealed class LocalGptMcpGatewayAccessor(
     /// <param name="function">Function value supplied to the local GPT mcp gateway accessor operation and used when producing its result.</param>
     /// <param name="prefixes">String dependency used by the local GPT mcp gateway accessor workflow to provide the corresponding application capability.</param>
     /// <returns>A value indicating whether the requested condition or operation succeeded.</returns>
-    private bool MatchesPrefix(DxaichatFunctionInfo function, IReadOnlyCollection<string> prefixes) =>
-        prefixes.Any(prefix => function.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || function.Route.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+    private bool MatchesPrefix(DxaichatFunctionInfo function, IReadOnlyCollection<string> prefixes)
+    {
+        try
+        {
+            return prefixes.Any(prefix => function.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || function.Route.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpGatewayAccessor.MatchesPrefix failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Performs matches category for <see cref="LocalGptMcpGatewayAccessor"/>, keeping the operation consistent with the state and invariants of the surrounding local GPT mcp gateway accessor workflow.
@@ -870,8 +1031,18 @@ public sealed class LocalGptMcpGatewayAccessor(
     /// <param name="function">Function value supplied to the local GPT mcp gateway accessor operation and used when producing its result.</param>
     /// <param name="value">Value value supplied to the local GPT mcp gateway accessor operation and used when producing its result.</param>
     /// <returns>A value indicating whether the requested condition or operation succeeded.</returns>
-    private bool MatchesCategory(DxaichatFunctionInfo function, string value) =>
-        function.Name.Contains(value, StringComparison.OrdinalIgnoreCase) || function.Route.Contains(value, StringComparison.OrdinalIgnoreCase) || function.Source.Contains(value, StringComparison.OrdinalIgnoreCase);
+    private bool MatchesCategory(DxaichatFunctionInfo function, string value)
+    {
+        try
+        {
+            return function.Name.Contains(value, StringComparison.OrdinalIgnoreCase) || function.Route.Contains(value, StringComparison.OrdinalIgnoreCase) || function.Source.Contains(value, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpGatewayAccessor.MatchesCategory failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Performs matches any category for <see cref="LocalGptMcpGatewayAccessor"/>, keeping the operation consistent with the state and invariants of the surrounding local GPT mcp gateway accessor workflow.
@@ -879,7 +1050,18 @@ public sealed class LocalGptMcpGatewayAccessor(
     /// <param name="function">Function value supplied to the local GPT mcp gateway accessor operation and used when producing its result.</param>
     /// <param name="values">Values value supplied to the local GPT mcp gateway accessor operation and used when producing its result.</param>
     /// <returns>A value indicating whether the requested condition or operation succeeded.</returns>
-    private bool MatchesAnyCategory(DxaichatFunctionInfo function, params string[] values) => values.Any(value => MatchesCategory(function, value));
+    private bool MatchesAnyCategory(DxaichatFunctionInfo function, params string[] values)
+    {
+        try
+        {
+            return values.Any(value => MatchesCategory(function, value));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpGatewayAccessor.MatchesAnyCategory failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Performs looks like system path for <see cref="LocalGptMcpGatewayAccessor"/>, keeping the operation consistent with the state and invariants of the surrounding local GPT mcp gateway accessor workflow.
@@ -888,8 +1070,16 @@ public sealed class LocalGptMcpGatewayAccessor(
     /// <returns>A value indicating whether the requested condition or operation succeeded.</returns>
     private bool LooksLikeSystemPath(string? value)
     {
-        if (string.IsNullOrWhiteSpace(value) || Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
-            return false;
-        return Path.IsPathFullyQualified(value) || value.StartsWith("\\\\", StringComparison.Ordinal);
+        try
+        {
+            if (string.IsNullOrWhiteSpace(value) || Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
+                return false;
+            return Path.IsPathFullyQualified(value) || value.StartsWith("\\\\", StringComparison.Ordinal);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptMcpGatewayAccessor.LooksLikeSystemPath failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

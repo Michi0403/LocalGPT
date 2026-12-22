@@ -88,6 +88,7 @@
 </div>
 
 @code {
+    /// <summary>Identifies the model used to filter online training packages.</summary>
     [Parameter] public string Model { get; set; } = "";
     [Parameter] public string Revision { get; set; } = "";
     [Parameter] public bool TextModel { get; set; } = true;
@@ -105,13 +106,23 @@
     protected override void OnInitialized()
     {
         try { urls = Downloads.Sources(); }
-        catch (Exception error) { Failure(error, "Cannot read saved web sources. Check the application data directory."); }
+        catch (Exception error) {
+            OperationalLoggerFactory.CreateLogger(nameof(OnlineTrainingPanel)).LogDebug("OnlineTrainingPanel.OnInitialized handled an exception ({FailureType}).", error.GetType().Name);
+             Failure(error, "Cannot read saved web sources. Check the application data directory."); }
     }
 
     private void Reset()
     {
-        status = selection = hardware = scenario = version = format = "";
-        view = null;
+        try
+        {
+            status = selection = hardware = scenario = version = format = "";
+            view = null;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("OnlineTrainingPanel.Reset failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void Manage(bool add)
@@ -125,36 +136,82 @@
             input = "";
             Reset();
         }
-        catch (Exception error) { Failure(error, "Check permissions and use a public HTTPS URL ending in /catalog.json without credentials, query or fragment."); }
+        catch (Exception error) {
+            OperationalLoggerFactory.CreateLogger(nameof(OnlineTrainingPanel)).LogDebug("OnlineTrainingPanel.Manage handled an exception ({FailureType}).", error.GetType().Name);
+             Failure(error, "Check permissions and use a public HTTPS URL ending in /catalog.json without credentials, query or fragment."); }
     }
 
     private sealed record Choice(string Value, string Label);
     private Choice[] SourceOptions => urls.Select(url => new Choice(url,
         url == TrainingDownloads.Official ? "LocalGPT project" : url)).ToArray();
-    private Choice[] Options(IEnumerable<string> values) =>
-        [new("", "All"), ..values.Where(v => v != "*").Distinct().Order().Select(v => new Choice(v, v))];
+    private Choice[] Options(IEnumerable<string> values)
+    {
+        try
+        {
+            return [new("", "All"), ..values.Where(v => v != "*").Distinct().Order().Select(v => new Choice(v, v))];
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("OnlineTrainingPanel.Options failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private IEnumerable<string> Choices(Func<TrainingPack, string> field) => view!.Catalog.Packs.Select(field);
+    private IEnumerable<string> Choices(Func<TrainingPack, string> field)
+    {
+        try
+        {
+            return view!.Catalog.Packs.Select(field);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("OnlineTrainingPanel.Choices failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private IEnumerable<TrainingPack> Results()
     {
-        var text = Checkpoint == null ? TextModel : Checkpoint.Capabilities.Count == 0;
-        var model = Checkpoint?.ModelId ?? (OnStaged.HasDelegate ? selection : Model);
-        return view!.Catalog.Packs.Where(p =>
-            (OnStaged.HasDelegate && Checkpoint == null || text == (p.Format is "examples" or "peft" or "mlx")) &&
-            p.Matches(model, Checkpoint?.Revision ?? Revision, hardware, scenario, version, format))
-            .OrderByDescending(p => Version.Parse(p.Version));
+        try
+        {
+            var text = Checkpoint == null ? TextModel : Checkpoint.Capabilities.Count == 0;
+            var model = Checkpoint?.ModelId ?? (OnStaged.HasDelegate ? selection : Model);
+            return view!.Catalog.Packs.Where(p =>
+                (OnStaged.HasDelegate && Checkpoint == null || text == (p.Format is "examples" or "peft" or "mlx")) &&
+                p.Matches(model, Checkpoint?.Revision ?? Revision, hardware, scenario, version, format))
+                .OrderByDescending(p => Version.Parse(p.Version));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("OnlineTrainingPanel.Results failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private Task LoadAsync() => RunAsync(async token =>
+    private Task LoadAsync()
+    {
+        try
+        {
+            return RunAsync(async token =>
     {
         Reset();
         status = "Checking the selected catalog…";
         view = await Downloads.ReadAsync(source, token);
         status = "Catalog loaded. Source claims and files need review before use.";
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("OnlineTrainingPanel.LoadAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private Task StageAsync(TrainingPack pack) => RunAsync(async token =>
+    private Task StageAsync(TrainingPack pack)
+    {
+        try
+        {
+            return RunAsync(async token =>
     {
         if (Disabled || Checkpoint == null || !Results().Contains(pack)) return;
         var id = Checkpoint.InstallationId;
@@ -165,6 +222,13 @@
             await OnStaged.InvokeAsync(new(id, staged.Folder, staged.Metadata.Format, staged.Metadata.Author,
                 staged.Metadata.License, staged.Metadata.Origin));
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("OnlineTrainingPanel.StageAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task RunAsync(Func<CancellationToken, Task> action)
     {
@@ -172,17 +236,38 @@
         using var cancel = pending = new();
         try { await action(cancel.Token); }
         catch (OperationCanceledException) { status = "Online operation canceled or timed out."; }
-        catch (Exception error) { Failure(error, "Check the selected source, format, checksums and permissions. Existing library files are unchanged."); }
+        catch (Exception error) {
+            OperationalLoggerFactory.CreateLogger(nameof(OnlineTrainingPanel)).LogDebug("OnlineTrainingPanel.RunAsync handled an exception ({FailureType}).", error.GetType().Name);
+             Failure(error, "Check the selected source, format, checksums and permissions. Existing library files are unchanged."); }
         finally { pending = null; }
     }
 
     private void Failure(Exception error, string message, [System.Runtime.CompilerServices.CallerMemberName] string caller = "")
     {
-        status = message;
-        Logger.LogWarning("Failed {Action} with {FailureType}.", caller, error.GetType().Name);
-        ComponentActivity.RecordFailure(nameof(OnlineTrainingPanel), caller, new InvalidOperationException(message));
-        Notifier.ShowError("ComponentSafetyToasts", message, "Training downloads");
+        try
+        {
+            status = message;
+            Logger.LogWarning("Failed {Action} with {FailureType}.", caller, error.GetType().Name);
+            ComponentActivity.RecordFailure(nameof(OnlineTrainingPanel), caller, new InvalidOperationException(message));
+            Notifier.ShowError("ComponentSafetyToasts", message, "Training downloads");
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("OnlineTrainingPanel.Failure failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    public void Dispose() => pending?.Cancel();
+    public void Dispose()
+    {
+        try
+        {
+            pending?.Cancel();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("OnlineTrainingPanel.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

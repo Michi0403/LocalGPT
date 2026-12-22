@@ -9,8 +9,9 @@ namespace LocalGPT.Services;
 /// <param name="ambient">Current execution identity when called by a Council.</param>
 /// <param name="review">Optional transient local review scope.</param>
 /// <param name="onboarding">Builds the current bounded onboarding status.</param>
+/// <param name="diagnosticLogger">Receives operation failures without user or document content.</param>
 [DocumentationUpdated("2.1.20")]
-public sealed class GetFirstRunOnboardingStatusFunction(IFirstRunOnboardingService onboarding,
+public sealed class GetFirstRunOnboardingStatusFunction(ILogger<GetFirstRunOnboardingStatusFunction> diagnosticLogger, IFirstRunOnboardingService onboarding,
     IAmbientLocalGptContext? ambient = null, CouncilReadReviewService? review = null) : IDxAiFunctionHandler
 {
     /// <summary>
@@ -74,7 +75,7 @@ public sealed class GetFirstRunOnboardingStatusFunction(IFirstRunOnboardingServi
     }
     catch (Exception __serviceMethodException)
     {
-        System.Diagnostics.Trace.TraceError($"Service method GetFirstRunOnboardingStatusFunction.InvokeAsync failed: {__serviceMethodException}");
+        diagnosticLogger.LogError("GetFirstRunOnboardingStatusFunction.InvokeAsync failed ({FailureType}).", __serviceMethodException.GetType().Name);
         throw;
     }
 }

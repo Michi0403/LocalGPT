@@ -37,6 +37,7 @@
 </div>
 
 @code {
+    /// <summary>Identifies the tool held by the companion.</summary>
     private enum Prop { Noodle, Pencil, Brush, Palette, Camera, Projector, Ruler, Magnifier }
 
     // Topics name existing guidance only. No prop is a function descriptor or an authorization.
@@ -52,5 +53,16 @@
         (Prop.Magnifier, "🔍", "Toy magnifier", "Knowledge", "knowledge")
     ];
 
-    private string Label(string key, string fallback) => Localization.Get($"Companion.Armory.{key}", fallback: fallback);
+    private string Label(string key, string fallback)
+    {
+        try
+        {
+            return Localization.Get($"Companion.Armory.{key}", fallback: fallback);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoArmory.Label failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

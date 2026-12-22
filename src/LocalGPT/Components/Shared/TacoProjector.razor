@@ -112,6 +112,7 @@
 </div>
 
 @code {
+    /// <summary>Supplies the project displayed by the companion projector.</summary>
     [Parameter, EditorRequired] public LocalGptProjectDetails Project { get; set; } = null!;
     private ArchitectureSheet? sheet;
     private ArchitectureSheet.Revision? revision;
@@ -125,35 +126,88 @@
     private ArchitectureSheet.Revision? Parent => revision?.ParentId is Guid id && id != Guid.Empty && id != revision.Record.Id
         ? sheet?.Revisions.FirstOrDefault(r => r.Record.Id == id) : null;
 
-    private string Status(ArchitectureSheet.Entry item) => item.Approved ? "Approved" : "Unapproved";
-    private string Count(ArchitectureSheet.Revision row) =>
-        $"{row.Requirements.Length} requirements, {row.Requirements.Sum(r => r.Links.Length)} links, {row.Requirements.Sum(r => r.Artifacts.Length)} visible artifacts";
+    private string Status(ArchitectureSheet.Entry item)
+    {
+        try
+        {
+            return item.Approved ? "Approved" : "Unapproved";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoProjector.Status failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
+    private string Count(ArchitectureSheet.Revision row)
+    {
+        try
+        {
+            return $"{row.Requirements.Length} requirements, {row.Requirements.Sum(r => r.Links.Length)} links, {row.Requirements.Sum(r => r.Artifacts.Length)} visible artifacts";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoProjector.Count failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private void Toggle()
     {
-        open = !open;
-        if (!open) return;
-        sheet = new ArchitectureSheet(Project);
-        revisions = sheet.Revisions.Select(r => new LocalGptSelectionOption<Guid>(r.Record.Id, r.Record.Label)).ToArray();
-        ChooseRevision(revisions.FirstOrDefault()?.Value ?? Guid.Empty);
+        try
+        {
+            open = !open;
+            if (!open) return;
+            sheet = new ArchitectureSheet(Project);
+            revisions = sheet.Revisions.Select(r => new LocalGptSelectionOption<Guid>(r.Record.Id, r.Record.Label)).ToArray();
+            ChooseRevision(revisions.FirstOrDefault()?.Value ?? Guid.Empty);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoProjector.Toggle failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void ChooseRevision(Guid id)
     {
-        revision = sheet?.Revisions.FirstOrDefault(r => r.Record.Id == id);
-        requirements = revision?.Requirements.Select(r => new LocalGptSelectionOption<Guid>(r.Record.Id, r.Record.Label)).ToArray() ?? [];
-        ChooseRequirement(requirements.FirstOrDefault()?.Value ?? Guid.Empty);
+        try
+        {
+            revision = sheet?.Revisions.FirstOrDefault(r => r.Record.Id == id);
+            requirements = revision?.Requirements.Select(r => new LocalGptSelectionOption<Guid>(r.Record.Id, r.Record.Label)).ToArray() ?? [];
+            ChooseRequirement(requirements.FirstOrDefault()?.Value ?? Guid.Empty);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoProjector.ChooseRevision failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void ChooseRequirement(Guid id)
     {
-        requirement = revision?.Requirements.FirstOrDefault(r => r.Record.Id == id);
-        Replay();
+        try
+        {
+            requirement = revision?.Requirements.FirstOrDefault(r => r.Record.Id == id);
+            Replay();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoProjector.ChooseRequirement failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void Replay()
     {
-        playback++;
-        paused = false;
+        try
+        {
+            playback++;
+            paused = false;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoProjector.Replay failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

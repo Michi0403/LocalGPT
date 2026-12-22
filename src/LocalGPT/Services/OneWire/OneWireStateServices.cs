@@ -587,26 +587,55 @@ public sealed class OneWireWorkSpooler(ILogger<OneWireWorkSpooler> logger, Publi
 }
 
     /// <inheritdoc />
-    public IReadOnlyList<OneWireWorkItem> GetPendingDocuments(string peerId) =>
-        workItems.Values.Where(i => i.DocumentConversationId != null && i.ApprovedDocumentKind != null &&
+    public IReadOnlyList<OneWireWorkItem> GetPendingDocuments(string peerId)
+    {
+        try
+        {
+            return workItems.Values.Where(i => i.DocumentConversationId != null && i.ApprovedDocumentKind != null &&
             i.Request.TargetPeerId == peerId && i.DocumentBytes == null).OrderBy(i => i.CreatedUtc).ToArray();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OneWireWorkSpooler.GetPendingDocuments failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <inheritdoc />
-    public OneWireWorkItem? GetDownload(Guid id) => Get(id) ?? documentDeliveries?.RestoreDownload(id);
+    public OneWireWorkItem? GetDownload(Guid id)
+    {
+        try
+        {
+            return Get(id) ?? documentDeliveries?.RestoreDownload(id);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OneWireWorkSpooler.GetDownload failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private readonly ConcurrentDictionary<Guid, Lazy<bool>> restoredChats = new();
 
     /// <inheritdoc />
     public IReadOnlyList<OneWireWorkItem> GetConversation(Guid conversationId)
     {
-        if (documentDeliveries != null)
-            _ = restoredChats.GetOrAdd(conversationId, id => new Lazy<bool>(() =>
-            {
-                foreach (var file in documentDeliveries.Restore(id)) workItems.TryAdd(file.Id, file);
-                return true;
-            })).Value;
-        return workItems.Values.Where(item => item.DocumentConversationId == conversationId)
-            .OrderByDescending(item => item.CreatedUtc).ThenBy(item => item.Id).ToArray();
+        try
+        {
+            if (documentDeliveries != null)
+                _ = restoredChats.GetOrAdd(conversationId, id => new Lazy<bool>(() =>
+                {
+                    foreach (var file in documentDeliveries.Restore(id)) workItems.TryAdd(file.Id, file);
+                    return true;
+                })).Value;
+            return workItems.Values.Where(item => item.DocumentConversationId == conversationId)
+                .OrderByDescending(item => item.CreatedUtc).ThenBy(item => item.Id).ToArray();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OneWireWorkSpooler.GetConversation failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -828,6 +857,8 @@ public sealed class OneWireWorkSpooler(ILogger<OneWireWorkSpooler> logger, Publi
     /// <param name="bytes">Returned file bytes.</param>
     private void ValidateReturnedDocument(string kind, byte[] bytes)
     {
+        try
+        {
         switch (kind)
         {
             case "pdf":
@@ -876,16 +907,52 @@ public sealed class OneWireWorkSpooler(ILogger<OneWireWorkSpooler> logger, Publi
         };
         if (!valid)
             throw new InvalidDataException($"The returned file does not contain the expected {kind} document parts.");
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OneWireWorkSpooler.ValidateReturnedDocument failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    OneWireWorkItem IOneWireWorkSpooler.RestoreWorkbook(OneWireWorkItem work) => workItems.GetOrAdd(work.Id, work);
+    OneWireWorkItem IOneWireWorkSpooler.RestoreWorkbook(OneWireWorkItem work)
+    {
+        try
+        {
+            return workItems.GetOrAdd(work.Id, work);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OneWireWorkSpooler.RestoreWorkbook failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private bool IsTypedWorkbook(OneWireWorkItem item) => item.ApprovedWorkbookParametersSha256 is not null;
+    private bool IsTypedWorkbook(OneWireWorkItem item)
+    {
+        try
+        {
+            return item.ApprovedWorkbookParametersSha256 is not null;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OneWireWorkSpooler.IsTypedWorkbook failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private void VerifyTypedWorkbook(OneWireWorkItem item, byte[] bytes)
     {
-        if (IsTypedWorkbook(item) && documentDeliveries?.VerifyWorkbookFile(item.Request.MessageId, bytes) != true)
-            throw new InvalidDataException("The workbook file does not match the authenticated readback for the approved workbook.");
+        try
+        {
+            if (IsTypedWorkbook(item) && documentDeliveries?.VerifyWorkbookFile(item.Request.MessageId, bytes) != true)
+                throw new InvalidDataException("The workbook file does not match the authenticated readback for the approved workbook.");
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OneWireWorkSpooler.VerifyTypedWorkbook failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Extracts a completed PublisherStudio document before storing model-visible metadata.</summary>

@@ -688,5 +688,16 @@ public sealed class ToolchainEnvironmentInitializationHostedService(
     /// <summary>Performs no environment rollback because the process is stopping and persisted configuration remains authoritative.</summary>
     /// <param name="cancellationToken">Cancellation token supplied by the host.</param>
     /// <returns>A completed task.</returns>
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task StopAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Task.CompletedTask;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ToolchainEnvironmentInitializationHostedService.StopAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

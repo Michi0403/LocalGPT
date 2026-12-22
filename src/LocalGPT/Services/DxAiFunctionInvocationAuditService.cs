@@ -32,12 +32,20 @@ public sealed class DxAiFunctionInvocationAuditService(
     public async Task<IReadOnlyList<DxAiFunctionInvocationAuditEntry>> GetCouncilReadsAsync(
         Guid runId, CancellationToken cancellationToken = default)
     {
-        if (runId == Guid.Empty) return [];
-        // Audit storage retains 250 entries globally. Missing history never proves a call did not happen.
-        var recent = await GetRecentAsync(250, cancellationToken).ConfigureAwait(false);
-        return recent.Where(entry => entry.IsReadFor(runId))
-            .DistinctBy(entry => entry.OperationId).OrderBy(entry => entry.CreatedAtUtc)
-            .ThenBy(entry => entry.OperationId).ToArray();
+        try
+        {
+            if (runId == Guid.Empty) return [];
+            // Audit storage retains 250 entries globally. Missing history never proves a call did not happen.
+            var recent = await GetRecentAsync(250, cancellationToken).ConfigureAwait(false);
+            return recent.Where(entry => entry.IsReadFor(runId))
+                .DistinctBy(entry => entry.OperationId).OrderBy(entry => entry.CreatedAtUtc)
+                .ThenBy(entry => entry.OperationId).ToArray();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DxAiFunctionInvocationAuditService.GetCouncilReadsAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     public async Task<DxAiFunctionInvocationAuditEntry?> GetOperationAsync(Guid operationId, CancellationToken cancellationToken = default)
@@ -106,6 +114,7 @@ public sealed class DxAiFunctionInvocationAuditService(
                 Phase = context.Phase,
                 ProjectId = context.ExecutionIdentity is null ? request.ProjectId : context.ExecutionIdentity.ProjectId,
                 ProjectRevisionId = context.ExecutionIdentity is null ? request.ProjectVersionId : context.ExecutionIdentity.ProjectRevisionId,
+                InputFeedback = result.InputFeedback,
                 HandlerDispatched = result.HandlerDispatched,
                 DescriptorReadOnly = result.DescriptorReadOnly,
                 SchemaHash = result.SchemaHash,
@@ -196,36 +205,44 @@ public sealed class DxAiFunctionInvocationAuditService(
     private async Task<Dictionary<Guid, DeferredOutcome>> ReadDeferredOutcomesAsync(
         LocalGptMemoryDbContext db, Guid[] operations, CancellationToken cancellationToken)
     {
-        var records = await (
-            from invocation in db.DeferredDxAiInvocations.AsNoTracking()
-            where operations.Contains(invocation.OperationId)
-            join request in db.HumanCollaborationRequests.AsNoTracking() on invocation.ApprovalRequestId equals request.Id into requests
-            from request in requests.DefaultIfEmpty()
-            orderby invocation.UpdatedAtUtc descending, invocation.Id
-            select new
-            {
-                invocation.OperationId,
-                invocation.FunctionName,
-                invocation.UpdatedAtUtc,
-                invocation.Status,
-                invocation.ResultStatus,
-                ApprovalStatus = request == null ? null : request.Status
-            }).ToListAsync(cancellationToken).ConfigureAwait(false);
-
-        var terms = vocabulary.Get();
-        var outcomes = new Dictionary<Guid, DeferredOutcome>();
-        foreach (var record in records.DistinctBy(record => record.OperationId))
+        try
         {
-            var completed = record.Status == terms.DeferredCompleted;
-            var status = completed || record.Status == terms.DeferredFailed ? record.ResultStatus
-                : record.ApprovalStatus == terms.HumanStatusDeclined ? "HumanApprovalDeclined"
-                : record.ApprovalStatus == terms.HumanStatusExpired ? "HumanApprovalExpired"
-                : record.Status == terms.DeferredCompletedElsewhere ? record.ResultStatus
-                : null;
-            if (!string.IsNullOrWhiteSpace(status))
-                outcomes.Add(record.OperationId, new DeferredOutcome(record.FunctionName, record.UpdatedAtUtc, status, completed));
+            var records = await (
+                from invocation in db.DeferredDxAiInvocations.AsNoTracking()
+                where operations.Contains(invocation.OperationId)
+                join request in db.HumanCollaborationRequests.AsNoTracking() on invocation.ApprovalRequestId equals request.Id into requests
+                from request in requests.DefaultIfEmpty()
+                orderby invocation.UpdatedAtUtc descending, invocation.Id
+                select new
+                {
+                    invocation.OperationId,
+                    invocation.FunctionName,
+                    invocation.UpdatedAtUtc,
+                    invocation.Status,
+                    invocation.ResultStatus,
+                    ApprovalStatus = request == null ? null : request.Status
+                }).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+            var terms = vocabulary.Get();
+            var outcomes = new Dictionary<Guid, DeferredOutcome>();
+            foreach (var record in records.DistinctBy(record => record.OperationId))
+            {
+                var completed = record.Status == terms.DeferredCompleted;
+                var status = completed || record.Status == terms.DeferredFailed ? record.ResultStatus
+                    : record.ApprovalStatus == terms.HumanStatusDeclined ? "HumanApprovalDeclined"
+                    : record.ApprovalStatus == terms.HumanStatusExpired ? "HumanApprovalExpired"
+                    : record.Status == terms.DeferredCompletedElsewhere ? record.ResultStatus
+                    : null;
+                if (!string.IsNullOrWhiteSpace(status))
+                    outcomes.Add(record.OperationId, new DeferredOutcome(record.FunctionName, record.UpdatedAtUtc, status, completed));
+            }
+            return outcomes;
         }
-        return outcomes;
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DxAiFunctionInvocationAuditService.ReadDeferredOutcomesAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private sealed record DeferredOutcome(string FunctionName, DateTime UpdatedAtUtc, string ResultStatus, bool Succeeded);

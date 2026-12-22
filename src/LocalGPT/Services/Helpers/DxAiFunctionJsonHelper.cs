@@ -28,11 +28,19 @@ internal sealed class DxAiFunctionJsonService(ILogger<DxAiFunctionJsonService> l
     /// <returns>The t produced by the operation.</returns>
     public T Deserialize<T>(JsonElement element) where T : new()
     {
-        var binding = Bind<T>(element);
-        if (binding.Succeeded)
-            return binding.Value;
+        try
+        {
+            var binding = Bind<T>(element);
+            if (binding.Succeeded)
+                return binding.Value;
 
-        throw new JsonException(binding.Error);
+            throw new JsonException(binding.Error);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DxAiFunctionJsonService.Deserialize failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -133,8 +141,18 @@ internal sealed class DxAiFunctionJsonService(ILogger<DxAiFunctionJsonService> l
     }
 
     /// <inheritdoc />
-    public DxAiFunctionInvocationResult FromMediaJob(LocalAiRuntimeJobResult job) =>
-        job.Succeeded ? Success(job) : new() { Status = job.Status, Error = job.Message };
+    public DxAiFunctionInvocationResult FromMediaJob(LocalAiRuntimeJobResult job)
+    {
+        try
+        {
+            return job.Succeeded ? Success(job) : new() { Status = job.Status, Error = job.Message };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DxAiFunctionJsonService.FromMediaJob failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Performs failed as part of the DevExpress AI function JSON service workflow, applying the service's runtime policy, state management, and diagnostics as required.
@@ -142,13 +160,23 @@ internal sealed class DxAiFunctionJsonService(ILogger<DxAiFunctionJsonService> l
     /// <typeparam name="T">Type used for t values handled by <see cref="DxAiFunctionJsonService"/>.</typeparam>
     /// <param name="error">Error value supplied to the DevExpress AI function JSON operation and used when producing its result.</param>
     /// <returns>The DevExpress AI function parameter binding t produced by the operation.</returns>
-    private DxAiFunctionParameterBinding<T> Failed<T>(string error) where T : new() =>
-        new()
+    private DxAiFunctionParameterBinding<T> Failed<T>(string error) where T : new()
+    {
+        try
+        {
+            return new()
         {
             Succeeded = false,
             Value = new T(),
             Error = error
         };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DxAiFunctionJsonService.Failed failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Builds parameter error as part of the DevExpress AI function JSON service workflow, applying the service's runtime policy, state management, and diagnostics as required.

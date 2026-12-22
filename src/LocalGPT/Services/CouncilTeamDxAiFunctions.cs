@@ -6,7 +6,8 @@ namespace LocalGPT.Services;
 /// <summary>Lists the persisted, operator-configured Council teams available to planning agents.</summary>
 /// <param name="teams">Database-backed Council configuration owner.</param>
 /// <param name="json">DXFunction result serializer.</param>
-public sealed class CouncilTeamListFunction(ICouncilTeamConfigurationService teams, IDxAiFunctionJsonService json) : IDxAiFunctionHandler
+/// <param name="diagnosticLogger">Receives operation failures without user or document content.</param>
+public sealed class CouncilTeamListFunction(ILogger<CouncilTeamListFunction> diagnosticLogger, ICouncilTeamConfigurationService teams, IDxAiFunctionJsonService json) : IDxAiFunctionHandler
 {
     /// <summary>Describes non-mutating discovery of database-backed Council teams.</summary>
     /// <value>The maintained DXFunction descriptor.</value>
@@ -23,16 +24,25 @@ public sealed class CouncilTeamListFunction(ICouncilTeamConfigurationService tea
     /// <returns>The standard DXFunction result containing team definitions.</returns>
     public async Task<DxAiFunctionInvocationResult> InvokeAsync(DxAiFunctionInvocationRequest request, CancellationToken cancellationToken = default)
     {
-        var binding = json.Bind<CouncilTeamListParameters>(request.Parameters);
-        if (!binding.Succeeded) return json.InvalidParameters(binding.Error);
-        return json.Success(await teams.GetTeamsAsync(binding.Value.IncludeDisabled, cancellationToken).ConfigureAwait(false));
+        try
+        {
+            var binding = json.Bind<CouncilTeamListParameters>(request.Parameters);
+            if (!binding.Succeeded) return json.InvalidParameters(binding.Error);
+            return json.Success(await teams.GetTeamsAsync(binding.Value.IncludeDisabled, cancellationToken).ConfigureAwait(false));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("CouncilTeamListFunction.InvokeAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }
 
 /// <summary>Returns one configured Council team including its executable workflow definition.</summary>
 /// <param name="teams">Database-backed Council configuration owner.</param>
 /// <param name="json">DXFunction result serializer.</param>
-public sealed class CouncilTeamInspectFunction(ICouncilTeamConfigurationService teams, IDxAiFunctionJsonService json) : IDxAiFunctionHandler
+/// <param name="diagnosticLogger">Receives operation failures without user or document content.</param>
+public sealed class CouncilTeamInspectFunction(ILogger<CouncilTeamInspectFunction> diagnosticLogger, ICouncilTeamConfigurationService teams, IDxAiFunctionJsonService json) : IDxAiFunctionHandler
 {
     /// <summary>Describes read-only inspection of a selected Council team.</summary>
     /// <value>The maintained DXFunction descriptor.</value>
@@ -49,19 +59,28 @@ public sealed class CouncilTeamInspectFunction(ICouncilTeamConfigurationService 
     /// <returns>The requested team or a not-found operation result.</returns>
     public async Task<DxAiFunctionInvocationResult> InvokeAsync(DxAiFunctionInvocationRequest request, CancellationToken cancellationToken = default)
     {
-        var binding = json.Bind<CouncilTeamKeyParameters>(request.Parameters);
-        if (!binding.Succeeded) return json.InvalidParameters(binding.Error);
-        var team = await teams.FindTeamAsync(binding.Value.Key, cancellationToken).ConfigureAwait(false);
-        return team is null
-            ? new DxAiFunctionInvocationResult { Succeeded = false, Status = "NotFound", Error = "No enabled Council team with that key was found." }
-            : json.Success(team);
+        try
+        {
+            var binding = json.Bind<CouncilTeamKeyParameters>(request.Parameters);
+            if (!binding.Succeeded) return json.InvalidParameters(binding.Error);
+            var team = await teams.FindTeamAsync(binding.Value.Key, cancellationToken).ConfigureAwait(false);
+            return team is null
+                ? new DxAiFunctionInvocationResult { Succeeded = false, Status = "NotFound", Error = "No enabled Council team with that key was found." }
+                : json.Success(team);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("CouncilTeamInspectFunction.InvokeAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }
 
 /// <summary>Validates an AI-authored team draft without writing any database records.</summary>
 /// <param name="teams">The same Council definition validator used by confirmed persistence.</param>
 /// <param name="json">DXFunction result serializer.</param>
-public sealed class CouncilTeamValidateFunction(ICouncilTeamConfigurationService teams, IDxAiFunctionJsonService json) : IDxAiFunctionHandler
+/// <param name="diagnosticLogger">Receives operation failures without user or document content.</param>
+public sealed class CouncilTeamValidateFunction(ILogger<CouncilTeamValidateFunction> diagnosticLogger, ICouncilTeamConfigurationService teams, IDxAiFunctionJsonService json) : IDxAiFunctionHandler
 {
     /// <summary>Describes read-only review of a proposed Council configuration.</summary>
     /// <value>The maintained DXFunction descriptor.</value>
@@ -78,19 +97,28 @@ public sealed class CouncilTeamValidateFunction(ICouncilTeamConfigurationService
     /// <returns>The normalized proposed team or an actionable validation error.</returns>
     public Task<DxAiFunctionInvocationResult> InvokeAsync(DxAiFunctionInvocationRequest request, CancellationToken cancellationToken = default)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        var binding = json.Bind<CouncilTeamDraftParameters>(request.Parameters);
-        if (!binding.Succeeded) return Task.FromResult(json.InvalidParameters(binding.Error));
-        try { return Task.FromResult(json.Success(teams.ValidateDraft(binding.Value.Team))); }
-        catch (ArgumentException exception) { return Task.FromResult(json.InvalidParameters(exception.Message)); }
-        catch (InvalidOperationException exception) { return Task.FromResult(json.InvalidParameters(exception.Message)); }
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var binding = json.Bind<CouncilTeamDraftParameters>(request.Parameters);
+            if (!binding.Succeeded) return Task.FromResult(json.InvalidParameters(binding.Error));
+            try { return Task.FromResult(json.Success(teams.ValidateDraft(binding.Value.Team))); }
+            catch (ArgumentException exception) { return Task.FromResult(json.InvalidParameters(exception.Message)); }
+            catch (InvalidOperationException exception) { return Task.FromResult(json.InvalidParameters(exception.Message)); }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("CouncilTeamValidateFunction.InvokeAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }
 
 /// <summary>Creates or revises a team through the existing approved and copy-on-write persistence path.</summary>
 /// <param name="teams">Database-backed Council configuration owner.</param>
 /// <param name="json">DXFunction result serializer.</param>
-public sealed class CouncilTeamSaveFunction(ICouncilTeamConfigurationService teams, IDxAiFunctionJsonService json) : IDxAiFunctionHandler
+/// <param name="diagnosticLogger">Receives operation failures without user or document content.</param>
+public sealed class CouncilTeamSaveFunction(ILogger<CouncilTeamSaveFunction> diagnosticLogger, ICouncilTeamConfigurationService teams, IDxAiFunctionJsonService json) : IDxAiFunctionHandler
 {
     /// <summary>Describes an approval-gated Council team database mutation.</summary>
     /// <value>The maintained DXFunction descriptor.</value>
@@ -110,21 +138,29 @@ public sealed class CouncilTeamSaveFunction(ICouncilTeamConfigurationService tea
     /// <returns>The saved user-owned or revised team.</returns>
     public async Task<DxAiFunctionInvocationResult> InvokeAsync(DxAiFunctionInvocationRequest request, CancellationToken cancellationToken = default)
     {
-        if (!request.UserConfirmed)
-            return new DxAiFunctionInvocationResult { Succeeded = false, Status = "HumanApprovalRequired", Error = "The Council team change requires the central human-approval gate." };
-        var binding = json.Bind<CouncilTeamDraftParameters>(request.Parameters);
-        if (!binding.Succeeded) return json.InvalidParameters(binding.Error);
         try
         {
-            return json.Success(await teams.SaveAsync(new SaveCouncilTeamConfigurationRequest
+            if (!request.UserConfirmed)
+                return new DxAiFunctionInvocationResult { Succeeded = false, Status = "HumanApprovalRequired", Error = "The Council team change requires the central human-approval gate." };
+            var binding = json.Bind<CouncilTeamDraftParameters>(request.Parameters);
+            if (!binding.Succeeded) return json.InvalidParameters(binding.Error);
+            try
             {
-                Team = binding.Value.Team,
-                IsEnabled = binding.Value.IsEnabled,
-                UserConfirmed = request.UserConfirmed
-            }, cancellationToken).ConfigureAwait(false));
+                return json.Success(await teams.SaveAsync(new SaveCouncilTeamConfigurationRequest
+                {
+                    Team = binding.Value.Team,
+                    IsEnabled = binding.Value.IsEnabled,
+                    UserConfirmed = request.UserConfirmed
+                }, cancellationToken).ConfigureAwait(false));
+            }
+            catch (ArgumentException exception) { return json.InvalidParameters(exception.Message); }
+            catch (InvalidOperationException exception) { return json.InvalidParameters(exception.Message); }
         }
-        catch (ArgumentException exception) { return json.InvalidParameters(exception.Message); }
-        catch (InvalidOperationException exception) { return json.InvalidParameters(exception.Message); }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("CouncilTeamSaveFunction.InvokeAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }
 
@@ -158,7 +194,8 @@ public sealed class CouncilTeamDraftParameters
 /// <summary>Matches untrusted task capability requirements to enabled, database-configured Council teams.</summary>
 /// <param name="teams">Authoritative team configuration store.</param>
 /// <param name="json">DXFunction result serializer.</param>
-public sealed class CouncilTeamMatchFunction(ICouncilTeamConfigurationService teams, IDxAiFunctionJsonService json) : IDxAiFunctionHandler
+/// <param name="diagnosticLogger">Receives operation failures without user or document content.</param>
+public sealed class CouncilTeamMatchFunction(ILogger<CouncilTeamMatchFunction> diagnosticLogger, ICouncilTeamConfigurationService teams, IDxAiFunctionJsonService json) : IDxAiFunctionHandler
 {
     /// <summary>Describes task-to-team matching over user-configurable role and function metadata.</summary>
     /// <value>The maintained DXFunction descriptor.</value>
@@ -176,37 +213,45 @@ public sealed class CouncilTeamMatchFunction(ICouncilTeamConfigurationService te
     /// <returns>Ranked team matches and explicit missing requirements.</returns>
     public async Task<DxAiFunctionInvocationResult> InvokeAsync(DxAiFunctionInvocationRequest request, CancellationToken cancellationToken = default)
     {
-        var binding = json.Bind<CouncilTeamMatchParameters>(request.Parameters);
-        if (!binding.Succeeded) return json.InvalidParameters(binding.Error);
-        var requiredCapabilities = binding.Value.Capabilities
-            .Where(key => !string.IsNullOrWhiteSpace(key)).Select(key => key.Trim())
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        var requiredFunctions = binding.Value.RequiredFunctions
-            .Where(key => !string.IsNullOrWhiteSpace(key)).Select(key => key.Trim())
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        if (requiredCapabilities.Length + requiredFunctions.Length == 0)
-            return json.InvalidParameters("At least one capability or DXFunction is required for evidence-based matching.");
-        var configured = await teams.GetTeamsAsync(false, cancellationToken).ConfigureAwait(false);
-        var matches = configured.Select(team =>
+        try
         {
-            var missingCapabilities = requiredCapabilities.Except(team.PreferredCapabilities ?? [], StringComparer.OrdinalIgnoreCase).ToArray();
-            var functionKeys = (team.AllowedAutomaticFunctions ?? [])
-                .Concat(team.RequiredCompletedFunctions ?? [])
+            var binding = json.Bind<CouncilTeamMatchParameters>(request.Parameters);
+            if (!binding.Succeeded) return json.InvalidParameters(binding.Error);
+            var requiredCapabilities = binding.Value.Capabilities
+                .Where(key => !string.IsNullOrWhiteSpace(key)).Select(key => key.Trim())
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-            var missingFunctions = requiredFunctions.Except(functionKeys, StringComparer.OrdinalIgnoreCase).ToArray();
-            return new
+            var requiredFunctions = binding.Value.RequiredFunctions
+                .Where(key => !string.IsNullOrWhiteSpace(key)).Select(key => key.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            if (requiredCapabilities.Length + requiredFunctions.Length == 0)
+                return json.InvalidParameters("At least one capability or DXFunction is required for evidence-based matching.");
+            var configured = await teams.GetTeamsAsync(false, cancellationToken).ConfigureAwait(false);
+            var matches = configured.Select(team =>
             {
-                team.Key,
-                team.DisplayName,
-                MatchedRequirements = requiredCapabilities.Length + requiredFunctions.Length - missingCapabilities.Length - missingFunctions.Length,
-                TotalRequirements = requiredCapabilities.Length + requiredFunctions.Length,
-                MissingCapabilities = missingCapabilities,
-                MissingFunctions = missingFunctions,
-                FullCoverage = missingCapabilities.Length == 0 && missingFunctions.Length == 0
-            };
-        }).OrderByDescending(match => match.MatchedRequirements)
-          .ThenBy(match => match.Key, StringComparer.OrdinalIgnoreCase).ToList();
-        return json.Success(new { HasFullCoverage = matches.Any(match => match.FullCoverage), Matches = matches });
+                var missingCapabilities = requiredCapabilities.Except(team.PreferredCapabilities ?? [], StringComparer.OrdinalIgnoreCase).ToArray();
+                var functionKeys = (team.AllowedAutomaticFunctions ?? [])
+                    .Concat(team.RequiredCompletedFunctions ?? [])
+                    .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                var missingFunctions = requiredFunctions.Except(functionKeys, StringComparer.OrdinalIgnoreCase).ToArray();
+                return new
+                {
+                    team.Key,
+                    team.DisplayName,
+                    MatchedRequirements = requiredCapabilities.Length + requiredFunctions.Length - missingCapabilities.Length - missingFunctions.Length,
+                    TotalRequirements = requiredCapabilities.Length + requiredFunctions.Length,
+                    MissingCapabilities = missingCapabilities,
+                    MissingFunctions = missingFunctions,
+                    FullCoverage = missingCapabilities.Length == 0 && missingFunctions.Length == 0
+                };
+            }).OrderByDescending(match => match.MatchedRequirements)
+              .ThenBy(match => match.Key, StringComparer.OrdinalIgnoreCase).ToList();
+            return json.Success(new { HasFullCoverage = matches.Any(match => match.FullCoverage), Matches = matches });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("CouncilTeamMatchFunction.InvokeAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }
 

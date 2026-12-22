@@ -6,7 +6,8 @@ namespace LocalGPT.Services;
 /// <summary>Converts source-attributed CanIRun model identifiers into verified local provider installation candidates, without guessing a repository or initiating a download.</summary>
 /// <param name="providers">Operator-configured, knowledge-backed local provider installers.</param>
 /// <param name="json">Shared DXFunction parameter binding and result serialization.</param>
-public sealed class CanIRunInstallPlanFunction(IAiProviderBootstrapService providers, IDxAiFunctionJsonService json) : IDxAiFunctionHandler
+/// <param name="diagnosticLogger">Receives operation failures without user or document content.</param>
+public sealed class CanIRunInstallPlanFunction(ILogger<CanIRunInstallPlanFunction> diagnosticLogger, IAiProviderBootstrapService providers, IDxAiFunctionJsonService json) : IDxAiFunctionHandler
 {
     /// <summary>Read-only model/provider join; actual provider installation remains independently human-approved.</summary>
     /// <value>The registered DXFunction description.</value>
@@ -24,35 +25,43 @@ public sealed class CanIRunInstallPlanFunction(IAiProviderBootstrapService provi
     /// <returns>A non-executing candidate list with explicit unverified-capability warnings.</returns>
     public async Task<DxAiFunctionInvocationResult> InvokeAsync(DxAiFunctionInvocationRequest request, CancellationToken cancellationToken = default)
     {
-        var binding = json.Bind<CanIRunInstallPlanParameters>(request.Parameters);
-        if (!binding.Succeeded) return json.InvalidParameters(binding.Error);
-        var recommendation = binding.Value.Recommendation;
-        if (string.IsNullOrWhiteSpace(recommendation.ModelId))
-            return json.InvalidParameters("The CanIRun recommendation needs a nonempty source model id.");
-        var profiles = await providers.GetProfilesAsync(cancellationToken).ConfigureAwait(false);
-        List<CanIRunProviderInstallCandidate> candidates = string.IsNullOrWhiteSpace(recommendation.OllamaModelId)
-            ? []
-            : profiles.Where(providers.IsOllamaProfile)
-                .Select(profile => new CanIRunProviderInstallCandidate
-                {
-                    ProfileKey = profile.Key,
-                    ModelId = recommendation.OllamaModelId,
-                    FunctionName = "initial.setup.provider.model.install"
-                }).ToList();
-        return json.Success(new
+        try
         {
-            recommendation.ModelId, recommendation.ModelName, recommendation.OllamaModelId,
-            recommendation.LmStudioModelId, recommendation.Grade, recommendation.Score,
-            recommendation.RequiredVramGiB, recommendation.MemoryPlanSummary, recommendation.SourceUrl,
-            ProviderInstallCandidates = candidates,
-            HasApprovedExecutableProviderMapping = candidates.Count > 0,
-            RequiresFreshInstallationApproval = true,
-            HasVerifiedRuntimeCompatibility = false,
-            UnsupportedDirectInstall = candidates.Count == 0,
-            Diagnostic = candidates.Count > 0
-                ? "Provider-specific model token is available; verify actual runtime availability after separately approved installation. CanIRun is a suitability estimate, not a runtime probe."
-                : "No executable provider-specific mapping could be established. Inspect provider/source adapters; do not fabricate a Hugging Face id or a model install command."
-        });
+            var binding = json.Bind<CanIRunInstallPlanParameters>(request.Parameters);
+            if (!binding.Succeeded) return json.InvalidParameters(binding.Error);
+            var recommendation = binding.Value.Recommendation;
+            if (string.IsNullOrWhiteSpace(recommendation.ModelId))
+                return json.InvalidParameters("The CanIRun recommendation needs a nonempty source model id.");
+            var profiles = await providers.GetProfilesAsync(cancellationToken).ConfigureAwait(false);
+            List<CanIRunProviderInstallCandidate> candidates = string.IsNullOrWhiteSpace(recommendation.OllamaModelId)
+                ? []
+                : profiles.Where(providers.IsOllamaProfile)
+                    .Select(profile => new CanIRunProviderInstallCandidate
+                    {
+                        ProfileKey = profile.Key,
+                        ModelId = recommendation.OllamaModelId,
+                        FunctionName = "initial.setup.provider.model.install"
+                    }).ToList();
+            return json.Success(new
+            {
+                recommendation.ModelId, recommendation.ModelName, recommendation.OllamaModelId,
+                recommendation.LmStudioModelId, recommendation.Grade, recommendation.Score,
+                recommendation.RequiredVramGiB, recommendation.MemoryPlanSummary, recommendation.SourceUrl,
+                ProviderInstallCandidates = candidates,
+                HasApprovedExecutableProviderMapping = candidates.Count > 0,
+                RequiresFreshInstallationApproval = true,
+                HasVerifiedRuntimeCompatibility = false,
+                UnsupportedDirectInstall = candidates.Count == 0,
+                Diagnostic = candidates.Count > 0
+                    ? "Provider-specific model token is available; verify actual runtime availability after separately approved installation. CanIRun is a suitability estimate, not a runtime probe."
+                    : "No executable provider-specific mapping could be established. Inspect provider/source adapters; do not fabricate a Hugging Face id or a model install command."
+            });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("CanIRunInstallPlanFunction.InvokeAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }
 

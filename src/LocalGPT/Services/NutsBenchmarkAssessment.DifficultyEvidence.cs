@@ -3,6 +3,7 @@ using LocalGPT.BusinessObjects;
 
 namespace LocalGPT.Services;
 
+/// <summary>Uses first-attempt observations to evaluate the next difficulty.</summary>
 public sealed partial class NutsBenchmarkAssessment
 {
     private sealed record Observation(string Case, string Revision, DateTimeOffset Started, bool Passed);
@@ -11,89 +12,121 @@ public sealed partial class NutsBenchmarkAssessment
 
     private string? Revision(string? value)
     {
-        if (value?.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) == true) value = value[7..];
-        return value is { Length: 64 } && value.All(char.IsAsciiHexDigit) ? value.ToUpperInvariant() : null;
+        try
+        {
+            if (value?.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) == true) value = value[7..];
+            return value is { Length: 64 } && value.All(char.IsAsciiHexDigit) ? value.ToUpperInvariant() : null;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("NutsBenchmarkAssessment.Revision failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     internal Task<NutsDifficultyPlan> DirectDifficultyAsync(NutsBenchmarkScenario scenario, ProviderModelBenchmarkReport report,
         string root, bool persist, CancellationToken token)
     {
-        var metadata = new ProviderModelBenchmarkReport();
-        scenario = Freeze(scenario, metadata);
-        if (report.RunId == Guid.Empty || report.ExecutionKind != "DirectProvider" || report.DirectParent != null ||
-            report.Disposition != ProviderBenchmarkRunDisposition.Completed || report.NutsScenarioIdentity != metadata.NutsScenarioIdentity)
-            return Task.FromResult(new NutsDifficultyPlan([], [], "Select a completed direct assessment and its exact original scenario."));
-        if (scenario.HeldOut || !string.IsNullOrEmpty(report.NutsHeldOutScenarioSha256))
-            return Task.FromResult(new NutsDifficultyPlan([], [], "Held-out assessment cases stay sealed."));
-
-        var runs = new FirstAttempts(report.RunId, "DirectProvider", []);
-        var keys = scenario.Cases.ToDictionary(item => item.Name.Trim(), item => ExerciseKey(item, scenario), StringComparer.Ordinal);
-        foreach (var target in report.Targets)
+        try
         {
-            token.ThrowIfCancellationRequested();
-            var route = target.Model.SelectionKey;
-            var pinned = report.DirectRouteRevisions?.GetValueOrDefault(route);
-            if (report.DirectRouteRevisions != null && pinned == null) continue;
-            var digest = Revision(pinned ?? (string.IsNullOrEmpty(target.Model.RevisionDigest)
-                ? target.VerifiedRevisionDigest : target.Model.RevisionDigest));
-            if (digest == null || (!string.IsNullOrEmpty(target.Model.RevisionDigest) && Revision(target.Model.RevisionDigest) != digest)
-                || (!string.IsNullOrEmpty(target.VerifiedRevisionDigest) && Revision(target.VerifiedRevisionDigest) != digest))
-                continue;
-            foreach (var profile in target.Profiles)
+            var metadata = new ProviderModelBenchmarkReport();
+            scenario = Freeze(scenario, metadata);
+            if (report.RunId == Guid.Empty || report.ExecutionKind != "DirectProvider" || report.DirectParent != null ||
+                report.Disposition != ProviderBenchmarkRunDisposition.Completed || report.NutsScenarioIdentity != metadata.NutsScenarioIdentity)
+                return Task.FromResult(new NutsDifficultyPlan([], [], "Select a completed direct assessment and its exact original scenario."));
+            if (scenario.HeldOut || !string.IsNullOrEmpty(report.NutsHeldOutScenarioSha256))
+                return Task.FromResult(new NutsDifficultyPlan([], [], "Held-out assessment cases stay sealed."));
+
+            var runs = new FirstAttempts(report.RunId, "DirectProvider", []);
+            var keys = scenario.Cases.ToDictionary(item => item.Name.Trim(), item => ExerciseKey(item, scenario), StringComparer.Ordinal);
+            foreach (var target in report.Targets)
             {
-                foreach (var group in profile.Tasks.GroupBy(task => task.TaskName, StringComparer.Ordinal))
+                token.ThrowIfCancellationRequested();
+                var route = target.Model.SelectionKey;
+                var pinned = report.DirectRouteRevisions?.GetValueOrDefault(route);
+                if (report.DirectRouteRevisions != null && pinned == null) continue;
+                var digest = Revision(pinned ?? (string.IsNullOrEmpty(target.Model.RevisionDigest)
+                    ? target.VerifiedRevisionDigest : target.Model.RevisionDigest));
+                if (digest == null || (!string.IsNullOrEmpty(target.Model.RevisionDigest) && Revision(target.Model.RevisionDigest) != digest)
+                    || (!string.IsNullOrEmpty(target.VerifiedRevisionDigest) && Revision(target.VerifiedRevisionDigest) != digest))
+                    continue;
+                foreach (var profile in target.Profiles)
                 {
-                    if (!keys.TryGetValue(group.Key, out var key)) continue;
-                    var task = group.First();
-                    var started = task.Attempts?.FirstOrDefault()?.StartedUtc ?? default;
-                    var passed = started != default && group.Count() == 1 &&
-                        task is { AttemptCount: 1, Succeeded: true, ResponseCompleted: true, Failure: null,
-                            NutsResponseFormatValid: true, NutsAnswerCorrect: true, AnswerCorrect: true,
-                            Attempts: [{ Ordinal: 1, Completed: true, Failure: null, AnswerCorrect: true, ElapsedMilliseconds: >= 0 }] }
-                        && string.IsNullOrWhiteSpace(task.Error);
-                    runs.Items.Add(new(key, digest, started, passed));
+                    foreach (var group in profile.Tasks.GroupBy(task => task.TaskName, StringComparer.Ordinal))
+                    {
+                        if (!keys.TryGetValue(group.Key, out var key)) continue;
+                        var task = group.First();
+                        var started = task.Attempts?.FirstOrDefault()?.StartedUtc ?? default;
+                        var passed = started != default && group.Count() == 1 &&
+                            task is { AttemptCount: 1, Succeeded: true, ResponseCompleted: true, Failure: null,
+                                NutsResponseFormatValid: true, NutsAnswerCorrect: true, AnswerCorrect: true,
+                                Attempts: [{ Ordinal: 1, Completed: true, Failure: null, AnswerCorrect: true, ElapsedMilliseconds: >= 0 }] }
+                            && string.IsNullOrWhiteSpace(task.Error);
+                        runs.Items.Add(new(key, digest, started, passed));
+                    }
                 }
             }
+            return BuildDifficultyAsync(scenario, runs, root, persist, token);
         }
-        return BuildDifficultyAsync(scenario, runs, root, persist, token);
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("NutsBenchmarkAssessment.DirectDifficultyAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     internal Task<NutsDifficultyPlan> NativeDifficultyAsync(NutsBenchmarkScenario scenario, NativeNutsAssessmentService.Result result,
         IReadOnlyDictionary<string, string>? revisions, IReadOnlyList<string> subjects, string root, bool persist, CancellationToken token)
     {
-        if (scenario.HeldOut) return Task.FromResult(new NutsDifficultyPlan([], [], "Held-out assessment cases stay sealed."));
-        var runs = new FirstAttempts(result.AssessmentId, "NativeCouncil", []);
-        foreach (var item in scenario.Cases)
+        try
         {
-            token.ThrowIfCancellationRequested();
-            var receipt = result.Cases.Find(entry => entry.Case == item.Name);
-            if (receipt == null || !item.TeamKey.Trim().Equals(receipt.EffectiveTeam, StringComparison.OrdinalIgnoreCase)) continue;
-            var key = ExerciseKey(item, scenario);
-            foreach (var subject in subjects)
+            if (scenario.HeldOut) return Task.FromResult(new NutsDifficultyPlan([], [], "Held-out assessment cases stay sealed."));
+            var runs = new FirstAttempts(result.AssessmentId, "NativeCouncil", []);
+            foreach (var item in scenario.Cases)
             {
-                if (Revision(revisions?.GetValueOrDefault(subject)) is not { } digest) continue;
-                var turn = receipt.ProviderTurns.FirstOrDefault(t => t.Route.Equals(subject, StringComparison.OrdinalIgnoreCase)
-                    && t.Role.Equals(item.Role.Trim(), StringComparison.OrdinalIgnoreCase));
-                if (turn == null) continue;
-                var outcomes = receipt.Outcomes.Where(o => o.Subject == subject).ToList();
-                var passed = !turn.Failed && turn.StartedAtUtc != default && turn.CompletedAtUtc >= turn.StartedAtUtc &&
-                    outcomes is [{ Status: "Correct", AnswerSha256: { Length: 64 }, FirstAttempt: true } outcome] &&
-                    // Older receipts carry only FirstAttempt. Contradictory turn evidence overrides that flag.
-                    outcome.ProviderAttempts is null or 1 && outcome.PlanningRetried != true &&
-                    outcome.Step == turn.Order && Revision(outcome.MeasuredRevision) == digest;
-                runs.Items.Add(new(key, digest, new DateTimeOffset(DateTime.SpecifyKind(turn.StartedAtUtc, DateTimeKind.Utc)), passed));
+                token.ThrowIfCancellationRequested();
+                var receipt = result.Cases.Find(entry => entry.Case == item.Name);
+                if (receipt == null || !item.TeamKey.Trim().Equals(receipt.EffectiveTeam, StringComparison.OrdinalIgnoreCase)) continue;
+                var key = ExerciseKey(item, scenario);
+                foreach (var subject in subjects)
+                {
+                    if (Revision(revisions?.GetValueOrDefault(subject)) is not { } digest) continue;
+                    var turn = receipt.ProviderTurns.FirstOrDefault(t => t.Route.Equals(subject, StringComparison.OrdinalIgnoreCase)
+                        && t.Role.Equals(item.Role.Trim(), StringComparison.OrdinalIgnoreCase));
+                    if (turn == null) continue;
+                    var outcomes = receipt.Outcomes.Where(o => o.Subject == subject).ToList();
+                    var passed = !turn.Failed && turn.StartedAtUtc != default && turn.CompletedAtUtc >= turn.StartedAtUtc &&
+                        outcomes is [{ Status: "Correct", AnswerSha256: { Length: 64 }, FirstAttempt: true } outcome] &&
+                        // Older receipts carry only FirstAttempt. Contradictory turn evidence overrides that flag.
+                        outcome.InputFeedback is not { Length: > 0 } && outcome.ProviderAttempts is null or 1 && outcome.PlanningRetried != true &&
+                        outcome.Step == turn.Order && Revision(outcome.MeasuredRevision) == digest;
+                    runs.Items.Add(new(key, digest, new DateTimeOffset(DateTime.SpecifyKind(turn.StartedAtUtc, DateTimeKind.Utc)), passed));
+                }
             }
+            return BuildDifficultyAsync(scenario, runs, root, persist, token);
         }
-        return BuildDifficultyAsync(scenario, runs, root, persist, token);
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("NutsBenchmarkAssessment.NativeDifficultyAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     // One small local projection per run. It is advisory only, never a grade or training receipt.
     // The earliest observation wins across profiles, aliases, hosts and later runs. Uncertain ties fail closed.
     private void MergeAttempt(Dictionary<(string Case, string Revision), Observation> earliest, Observation item)
     {
-        var key = (item.Case, item.Revision);
-        if (!earliest.TryGetValue(key, out var old) || item.Started < old.Started ||
-            (item.Started == old.Started && !item.Passed)) earliest[key] = item;
+        try
+        {
+            var key = (item.Case, item.Revision);
+            if (!earliest.TryGetValue(key, out var old) || item.Started < old.Started ||
+                (item.Started == old.Started && !item.Passed)) earliest[key] = item;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("NutsBenchmarkAssessment.MergeAttempt failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task<NutsDifficultyPlan> BuildDifficultyAsync(NutsBenchmarkScenario scenario, FirstAttempts current,
@@ -142,18 +175,26 @@ public sealed partial class NutsBenchmarkAssessment
 
     private async Task SaveAttemptsAsync(string folder, FirstAttempts value, CancellationToken token)
     {
-        var path = Path.Combine(folder, DifficultyIndex);
-        if (File.Exists(path)) return;
-        var temporary = Path.Combine(folder, $"{Guid.NewGuid():N}.tmp");
         try
         {
-            await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                await JsonSerializer.SerializeAsync(stream, value, JsonOptions, token).ConfigureAwait(false);
-            File.Move(temporary, path);
+            var path = Path.Combine(folder, DifficultyIndex);
+            if (File.Exists(path)) return;
+            var temporary = Path.Combine(folder, $"{Guid.NewGuid():N}.tmp");
+            try
+            {
+                await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    await JsonSerializer.SerializeAsync(stream, value, JsonOptions, token).ConfigureAwait(false);
+                File.Move(temporary, path);
+            }
+            finally
+            {
+                File.Delete(temporary);
+            }
         }
-        finally
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            File.Delete(temporary);
+            logger.LogError("NutsBenchmarkAssessment.SaveAttemptsAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 }

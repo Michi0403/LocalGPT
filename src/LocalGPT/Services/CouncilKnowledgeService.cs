@@ -34,58 +34,82 @@ namespace LocalGPT.Services
 
         public async Task<CouncilContextDelivery> PrepareCouncilContextAsync(CouncilExecutionIdentity execution, string role, int contextTokens, CancellationToken cancellationToken)
         {
-            var prepared = await ReadCouncilContextAsync(execution, role, contextTokens, null, cancellationToken).ConfigureAwait(false);
-            if (prepared.References.Count == 0) return prepared;
-
-            // A new grant can authorize identical text. Bind each send to the original grant and exact quotation.
-            var reviewed = prepared.Receipt.Decisions.Where(item => item.ConsentSha256 != null).ToArray();
-            var ids = prepared.References.Keys.ToArray();
-            prepared.RecheckConsentAsync = async token =>
+            try
             {
-                var current = await ReadCouncilContextAsync(execution, role, contextTokens, ids, token).ConfigureAwait(false);
-                var decisions = current.Receipt.Decisions.ToHashSet();
-                return reviewed.All(decision => decisions.Contains(decision) &&
-                    current.References.TryGetValue(decision.KnowledgeId, out var quote) &&
-                    quote == prepared.References[decision.KnowledgeId]);
-            };
-            return prepared;
+                var prepared = await ReadCouncilContextAsync(execution, role, contextTokens, null, cancellationToken).ConfigureAwait(false);
+                if (prepared.References.Count == 0) return prepared;
+
+                // A new grant can authorize identical text. Bind each send to the original grant and exact quotation.
+                var reviewed = prepared.Receipt.Decisions.Where(item => item.ConsentSha256 != null).ToArray();
+                var ids = prepared.References.Keys.ToArray();
+                prepared.RecheckConsentAsync = async token =>
+                {
+                    var current = await ReadCouncilContextAsync(execution, role, contextTokens, ids, token).ConfigureAwait(false);
+                    var decisions = current.Receipt.Decisions.ToHashSet();
+                    return reviewed.All(decision => decisions.Contains(decision) &&
+                        current.References.TryGetValue(decision.KnowledgeId, out var quote) &&
+                        quote == prepared.References[decision.KnowledgeId]);
+                };
+                return prepared;
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                logger.LogError("CouncilKnowledgeService.PrepareCouncilContextAsync failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
 
         private async Task<CouncilContextDelivery> ReadCouncilContextAsync(CouncilExecutionIdentity execution, string role,
             int contextTokens, Guid[]? selectedIds, CancellationToken cancellationToken)
         {
-            if (!execution.AllowProjectKnowledge || execution.ProjectId == null)
-                return new("Project knowledge disabled or unbound");
-            var delivery = new CouncilContextDelivery("Human-authorized project references");
-            var budget = runtimePolicy.GetJson<OllamaRequestBudgetPolicy>("OllamaRequestBudgetPolicyJson");
-            var remaining = (int)Math.Clamp(contextTokens * Math.Clamp(budget.CharactersPerToken, 1d, 4d) *
-                Math.Clamp(runtimePolicy.GetInt("AiBootstrapReferenceContextPercent"), 0, 50) / 100d, 0, int.MaxValue);
-            await databaseInitializer.InitializeAsync(cancellationToken).ConfigureAwait(false);
-            await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-            var links = db.LocalGptProjectTopicKnowledgeLinks.AsNoTracking().Include(link => link.ProjectTopic).Include(link => link.KnowledgeEntry)
-                .Where(link => link.ProjectTopic!.ProjectId == execution.ProjectId && !link.ProjectTopic.Project!.IsArchived &&
-                    (!execution.ProjectTopicId.HasValue || link.ProjectTopicId == execution.ProjectTopicId));
-            if (selectedIds != null) links = links.Where(link => selectedIds.Contains(link.KnowledgeEntryId));
-            var ordered = links.OrderByDescending(link => link.LinkedAtUtc).ThenBy(link => link.ProjectTopicId).ThenBy(link => link.KnowledgeEntryId);
-            var utc = DateTime.UtcNow;
-            await foreach (var link in ordered.AsAsyncEnumerable().WithCancellation(cancellationToken).ConfigureAwait(false))
-                delivery.Consider(link, execution, role, utc, ref remaining);
-            return delivery;
+            try
+            {
+                if (!execution.AllowProjectKnowledge || execution.ProjectId == null)
+                    return new("Project knowledge disabled or unbound");
+                var delivery = new CouncilContextDelivery("Human-authorized project references");
+                var budget = runtimePolicy.GetJson<OllamaRequestBudgetPolicy>("OllamaRequestBudgetPolicyJson");
+                var remaining = (int)Math.Clamp(contextTokens * Math.Clamp(budget.CharactersPerToken, 1d, 4d) *
+                    Math.Clamp(runtimePolicy.GetInt("AiBootstrapReferenceContextPercent"), 0, 50) / 100d, 0, int.MaxValue);
+                await databaseInitializer.InitializeAsync(cancellationToken).ConfigureAwait(false);
+                await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+                var links = db.LocalGptProjectTopicKnowledgeLinks.AsNoTracking().Include(link => link.ProjectTopic).Include(link => link.KnowledgeEntry)
+                    .Where(link => link.ProjectTopic!.ProjectId == execution.ProjectId && !link.ProjectTopic.Project!.IsArchived &&
+                        (!execution.ProjectTopicId.HasValue || link.ProjectTopicId == execution.ProjectTopicId));
+                if (selectedIds != null) links = links.Where(link => selectedIds.Contains(link.KnowledgeEntryId));
+                var ordered = links.OrderByDescending(link => link.LinkedAtUtc).ThenBy(link => link.ProjectTopicId).ThenBy(link => link.KnowledgeEntryId);
+                var utc = DateTime.UtcNow;
+                await foreach (var link in ordered.AsAsyncEnumerable().WithCancellation(cancellationToken).ConfigureAwait(false))
+                    delivery.Consider(link, execution, role, utc, ref remaining);
+                return delivery;
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                logger.LogError("CouncilKnowledgeService.ReadCouncilContextAsync failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
 
         /// <inheritdoc />
         public (string? ContentSha256, string? IneligibleReason) InspectTrainingRevision(CouncilKnowledgeEntry entry, DateTime snapshotUtc)
         {
-            if (entry.Scope == CouncilKnowledgeEntry.PassageScope && !entry.IsCurrentForCouncil(snapshotUtc))
-                return (null, "Review this passage and confirm that it is still current.");
-            if (!entry.IsUserApproved || entry.VerificationStatus != "UserVerified")
-                return (null, "This revision needs user verification and approval.");
-            if (entry.IsArchived || entry.SupersededByKnowledgeId.HasValue || entry.StalenessDetectedAtUtc.HasValue || entry.ExpiresAtUtc <= snapshotUtc)
-                return (null, "Select a current, active knowledge revision.");
-            if (string.IsNullOrWhiteSpace(entry.Source) || string.IsNullOrWhiteSpace(entry.Content) || entry.Content.Length > 32_000)
-                return (null, "A source and content between 1 and 32,000 characters are required.");
+            try
+            {
+                if (entry.Scope == CouncilKnowledgeEntry.PassageScope && !entry.IsCurrentForCouncil(snapshotUtc))
+                    return (null, "Review this passage and confirm that it is still current.");
+                if (!entry.IsUserApproved || entry.VerificationStatus != "UserVerified")
+                    return (null, "This revision needs user verification and approval.");
+                if (entry.IsArchived || entry.SupersededByKnowledgeId.HasValue || entry.StalenessDetectedAtUtc.HasValue || entry.ExpiresAtUtc <= snapshotUtc)
+                    return (null, "Select a current, active knowledge revision.");
+                if (string.IsNullOrWhiteSpace(entry.Source) || string.IsNullOrWhiteSpace(entry.Content) || entry.Content.Length > 32_000)
+                    return (null, "A source and content between 1 and 32,000 characters are required.");
 
-            return (Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(entry.Content))), null);
+                return (Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(entry.Content))), null);
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                logger.LogError("CouncilKnowledgeService.InspectTrainingRevision failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
 
         /// <summary>
@@ -112,14 +136,44 @@ namespace LocalGPT.Services
         /// <param name="take">Take value supplied to the council knowledge operation and used when producing its result.</param>
         /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
         /// <returns>The collection produced by the operation.</returns>
-        public Task<IReadOnlyList<CouncilKnowledgeEntry>> GetEntriesAsync(bool includeArchived = false, int take = 100, CancellationToken cancellationToken = default) =>
-            ReadEntriesAsync(includeArchived, take, false, cancellationToken);
+        public Task<IReadOnlyList<CouncilKnowledgeEntry>> GetEntriesAsync(bool includeArchived = false, int take = 100, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                return ReadEntriesAsync(includeArchived, take, false, cancellationToken);
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                logger.LogError("CouncilKnowledgeService.GetEntriesAsync failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
+        }
 
-        public Task<IReadOnlyList<CouncilKnowledgeEntry>> GetNotesAsync(bool includeArchived = false, int take = 100, CancellationToken cancellationToken = default) =>
-            ReadEntriesAsync(includeArchived, take, false, cancellationToken, notesOnly: true);
+        public Task<IReadOnlyList<CouncilKnowledgeEntry>> GetNotesAsync(bool includeArchived = false, int take = 100, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                return ReadEntriesAsync(includeArchived, take, false, cancellationToken, notesOnly: true);
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                logger.LogError("CouncilKnowledgeService.GetNotesAsync failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
+        }
 
-        public Task<IReadOnlyList<CouncilKnowledgeEntry>> GetGlobalReferenceEntriesAsync(int take = 100, CancellationToken cancellationToken = default) =>
-            ReadEntriesAsync(false, take, true, cancellationToken);
+        public Task<IReadOnlyList<CouncilKnowledgeEntry>> GetGlobalReferenceEntriesAsync(int take = 100, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                return ReadEntriesAsync(false, take, true, cancellationToken);
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                logger.LogError("CouncilKnowledgeService.GetGlobalReferenceEntriesAsync failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
+        }
 
         private async Task<IReadOnlyList<CouncilKnowledgeEntry>> ReadEntriesAsync(bool includeArchived, int take, bool globalReferencesOnly, CancellationToken cancellationToken, bool notesOnly = false)
         {

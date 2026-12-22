@@ -5,54 +5,89 @@ using Renci.SshNet;
 
 namespace LocalGPT.Services;
 
-internal sealed class SshNetTransport(SshFilePolicy names, IPlatformRuntimeService platform) : ISshTransport
+/// <summary>Executes approved SSH operations through SSH.NET.</summary>
+internal sealed class SshNetTransport(ILogger<SshNetTransport> diagnosticLogger, SshFilePolicy names, IPlatformRuntimeService platform) : ISshTransport
 {
-    internal bool MatchesHostKey(string pin, byte[] presented) =>
-        CryptographicOperations.FixedTimeEquals(Convert.FromBase64String(pin[7..] + "="), SHA256.HashData(presented));
+    internal bool MatchesHostKey(string pin, byte[] presented)
+    {
+        try
+        {
+            return CryptographicOperations.FixedTimeEquals(Convert.FromBase64String(pin[7..] + "="), SHA256.HashData(presented));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("SshNetTransport.MatchesHostKey failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private PrivateKeyFile ReadKey(SshProfile target)
     {
-        var file = new FileInfo(target.PrivateKeyPath);
-        if (!file.Exists || file.Length is < 1 or > 65536 || file.LinkTarget is not null ||
-            (platform.ToolchainPlatform != ToolchainPlatformKind.Windows && ((int)file.UnixFileMode & 0x3f) != 0))
-            throw new IOException("A private operator key is required.");
-        return new PrivateKeyFile(file.FullName);
+        try
+        {
+            var file = new FileInfo(target.PrivateKeyPath);
+            if (!file.Exists || file.Length is < 1 or > 65536 || file.LinkTarget is not null ||
+                (platform.ToolchainPlatform != ToolchainPlatformKind.Windows && ((int)file.UnixFileMode & 0x3f) != 0))
+                throw new IOException("A private operator key is required.");
+            return new PrivateKeyFile(file.FullName);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("SshNetTransport.ReadKey failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task ConnectAsync(BaseClient client, SshProfile target, CancellationToken token)
     {
-        client.ConnectionInfo.Timeout = TimeSpan.FromSeconds(15);
-        client.HostKeyReceived += (_, args) =>
+        try
         {
-            args.CanTrust = false;
-            args.CanTrust = MatchesHostKey(target.HostKeySha256, args.HostKey);
-        };
-        await client.ConnectAsync(token).ConfigureAwait(false);
+            client.ConnectionInfo.Timeout = TimeSpan.FromSeconds(15);
+            client.HostKeyReceived += (_, args) =>
+            {
+                args.CanTrust = false;
+                args.CanTrust = MatchesHostKey(target.HostKeySha256, args.HostKey);
+            };
+            await client.ConnectAsync(token).ConfigureAwait(false);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("SshNetTransport.ConnectAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     public async Task<int?> RunAsync(SshOperationPlan plan, CancellationToken token)
     {
-        var target = plan.Target;
-        // Only exit status crosses the boundary. The release selector accepts a canonical digest as its only argument.
-        var command = (plan.Operation, plan.Check) switch
+        try
         {
-            (SshOperation.Status, "nginx") => "/usr/bin/systemctl is-active --quiet nginx",
-            (SshOperation.Status, "apache2") => "/usr/bin/systemctl is-active --quiet apache2",
-            (SshOperation.Status, "plesk") => "/usr/sbin/plesk version",
-            (SshOperation.SelectSite, null) when target.AllowSiteSelection && plan.Sha256 is { Length: 64 } digest &&
-                digest.All(char.IsAsciiHexDigitUpper) =>
-                "/usr/bin/dotnet /srv/localgpt-site/bin/LocalGPT.SiteDeployment.dll select " + digest,
-            (SshOperation.ReloadNginx, null) when target.AllowReload =>
-                "/usr/sbin/nginx -t && /usr/bin/systemctl reload nginx",
-            _ => throw new InvalidOperationException()
-        };
-        using var key = ReadKey(target);
-        using var client = new SshClient(target.Host, target.Port, target.UserName, key);
-        await ConnectAsync(client, target, token).ConfigureAwait(false);
-        using var action = client.CreateCommand("(" + command + ") </dev/null >/dev/null 2>&1");
-        action.CommandTimeout = TimeSpan.FromSeconds(20);
-        await action.ExecuteAsync(token).ConfigureAwait(false);
-        return action.ExitStatus;
+            var target = plan.Target;
+            // Only exit status crosses the boundary. The release selector accepts a canonical digest as its only argument.
+            var command = (plan.Operation, plan.Check) switch
+            {
+                (SshOperation.Status, "nginx") => "/usr/bin/systemctl is-active --quiet nginx",
+                (SshOperation.Status, "apache2") => "/usr/bin/systemctl is-active --quiet apache2",
+                (SshOperation.Status, "plesk") => "/usr/sbin/plesk version",
+                (SshOperation.SelectSite, null) when target.AllowSiteSelection && plan.Sha256 is { Length: 64 } digest &&
+                    digest.All(char.IsAsciiHexDigitUpper) =>
+                    "/usr/bin/dotnet /srv/localgpt-site/bin/LocalGPT.SiteDeployment.dll select " + digest,
+                (SshOperation.ReloadNginx, null) when target.AllowReload =>
+                    "/usr/sbin/nginx -t && /usr/bin/systemctl reload nginx",
+                _ => throw new InvalidOperationException()
+            };
+            using var key = ReadKey(target);
+            using var client = new SshClient(target.Host, target.Port, target.UserName, key);
+            await ConnectAsync(client, target, token).ConfigureAwait(false);
+            using var action = client.CreateCommand("(" + command + ") </dev/null >/dev/null 2>&1");
+            action.CommandTimeout = TimeSpan.FromSeconds(20);
+            await action.ExecuteAsync(token).ConfigureAwait(false);
+            return action.ExitStatus;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("SshNetTransport.RunAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     public async Task<IStagedSftpSession> OpenAsync(SshProfile target, CancellationToken token)
@@ -74,6 +109,8 @@ internal sealed class SshNetTransport(SshFilePolicy names, IPlatformRuntimeServi
         }
         catch
         {
+            diagnosticLogger.LogError("SshNetTransport.OpenAsync failed.");
+
             client?.Dispose();
             key.Dispose();
             throw;

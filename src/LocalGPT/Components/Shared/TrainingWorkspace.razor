@@ -72,6 +72,7 @@
 
 </div>
 @code {
+    /// <summary>Supplies hardware recommendations for the training workspace.</summary>
     [Parameter] public IReadOnlyList<CanIRunModelRecommendation> Recommendations { get; set; } = [];
     [Parameter] public EventCallback<string> OpenSection { get; set; }
     private readonly (string Name, string Hint)[] tracks =
@@ -90,7 +91,17 @@
     private int active;
     private bool loading;
     private string status = "Discovery checks your configured providers.";
-    private void Select(int index) { active = index; opened.Add(index); }
+    private void Select(int index) {
+        try
+        {
+            active = index; opened.Add(index);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TrainingWorkspace.Select failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task DiscoverAsync()
     {
@@ -105,7 +116,9 @@
             status = candidates.Length == 0 ? "No eligible routes found. Check your provider connections." : $"Choose from {candidates.Length} routes.";
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { Fail(ex); }
+        catch (Exception ex) {
+            OperationalLoggerFactory.CreateLogger(nameof(TrainingWorkspace)).LogDebug("TrainingWorkspace.DiscoverAsync handled an exception ({FailureType}).", ex.GetType().Name);
+             Fail(ex); }
         finally { loading = false; }
     }
 
@@ -127,14 +140,34 @@
             status = $"{routes.Length} selected.";
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { Fail(ex); }
+        catch (Exception ex) {
+            OperationalLoggerFactory.CreateLogger(nameof(TrainingWorkspace)).LogDebug("TrainingWorkspace.SelectAsync handled an exception ({FailureType}).", ex.GetType().Name);
+             Fail(ex); }
         finally { loading = false; }
     }
 
     private void Fail(Exception ex)
     {
-        Logger.LogWarning("Training provider selection failed ({Reason}).", ex.GetType().Name);
-        status = "Provider unavailable. Check the connection and try again.";
+        try
+        {
+            Logger.LogWarning("Training provider selection failed ({Reason}).", ex.GetType().Name);
+            status = "Provider unavailable. Check the connection and try again.";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TrainingWorkspace.Fail failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
-    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+    public void Dispose() {
+        try
+        {
+            lifetime.Cancel(); lifetime.Dispose();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TrainingWorkspace.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

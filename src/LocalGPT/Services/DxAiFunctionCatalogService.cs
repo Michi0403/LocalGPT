@@ -106,31 +106,39 @@ public sealed partial class DxAiFunctionCatalogService : IDxAiFunctionCatalogSer
     /// <returns>The collection produced by the operation.</returns>
     public async Task<IReadOnlyList<DxAiFunctionCatalogEntry>> SynchronizeAsync(CancellationToken cancellationToken = default)
     {
-        await databaseInitialization.InitializeAsync(cancellationToken).ConfigureAwait(false);
-        await userFunctions.RefreshAsync(cancellationToken).ConfigureAwait(false);
-        await synchronizationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            for (var attempt = 1; ; attempt++)
+            await databaseInitialization.InitializeAsync(cancellationToken).ConfigureAwait(false);
+            await userFunctions.RefreshAsync(cancellationToken).ConfigureAwait(false);
+            await synchronizationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
             {
-                try
+                for (var attempt = 1; ; attempt++)
                 {
-                    return await SynchronizeCoreAsync(cancellationToken).ConfigureAwait(false);
-                }
-                catch (DbUpdateException exception) when (
-                    attempt < 3 && IsSystemVariableNameConflict(exception))
-                {
-                    logger.LogWarning(
-                        exception,
-                        "DX function catalog storage changed concurrently. Retrying synchronization attempt {Attempt} of 3 without replacing user policy.",
-                        attempt + 1);
-                    await Task.Delay(TimeSpan.FromMilliseconds(150 * attempt), cancellationToken).ConfigureAwait(false);
+                    try
+                    {
+                        return await SynchronizeCoreAsync(cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (DbUpdateException exception) when (
+                        attempt < 3 && IsSystemVariableNameConflict(exception))
+                    {
+                        logger.LogWarning(
+                            exception,
+                            "DX function catalog storage changed concurrently. Retrying synchronization attempt {Attempt} of 3 without replacing user policy.",
+                            attempt + 1);
+                        await Task.Delay(TimeSpan.FromMilliseconds(150 * attempt), cancellationToken).ConfigureAwait(false);
+                    }
                 }
             }
+            finally
+            {
+                synchronizationGate.Release();
+            }
         }
-        finally
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            synchronizationGate.Release();
+            logger.LogError("DxAiFunctionCatalogService.SynchronizeAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 

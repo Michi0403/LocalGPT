@@ -195,6 +195,7 @@
 </div>
 
 @code {
+    /// <summary>Lists the platforms available for specialist comparison.</summary>
     private string[] platforms = [];
     private string platform = string.Empty;
     private ModelReadinessService.Specialist[] candidates = [];
@@ -207,60 +208,141 @@
     private int offset;
     private bool refreshing;
     private string gridStatus = "Offline snapshot. Checking sends no team, model list or chat content.";
-    private void ResetPage() => offset = 0;
-    private string Mark(int[]? s) => s is null || s[0] == s[3] ? "—"
+    private void ResetPage()
+    {
+        try
+        {
+            offset = 0;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("SmallCouncilWorkbench.ResetPage failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
+    private string Mark(int[]? s)
+    {
+        try
+        {
+            return s is null || s[0] == s[3] ? "—"
         : s[2] == s[0] ? "✓" : s[1] == s[0] ? "↻" : $"{s[2]}/{s[0]-s[3]}";
-    private string ScoreDetail(int[]? s) => s is null ? "No result"
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("SmallCouncilWorkbench.Mark failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
+    private string ScoreDetail(int[]? s)
+    {
+        try
+        {
+            return s is null ? "No result"
         : $"{s[2]} first passes, {s[1]-s[2]} retry passes, {s[3]} ungraded, {s[0]} total";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("SmallCouncilWorkbench.ScoreDetail failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task RefreshAsync()
     {
-        if (refreshing) return;
-        refreshing = true;
-        gridStatus = "Checking the LocalGPT website…";
         try
         {
-            gridStatus = await Readiness.RefreshGridAsync(lifetime.Token);
-            platforms = Readiness.Specialists().Select(x => x.Platform).Distinct().Order().ToArray();
-            if (platform.Length == 0 && platforms.Length > 0) SelectPlatform(platforms[0]);
-            else candidates = Readiness.Specialists().Where(x => x.Platform == platform).OrderBy(x => x.Model).ToArray();
+            if (refreshing) return;
+            refreshing = true;
+            gridStatus = "Checking the LocalGPT website…";
+            try
+            {
+                gridStatus = await Readiness.RefreshGridAsync(lifetime.Token);
+                platforms = Readiness.Specialists().Select(x => x.Platform).Distinct().Order().ToArray();
+                if (platform.Length == 0 && platforms.Length > 0) SelectPlatform(platforms[0]);
+                else candidates = Readiness.Specialists().Where(x => x.Platform == platform).OrderBy(x => x.Model).ToArray();
+            }
+            catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+            finally { refreshing = false; }
         }
-        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-        finally { refreshing = false; }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("SmallCouncilWorkbench.RefreshAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     public void Dispose()
     {
-        lifetime.Cancel();
-        lifetime.Dispose();
+        try
+        {
+            lifetime.Cancel();
+            lifetime.Dispose();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("SmallCouncilWorkbench.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     protected override void OnInitialized()
     {
-        platforms = Readiness.Specialists().Select(x => x.Platform).Distinct().Order().ToArray();
-        if (platforms.Length > 0) SelectPlatform(platforms[0]);
+        try
+        {
+            platforms = Readiness.Specialists().Select(x => x.Platform).Distinct().Order().ToArray();
+            if (platforms.Length > 0) SelectPlatform(platforms[0]);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("SmallCouncilWorkbench.OnInitialized failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void SelectPlatform(string host)
     {
-        platform = host;
-        candidates = Readiness.Specialists().Where(x => x.Platform == host).OrderBy(x => x.Model).ToArray();
-        ClearSelection();
+        try
+        {
+            platform = host;
+            candidates = Readiness.Specialists().Where(x => x.Platform == host).OrderBy(x => x.Model).ToArray();
+            ClearSelection();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("SmallCouncilWorkbench.SelectPlatform failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void ClearSelection()
     {
-        chosen.Clear();
-        comparison = null;
-        missing = Readiness.CalibrationTasks;
+        try
+        {
+            chosen.Clear();
+            comparison = null;
+            missing = Readiness.CalibrationTasks;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("SmallCouncilWorkbench.ClearSelection failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void SelectModel(string model, bool enabled)
     {
-        if (enabled) chosen.Add(model);
-        else chosen.Remove(model);
-        var selected = candidates.Where(x => chosen.Contains(x.Model)).ToArray();
-        missing = Readiness.CalibrationTasks.Except(selected.SelectMany(x => x.Passed), StringComparer.Ordinal).ToArray();
-        comparison = Readiness.CompareExperts(Readiness.CalibrationTasks, selected);
+        try
+        {
+            if (enabled) chosen.Add(model);
+            else chosen.Remove(model);
+            var selected = candidates.Where(x => chosen.Contains(x.Model)).ToArray();
+            missing = Readiness.CalibrationTasks.Except(selected.SelectMany(x => x.Passed), StringComparer.Ordinal).ToArray();
+            comparison = Readiness.CompareExperts(Readiness.CalibrationTasks, selected);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("SmallCouncilWorkbench.SelectModel failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

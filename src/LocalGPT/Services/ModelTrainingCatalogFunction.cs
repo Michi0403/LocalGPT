@@ -4,7 +4,7 @@ using LocalGPT.Interfaces;
 namespace LocalGPT.Services;
 
 /// <summary>Lists the served model revisions and locally registered training checkpoints.</summary>
-public sealed class ModelTrainingCatalogFunction(IModelTrainingService training, IDxAiFunctionJsonService json) : IDxAiFunctionHandler
+public sealed class ModelTrainingCatalogFunction(ILogger<ModelTrainingCatalogFunction> diagnosticLogger, IModelTrainingService training, IDxAiFunctionJsonService json) : IDxAiFunctionHandler
 {
     /// <inheritdoc />
     public DxaichatFunctionInfo Descriptor { get; } = new(
@@ -17,5 +17,15 @@ public sealed class ModelTrainingCatalogFunction(IModelTrainingService training,
 
     /// <inheritdoc />
     public async Task<DxAiFunctionInvocationResult> InvokeAsync(DxAiFunctionInvocationRequest request, CancellationToken cancellationToken = default)
-        => json.Success(await training.GetCatalogAsync(cancellationToken).ConfigureAwait(false));
+    {
+        try
+        {
+            return json.Success(await training.GetCatalogAsync(cancellationToken).ConfigureAwait(false));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("ModelTrainingCatalogFunction.InvokeAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

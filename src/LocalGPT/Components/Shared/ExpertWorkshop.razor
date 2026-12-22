@@ -102,6 +102,7 @@
 </div>
 
 @code {
+    /// <summary>Stores the correction entered during expert review.</summary>
     private sealed record Correction(string Tool,string Example);
     private sealed record Check(string Question,string Expected,string Actual);
     private sealed record Fit(string Hash,string Suite,int Bytes,string[] Groups,Check[] Checks);
@@ -127,15 +128,41 @@
     private int form=1;
     private void UpdateForm()
     {
-        if (card!=null && !string.IsNullOrWhiteSpace(generation) && !string.IsNullOrWhiteSpace(variant))
-            card=card with { Generation=generation, Variant=variant, Form=form };
+        try
+        {
+            if (card!=null && !string.IsNullOrWhiteSpace(generation) && !string.IsNullOrWhiteSpace(variant))
+                card=card with { Generation=generation, Variant=variant, Form=form };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertWorkshop.UpdateForm failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
     private void AddPartner()
     {
-        if (card==null || designer==null || card.Partners?.Length>=12) return;
-        card=card with { Partners=(card.Partners ?? []).Append(designer.ModelName).Distinct().ToArray() };
+        try
+        {
+            if (card==null || designer==null || card.Partners?.Length>=12) return;
+            card=card with { Partners=(card.Partners ?? []).Append(designer.ModelName).Distinct().ToArray() };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertWorkshop.AddPartner failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
-    private void ClearPartners() { if (card!=null) card=card with { Partners=null }; }
+    private void ClearPartners() {
+        try
+        {
+            if (card!=null) card=card with { Partners=null };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertWorkshop.ClearPartners failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     private CouncilCreature avatar=new("application","Mink","#9171ea","✦","✏️","Pencil");
     private readonly CancellationTokenSource lifetime=new();
     private IJSObjectReference? module, workshop;
@@ -160,41 +187,112 @@
         finally { busy=false; }
     }
 
-    private void Reset() { fit=null; card=null; target=null; targets=[]; corrections.Clear(); status=""; }
+    private void Reset() {
+        try
+        {
+            fit=null; card=null; target=null; targets=[]; corrections.Clear(); status="";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertWorkshop.Reset failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     private void Rename()
     {
-        if (!string.IsNullOrWhiteSpace(name) && card!=null && (avatar with {Name=name}).Valid)
-            card=card with { Name=name };
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(name) && card!=null && (avatar with {Name=name}).Valid)
+                card=card with { Name=name };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertWorkshop.Rename failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
     private void Pick(ExpertCard value)
     {
-        Reset();
-        card=value;
-        name=value.Name;
-        avatar=value.Avatar;
-        generation=value.Generation;
-        variant=value.Variant;
-        form=value.Form;
+        try
+        {
+            Reset();
+            card=value;
+            name=value.Name;
+            avatar=value.Avatar;
+            generation=value.Generation;
+            variant=value.Variant;
+            form=value.Form;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertWorkshop.Pick failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
-    private Task TargetsAsync()=>RunAsync(async token=>{
+    private Task TargetsAsync()
+    {
+        try
+        {
+            return RunAsync(async token=>{
         var all=await module!.InvokeAsync<string[]>("targets",token);
         targets=Experts.Targets(all,scope);
     });
-    private Task TeachAsync()=>RunAsync(async token=>{
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertWorkshop.TargetsAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
+    private Task TeachAsync()
+    {
+        try
+        {
+            return RunAsync(async token=>{
         var next=new Correction(target!,phrase);
         await TrainAsync([..corrections,next],token);
         corrections.Add(next);
         phrase="";
     });
-    private Task BuildAsync()=>RunAsync(token=>TrainAsync(corrections.ToArray(),token));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertWorkshop.TeachAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
+    private Task BuildAsync()
+    {
+        try
+        {
+            return RunAsync(token=>TrainAsync(corrections.ToArray(),token));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertWorkshop.BuildAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     private async Task TrainAsync(Correction[] examples,CancellationToken token)
     {
-        var label=string.IsNullOrWhiteSpace(name)?"Mink":name.Trim();
-        if (!(avatar with { Name=label }).Valid) throw new InvalidDataException();
-        var next=await workshop!.InvokeAsync<Fit>("build",token,scope,examples);
-        ShowFit(next,label,fit?.Hash);
+        try
+        {
+            var label=string.IsNullOrWhiteSpace(name)?"Mink":name.Trim();
+            if (!(avatar with { Name=label }).Valid) throw new InvalidDataException();
+            var next=await workshop!.InvokeAsync<Fit>("build",token,scope,examples);
+            ShowFit(next,label,fit?.Hash);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertWorkshop.TrainAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
-    private Task OpenWeightsAsync(InputFileChangeEventArgs args)=>RunAsync(async token=>{
+    private Task OpenWeightsAsync(InputFileChangeEventArgs args)
+    {
+        try
+        {
+            return RunAsync(async token=>{
         if (args.File.Size>2000000 || weightsInput?.Element is not { } element) throw new InvalidDataException();
         var next=await workshop!.InvokeAsync<Fit>("open",token,element);
         Reset();
@@ -203,41 +301,126 @@
         ShowFit(next,name,null);
         status="Rechecked imported weights. Compare the fingerprint with the source. Building again starts from the selected training pack.";
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertWorkshop.OpenWeightsAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     private void ShowFit(Fit next,string label,string? previous)
     {
-        if (previous==null) {generation="DX selector"; variant=label=="Imported selector"?"Imported":scope; form=1;}
-        avatar=new("application",label,"#"+next.Hash[..6],"✦","✏️","Pencil");
-        var results=next.Checks.Select(c=>new ExpertResult(c.Expected,c.Actual==c.Expected?1:0,c.Actual==c.Expected?0:1,0)).ToArray();
-        card=new(label,next.Groups,previous!=null && previous!=next.Hash?[previous]:[],avatar,
-            next.Suite,RuntimeInformation.RuntimeIdentifier,next.Hash,results,generation,variant,form,card?.Partners);
-        fit=next;
-        status="Ready to try. The tool selector has no permissions.";
+        try
+        {
+            if (previous==null) {generation="DX selector"; variant=label=="Imported selector"?"Imported":scope; form=1;}
+            avatar=new("application",label,"#"+next.Hash[..6],"✦","✏️","Pencil");
+            var results=next.Checks.Select(c=>new ExpertResult(c.Expected,c.Actual==c.Expected?1:0,c.Actual==c.Expected?0:1,0)).ToArray();
+            card=new(label,next.Groups,previous!=null && previous!=next.Hash?[previous]:[],avatar,
+                next.Suite,RuntimeInformation.RuntimeIdentifier,next.Hash,results,generation,variant,form,card?.Partners);
+            fit=next;
+            status="Ready to try. The tool selector has no permissions.";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertWorkshop.ShowFit failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
-    private Task PredictAsync()=>RunAsync(async token=>{
+    private Task PredictAsync()
+    {
+        try
+        {
+            return RunAsync(async token=>{
         var match=await workshop!.InvokeAsync<Guess?>("predict",token,query);
         status=match==null?"Uncertain. Choose a tool yourself or teach a phrase.":$"{match.Area} → {match.Tool} · model score {match.Score}/100";
     });
-    private Task SaveAsync()=>RunAsync(async token=>{
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertWorkshop.PredictAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
+    private Task SaveAsync()
+    {
+        try
+        {
+            return RunAsync(async token=>{
         await workshop!.InvokeVoidAsync("save",token,fit!.Hash);
         status="In Chat → Taco tools, include the allowed chat functions, then choose Suggest a tool.";
     });
-    private Task DownloadAsync()=>RunAsync(token=>workshop!.InvokeVoidAsync("download",token,fit!.Hash).AsTask());
-    private Task VoiceAsync()=>RunAsync(async token=>{
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertWorkshop.SaveAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
+    private Task DownloadAsync()
+    {
+        try
+        {
+            return RunAsync(token=>workshop!.InvokeVoidAsync("download",token,fit!.Hash).AsTask());
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertWorkshop.DownloadAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
+    private Task VoiceAsync()
+    {
+        try
+        {
+            return RunAsync(async token=>{
         var portrait=new ExpertPortrait(card!);
         var played=await module!.InvokeAsync<bool>("speak",token,portrait.Wobble);
         if (!played) status="Enable the companion voice or allow audio in this browser to hear the preview.";
     });
-    private Task LoadModelsAsync()=>RunAsync(async token=>{
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertWorkshop.VoiceAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
+    private Task LoadModelsAsync()
+    {
+        try
+        {
+            return RunAsync(async token=>{
         designer=null;
         models=await Experts.ModelsAsync(token);
         status=$"{models.Length} installed loopback models. Choose one for each job.";
     });
-    private Task ReportsAsync()=>RunAsync(async token=>{
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertWorkshop.LoadModelsAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
+    private Task ReportsAsync()
+    {
+        try
+        {
+            return RunAsync(async token=>{
         report=null; tags=[]; tag=null;
         reports=(await Benchmarks.GetStoredEvidenceAsync(cancellationToken:token)).ToArray();
         reportHint=reports.Length==0 ? "No local reports yet. Start a direct public benchmark in Test Lab." : "Choose a date to check model revisions.";
     });
-    private Task InspectReportAsync()=>RunAsync(async token=>{
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertWorkshop.ReportsAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
+    private Task InspectReportAsync()
+    {
+        try
+        {
+            return RunAsync(async token=>{
         tags=[]; tag=null; reportHint="";
         if (report==null) return;
         try
@@ -251,7 +434,18 @@
         }
         catch (InvalidDataException) { reportHint="Choose a completed direct public run. Held-out and incomplete reports stay private."; }
     });
-    private Task EvidenceAsync()=>RunAsync(async token=>{
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertWorkshop.InspectReportAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
+    private Task EvidenceAsync()
+    {
+        try
+        {
+            return RunAsync(async token=>{
         try
         {
             if (report==null || tag==null || memory==null || string.IsNullOrWhiteSpace(device)) return;
@@ -260,7 +454,18 @@
         }
         catch (InvalidDataException) { status="Check the public scenario, tag, digest, hardware fields and complete receipts."; }
     });
-    private Task DesignAsync()=>RunAsync(async token=>{
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertWorkshop.EvidenceAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
+    private Task DesignAsync()
+    {
+        try
+        {
+            return RunAsync(async token=>{
         var subject=card!;
         CouncilCreature proposal;
         try { proposal=await Experts.DesignAsync(designer!,subject.Name,subject.Avatar.Role,token); }
@@ -269,19 +474,45 @@
         avatar=proposal;
         card=subject with {Avatar=avatar};
     });
-    private Task SaveAvatarAsync()=>RunAsync(async token=>{
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertWorkshop.DesignAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
+    private Task SaveAvatarAsync()
+    {
+        try
+        {
+            return RunAsync(async token=>{
         await module!.InvokeVoidAsync("avatar",token,"mixture",Exchange.AppearanceKey(card!),avatar);
         status="Saved. Choose Show my creatures in Game Studio.";
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertWorkshop.SaveAvatarAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     public async ValueTask DisposeAsync()
     {
-        lifetime.Cancel();
         try
         {
-            if (workshop!=null) await workshop.DisposeAsync();
-            if (module!=null) await module.DisposeAsync();
+            lifetime.Cancel();
+            try
+            {
+                if (workshop!=null) await workshop.DisposeAsync();
+                if (module!=null) await module.DisposeAsync();
+            }
+            catch (JSDisconnectedException) { }
+            finally { lifetime.Dispose(); }
         }
-        catch (JSDisconnectedException) { }
-        finally { lifetime.Dispose(); }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ExpertWorkshop.DisposeAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

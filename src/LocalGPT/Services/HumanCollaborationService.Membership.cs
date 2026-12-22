@@ -159,19 +159,27 @@ namespace LocalGPT.Services
     /// <param name="contribution">Contribution value supplied to the human collaboration operation and used when producing its result.</param>
     private void NotifyDirectUserMessageQueued(HumanCouncilContribution contribution)
     {
-        var listeners = DirectUserMessageQueued?.GetInvocationList()
-            .Cast<Action<HumanCouncilContribution>>()
-            .ToArray() ?? [];
-        foreach (var listener in listeners)
+        try
         {
-            try
+            var listeners = DirectUserMessageQueued?.GetInvocationList()
+                .Cast<Action<HumanCouncilContribution>>()
+                .ToArray() ?? [];
+            foreach (var listener in listeners)
             {
-                listener(contribution);
+                try
+                {
+                    listener(contribution);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "A direct Council user-message listener failed; remaining listeners will still be notified.");
+                }
             }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "A direct Council user-message listener failed; remaining listeners will still be notified.");
-            }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("HumanCollaborationService.NotifyDirectUserMessageQueued failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
@@ -180,17 +188,25 @@ namespace LocalGPT.Services
     /// </summary>
     private void NotifyChanged()
     {
-        var listeners = Changed?.GetInvocationList().Cast<Action>().ToArray() ?? [];
-        foreach (var listener in listeners)
+        try
         {
-            try
+            var listeners = Changed?.GetInvocationList().Cast<Action>().ToArray() ?? [];
+            foreach (var listener in listeners)
             {
-                listener();
+                try
+                {
+                    listener();
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "A Human Collaboration Inbox change listener failed; remaining listeners will still be notified.");
+                }
             }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "A Human Collaboration Inbox change listener failed; remaining listeners will still be notified.");
-            }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("HumanCollaborationService.NotifyChanged failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 

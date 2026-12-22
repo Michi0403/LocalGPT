@@ -152,17 +152,25 @@ public sealed class LocalGptLocalizationService(
     /// <inheritdoc />
     public IReadOnlyList<string> GetCompleteCultures()
     {
-        var requiredKeys = LoadCatalogFile(GetBuiltInCatalogPath("en-US")).Keys;
-        if (!requiredKeys.Any())
-            return [];
-
-        return GetAvailableCultures().Where(culture =>
+        try
         {
-            var strings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            Merge(GetBuiltInCatalogPath(culture), strings, culture + " built-in");
-            Merge(GetUserCatalogPath(culture), strings, culture + " user override");
-            return requiredKeys.All(key => strings.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value));
-        }).ToArray();
+            var requiredKeys = LoadCatalogFile(GetBuiltInCatalogPath("en-US")).Keys;
+            if (!requiredKeys.Any())
+                return [];
+
+            return GetAvailableCultures().Where(culture =>
+            {
+                var strings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                Merge(GetBuiltInCatalogPath(culture), strings, culture + " built-in");
+                Merge(GetUserCatalogPath(culture), strings, culture + " user override");
+                return requiredKeys.All(key => strings.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value));
+            }).ToArray();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptLocalizationService.GetCompleteCultures failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <inheritdoc />
@@ -487,43 +495,59 @@ public sealed class LocalGptLocalizationService(
     /// <inheritdoc />
     public async Task<LocalizationCatalogImportResult> ImportCatalogAsync(string culture, string json, bool overwrite, CancellationToken cancellationToken = default)
     {
-        await catalogWriteLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await WriteCatalogAsync(culture, json, overwrite, cancellationToken).ConfigureAwait(false);
+            await catalogWriteLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                return await WriteCatalogAsync(culture, json, overwrite, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                catalogWriteLock.Release();
+            }
         }
-        finally
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            catalogWriteLock.Release();
+            logger.LogError("LocalGptLocalizationService.ImportCatalogAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
     public async Task<LocalizationCatalogImportResult> SaveCatalogStringAsync(string culture, string key, string expectedText, string text, CancellationToken cancellationToken = default)
     {
-        await catalogWriteLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var normalizedCulture = NormalizeRequiredCulture(culture);
-            if (!GetStrings(normalizedCulture).TryGetValue(key, out var currentText) || currentText != expectedText)
-                throw new InvalidOperationException("This translation changed since it was opened. Close and reopen the editor to see the latest value.");
-
-            var path = GetUserCatalogPath(normalizedCulture);
-            var overrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            if (File.Exists(path))
+            await catalogWriteLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
             {
-                var existing = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
-                var existingEntries = JsonSerializer.Deserialize<Dictionary<string, string>>(existing)
-                    ?? throw new InvalidDataException("The existing user catalog has no entries.");
-                foreach (var entry in existingEntries)
-                    overrides.Add(entry.Key, entry.Value);
-            }
+                var normalizedCulture = NormalizeRequiredCulture(culture);
+                if (!GetStrings(normalizedCulture).TryGetValue(key, out var currentText) || currentText != expectedText)
+                    throw new InvalidOperationException("This translation changed since it was opened. Close and reopen the editor to see the latest value.");
 
-            overrides[key] = text;
-            return await WriteCatalogAsync(normalizedCulture, JsonSerializer.Serialize(overrides), true, cancellationToken).ConfigureAwait(false);
+                var path = GetUserCatalogPath(normalizedCulture);
+                var overrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                if (File.Exists(path))
+                {
+                    var existing = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
+                    var existingEntries = JsonSerializer.Deserialize<Dictionary<string, string>>(existing)
+                        ?? throw new InvalidDataException("The existing user catalog has no entries.");
+                    foreach (var entry in existingEntries)
+                        overrides.Add(entry.Key, entry.Value);
+                }
+
+                overrides[key] = text;
+                return await WriteCatalogAsync(normalizedCulture, JsonSerializer.Serialize(overrides), true, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                catalogWriteLock.Release();
+            }
         }
-        finally
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            catalogWriteLock.Release();
+            logger.LogError("LocalGptLocalizationService.SaveCatalogStringAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
@@ -674,12 +698,20 @@ public sealed class LocalGptLocalizationService(
     /// <param name="cultures">Destination culture set.</param>
     private void AddCatalogCultures(string directory, ISet<string> cultures)
     {
-        if (!Directory.Exists(directory)) return;
-        foreach (var path in Directory.EnumerateFiles(directory, "*.json", SearchOption.TopDirectoryOnly))
+        try
         {
-            var name = Path.GetFileNameWithoutExtension(path);
-            try { cultures.Add(NormalizeRequiredCulture(name)); }
-            catch (CultureNotFoundException) { logger.LogWarning("Ignored localization file with unknown culture name {FileName}.", Path.GetFileName(path)); }
+            if (!Directory.Exists(directory)) return;
+            foreach (var path in Directory.EnumerateFiles(directory, "*.json", SearchOption.TopDirectoryOnly))
+            {
+                var name = Path.GetFileNameWithoutExtension(path);
+                try { cultures.Add(NormalizeRequiredCulture(name)); }
+                catch (CultureNotFoundException) { logger.LogWarning("Ignored localization file with unknown culture name {FileName}.", Path.GetFileName(path)); }
+            }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptLocalizationService.AddCatalogCultures failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 

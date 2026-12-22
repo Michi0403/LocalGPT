@@ -166,6 +166,7 @@ static async Task SelectAsync(DirectoryInfo root, string digest)
     Console.WriteLine("Selected reviewed site package. Verify the serving process independently.");
 }
 
+/// <summary>Provides the Unix operations used by site deployment.</summary>
 internal static class Unix
 {
     [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "rename", SetLastError = true)]

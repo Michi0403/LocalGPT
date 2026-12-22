@@ -5,41 +5,57 @@ using LocalGPT.Interfaces.GameEngine;
 namespace LocalGPT.Services.GameEngine;
 
 /// <summary>Projects the same data-only creature to the duel roster, scene engine and Godot scene document.</summary>
-public sealed class CouncilCreatureService(GameSceneEngine engine) : ICouncilCreatureService
+public sealed class CouncilCreatureService(ILogger<CouncilCreatureService> diagnosticLogger, GameSceneEngine engine) : ICouncilCreatureService
 {
     private const int Width = 16, Height = 12;
 
     /// <inheritdoc />
     public GameEntrantSeed Entrant(CouncilCreature creature, string owner, string member)
     {
-        Validate(creature);
-        var color = Convert.ToInt32(creature.Color[1..], 16);
-        // Quantize only the terminal palette. The scene and browser keep the original RGB value.
-        int Cube(int shift) => (((color >> shift) & 255) * 5 + 127) / 255;
-        return new GameEntrantSeed
+        try
         {
-            OwnerModelName = owner, MemberModelName = member,
-            Texts = new()
+            Validate(creature);
+            var color = Convert.ToInt32(creature.Color[1..], 16);
+            // Quantize only the terminal palette. The scene and browser keep the original RGB value.
+            int Cube(int shift) => (((color >> shift) & 255) * 5 + 127) / 255;
+            return new GameEntrantSeed
             {
-                ["member.name"] = creature.Name, ["member.species"] = "Taco",
-                ["member.form"] = creature.Crest, ["member.style"] = creature.Prop, ["member.trait"] = creature.Role
-            },
-            SpriteRows = Draw(creature, CreaturePose.Idle, false).PixelRows.Select(r => r.Replace(' ', '.')).ToList(),
-            SpriteKind = "pixel", SpritePalette = [16, 16 + 36 * Cube(16) + 6 * Cube(8) + Cube(0), 71, 220, 231]
-        };
+                OwnerModelName = owner, MemberModelName = member,
+                Texts = new()
+                {
+                    ["member.name"] = creature.Name, ["member.species"] = "Taco",
+                    ["member.form"] = creature.Crest, ["member.style"] = creature.Prop, ["member.trait"] = creature.Role
+                },
+                SpriteRows = Draw(creature, CreaturePose.Idle, false).PixelRows.Select(r => r.Replace(' ', '.')).ToList(),
+                SpriteKind = "pixel", SpritePalette = [16, 16 + 36 * Cube(16) + 6 * Cube(8) + Cube(0), 71, 220, 231]
+            };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("CouncilCreatureService.Entrant failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <inheritdoc />
     public GameSceneDocument Scene(CouncilCreature creature, CreaturePose pose, GameSceneArtworkMode mode)
     {
-        Validate(creature);
-        var scene = new GameSceneDocument
+        try
         {
-            SceneName = creature.Label, ArtDirection = $"{creature.Crest} {creature.Icon} · {pose}",
-            ArtworkMode = mode, ViewWidth = Width, ViewHeight = Height
-        };
-        Place(scene, creature, pose, 0, 0);
-        return scene;
+            Validate(creature);
+            var scene = new GameSceneDocument
+            {
+                SceneName = creature.Label, ArtDirection = $"{creature.Crest} {creature.Icon} · {pose}",
+                ArtworkMode = mode, ViewWidth = Width, ViewHeight = Height
+            };
+            Place(scene, creature, pose, 0, 0);
+            return scene;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("CouncilCreatureService.Scene failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <inheritdoc />
@@ -75,6 +91,8 @@ public sealed class CouncilCreatureService(GameSceneEngine engine) : ICouncilCre
         }
         catch
         {
+            diagnosticLogger.LogError("CouncilCreatureService.Place failed.");
+
             scene.Animations.Remove(animation);
             scene.Actors.Remove(actor);
             scene.Sprites.Remove(first);
@@ -85,61 +103,77 @@ public sealed class CouncilCreatureService(GameSceneEngine engine) : ICouncilCre
 
     private void Validate(CouncilCreature creature)
     {
-        if (creature is not { Valid: true }) throw new InvalidDataException("Choose a saved, valid avatar.");
+        try
+        {
+            if (creature is not { Valid: true }) throw new InvalidDataException("Choose a saved, valid avatar.");
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("CouncilCreatureService.Validate failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private GameSceneSprite Draw(CouncilCreature creature, CreaturePose pose, bool active)
     {
-        // The tournament legend has five inks. Space is transparent in Game Studio and Godot.
-        var pixels = Enumerable.Range(0, Height).Select(_ => new string(' ', Width).ToCharArray()).ToArray();
-        void Line(int x, int y, string row) => row.CopyTo(0, pixels[y], x, row.Length);
-        int dx = active && pose == CreaturePose.Attack ? 3 : 1;
-        int dy = active && pose is CreaturePose.Idle or CreaturePose.Victory or CreaturePose.Evolve ? 0 : 1;
-        Line(dx, dy,     "    +o+    ");
-        Line(dx, dy + 1, "  +-+++--+ ");
-        Line(dx, dy + 2, " -+******+#");
-        Line(dx, dy + 3, " +**o*****#");
-        Line(dx, dy + 4, "+*********#");
-        Line(dx, dy + 5, active && pose == CreaturePose.Wait ? "+**##**##*#" : "+**#o**#o*#");
-        Line(dx, dy + 6, "+**#****#*#");
-        Line(dx, dy + 7, " +***##**+#");
-        Line(dx, dy + 8, "  +++++++# ");
-        Line(dx, dy + 9, "   ##  ##  ");
-        Line(dx, dy + 10,"  ###  ### ");
-        // A prop silhouette and crest remain recognizable when only a palette is available.
-        var prop = creature.Prop switch
+        try
         {
-            "Brush" => new[] { "   ++", "  +o+", "  #  ", " +   ", "+    " },
-            "Pencil" => ["    #", "   o ", "  +  ", " +   ", "o    "],
-            "Palette" => [" +++ ", "+o*-+", "+-+o+", " +o+ ", " ++  "],
-            "Camera" => [" o o ", "++++#", "+o+##", "++++#", " # # "],
-            "Projector" => ["  o  ", "  #  ", "+++++", "#oo+#", "+++++"],
-            "Ruler" => ["  ++ ", "  #+ ", "  ++ ", "  #+ ", "  ++ "],
-            "Magnifier" => ["  ++ ", " +oo+", " +oo+", " #++ ", "#    "],
-            _ => []
-        };
-        if (prop.Length == 0) Line(dx+2, 8, "o+++++++o");
-        for (var y = 0; y < prop.Length; y++)
-            for (var x = 0; x < prop[y].Length; x++)
-                if (prop[y][x] != ' ') pixels[y+4][dx+7+x] = prop[y][x];
-        if (active)
-        {
-            switch (pose)
+            // The tournament legend has five inks. Space is transparent in Game Studio and Godot.
+            var pixels = Enumerable.Range(0, Height).Select(_ => new string(' ', Width).ToCharArray()).ToArray();
+            void Line(int x, int y, string row) => row.CopyTo(0, pixels[y], x, row.Length);
+            int dx = active && pose == CreaturePose.Attack ? 3 : 1;
+            int dy = active && pose is CreaturePose.Idle or CreaturePose.Victory or CreaturePose.Evolve ? 0 : 1;
+            Line(dx, dy,     "    +o+    ");
+            Line(dx, dy + 1, "  +-+++--+ ");
+            Line(dx, dy + 2, " -+******+#");
+            Line(dx, dy + 3, " +**o*****#");
+            Line(dx, dy + 4, "+*********#");
+            Line(dx, dy + 5, active && pose == CreaturePose.Wait ? "+**##**##*#" : "+**#o**#o*#");
+            Line(dx, dy + 6, "+**#****#*#");
+            Line(dx, dy + 7, " +***##**+#");
+            Line(dx, dy + 8, "  +++++++# ");
+            Line(dx, dy + 9, "   ##  ##  ");
+            Line(dx, dy + 10,"  ###  ### ");
+            // A prop silhouette and crest remain recognizable when only a palette is available.
+            var prop = creature.Prop switch
             {
-                case CreaturePose.Attack: Line(13, 6, "o++"); break;
-                case CreaturePose.Guard: for (int y = 3; y <= 9; y++) Line(13, y, "+o"); break;
-                case CreaturePose.Recover: Line(12, 2, " - "); Line(12, 3, "---"); Line(12, 4, " - "); break;
-                case CreaturePose.Victory: Line(4, 0, "*o*o*o*"); break;
-                case CreaturePose.Evolve: Line(0, 1, "o+o"); Line(12, 1, "o+o"); Line(12, 10, "o+o"); break;
+                "Brush" => new[] { "   ++", "  +o+", "  #  ", " +   ", "+    " },
+                "Pencil" => ["    #", "   o ", "  +  ", " +   ", "o    "],
+                "Palette" => [" +++ ", "+o*-+", "+-+o+", " +o+ ", " ++  "],
+                "Camera" => [" o o ", "++++#", "+o+##", "++++#", " # # "],
+                "Projector" => ["  o  ", "  #  ", "+++++", "#oo+#", "+++++"],
+                "Ruler" => ["  ++ ", "  #+ ", "  ++ ", "  #+ ", "  ++ "],
+                "Magnifier" => ["  ++ ", " +oo+", " +oo+", " #++ ", "#    "],
+                _ => []
+            };
+            if (prop.Length == 0) Line(dx+2, 8, "o+++++++o");
+            for (var y = 0; y < prop.Length; y++)
+                for (var x = 0; x < prop[y].Length; x++)
+                    if (prop[y][x] != ' ') pixels[y+4][dx+7+x] = prop[y][x];
+            if (active)
+            {
+                switch (pose)
+                {
+                    case CreaturePose.Attack: Line(13, 6, "o++"); break;
+                    case CreaturePose.Guard: for (int y = 3; y <= 9; y++) Line(13, y, "+o"); break;
+                    case CreaturePose.Recover: Line(12, 2, " - "); Line(12, 3, "---"); Line(12, 4, " - "); break;
+                    case CreaturePose.Victory: Line(4, 0, "*o*o*o*"); break;
+                    case CreaturePose.Evolve: Line(0, 1, "o+o"); Line(12, 1, "o+o"); Line(12, 10, "o+o"); break;
+                }
             }
+            var ascii = pixels.Select(row => new string(row).Replace('#', '@').Replace('*', ':').Replace('o', '.')).ToList();
+            ascii[dy] = "   " + creature.Crest;
+            ascii[8] = ascii[8][..9] + creature.Icon;
+            return new GameSceneSprite
+            {
+                AsciiRows = ascii, PixelRows = pixels.Select(row => new string(row)).ToList(),
+                Palette = new() { ["#"] = "#33253b", ["+"] = creature.Color, ["-"] = "#70b945", ["*"] = "#ffc658", ["o"] = "#ffffff" }
+            };
         }
-        var ascii = pixels.Select(row => new string(row).Replace('#', '@').Replace('*', ':').Replace('o', '.')).ToList();
-        ascii[dy] = "   " + creature.Crest;
-        ascii[8] = ascii[8][..9] + creature.Icon;
-        return new GameSceneSprite
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            AsciiRows = ascii, PixelRows = pixels.Select(row => new string(row)).ToList(),
-            Palette = new() { ["#"] = "#33253b", ["+"] = creature.Color, ["-"] = "#70b945", ["*"] = "#ffc658", ["o"] = "#ffffff" }
-        };
+            diagnosticLogger.LogError("CouncilCreatureService.Draw failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

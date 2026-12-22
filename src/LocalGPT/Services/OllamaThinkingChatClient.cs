@@ -34,25 +34,41 @@ public sealed partial class OllamaThinkingChatClient : IChatClient
 
     private async Task<(int Rounds, int Calls)> ReadToolLimitsAsync(Guid? conversationId, CancellationToken token)
     {
-        if (!automaticToolsEnabled) return (0, 0);
-        (int? Rounds, int? Calls) limits = toolScopes is null ? default :
-            await toolScopes.ReadToolLimitsAsync(conversationId, token).ConfigureAwait(false);
-        return (limits.Rounds ?? councilRuntime.OllamaMaximumAutomaticToolRounds,
-            limits.Calls ?? councilRuntime.OllamaMaximumAutomaticToolCalls);
+        try
+        {
+            if (!automaticToolsEnabled) return (0, 0);
+            (int? Rounds, int? Calls) limits = toolScopes is null ? default :
+                await toolScopes.ReadToolLimitsAsync(conversationId, token).ConfigureAwait(false);
+            return (limits.Rounds ?? councilRuntime.OllamaMaximumAutomaticToolRounds,
+                limits.Calls ?? councilRuntime.OllamaMaximumAutomaticToolCalls);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaThinkingChatClient.ReadToolLimitsAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Rejects the entire next batch before routing any part of it through the registry.</summary>
     private string? CheckToolBudget(long rounds, long calls, int requested, int roundLimit, int callLimit)
     {
-        if ((roundLimit == 0 || rounds < roundLimit) && (callLimit == 0 || requested <= callLimit - calls))
-            return null;
+        try
+        {
+            if ((roundLimit == 0 || rounds < roundLimit) && (callLimit == 0 || requested <= callLimit - calls))
+                return null;
 
-        var reason = roundLimit > 0 && rounds >= roundLimit ? "round limit" : "call limit";
-        logger.LogWarning("Stopped automatic Ollama tools at the {Reason} after {Rounds} rounds and {Calls} requests. Rejected {Requested} more.",
-            reason, rounds, calls, requested);
-        string Display(int value) => value == 0 ? "unlimited" : value.ToString();
-        return $"LocalGPT reached the automatic tool {reason} ({rounds}/{Display(roundLimit)} rounds, {calls}/{Display(callLimit)} calls). " +
-            $"The next batch of {requested} was skipped. Review earlier results before continuing.";
+            var reason = roundLimit > 0 && rounds >= roundLimit ? "round limit" : "call limit";
+            logger.LogWarning("Stopped automatic Ollama tools at the {Reason} after {Rounds} rounds and {Calls} requests. Rejected {Requested} more.",
+                reason, rounds, calls, requested);
+            string Display(int value) => value == 0 ? "unlimited" : value.ToString();
+            return $"LocalGPT reached the automatic tool {reason} ({rounds}/{Display(roundLimit)} rounds, {calls}/{Display(callLimit)} calls). " +
+                $"The next batch of {requested} was skipped. Review earlier results before continuing.";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaThinkingChatClient.CheckToolBudget failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Gets the operator-configured tool-result character ceiling from database-backed runtime policy.</summary>

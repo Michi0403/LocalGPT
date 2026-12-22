@@ -5,6 +5,7 @@ using Microsoft.Win32;
 
 namespace LocalGPT.Services;
 
+/// <summary>Reads native Windows hardware details for capacity estimates.</summary>
 public sealed partial class WindowsHardwarePlatformProbeService
 {
     private readonly Guid factoryInterface = new("770aae78-f26f-4dba-a829-253c83d1b387");
@@ -16,102 +17,156 @@ public sealed partial class WindowsHardwarePlatformProbeService
     [SupportedOSPlatform("windows")]
     private long? ReadNativePhysicalMemory()
     {
-        if (!TryLoadSystemLibrary("kernel32.dll", out var library)) return null;
         try
         {
-            var read = Marshal.GetDelegateForFunctionPointer<ReadMemoryStatus>(NativeLibrary.GetExport(library, "GlobalMemoryStatusEx"));
-            var status = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
-            return read(ref status) && status.TotalPhysical is > 0 and <= long.MaxValue
-                ? (long)status.TotalPhysical
-                : null;
+            if (!TryLoadSystemLibrary("kernel32.dll", out var library)) return null;
+            try
+            {
+                var read = Marshal.GetDelegateForFunctionPointer<ReadMemoryStatus>(NativeLibrary.GetExport(library, "GlobalMemoryStatusEx"));
+                var status = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
+                return read(ref status) && status.TotalPhysical is > 0 and <= long.MaxValue
+                    ? (long)status.TotalPhysical
+                    : null;
+            }
+            finally
+            {
+                NativeLibrary.Free(library);
+            }
         }
-        finally
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            NativeLibrary.Free(library);
+            logger.LogError("WindowsHardwarePlatformProbeService.ReadNativePhysicalMemory failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
     [SupportedOSPlatform("windows")]
-    private string ReadNativeCpuName() =>
-        (Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0",
+    private string ReadNativeCpuName()
+    {
+        try
+        {
+            return (Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0",
             "ProcessorNameString", null) as string)?.Trim() ?? string.Empty;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("WindowsHardwarePlatformProbeService.ReadNativeCpuName failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     [SupportedOSPlatform("windows")]
     private IReadOnlyList<OneWireHardwareDescriptor> ReadNativeGpus(CancellationToken cancellationToken)
     {
-        if (!TryLoadSystemLibrary("dxgi.dll", out var library)) return [];
         try
         {
-            var create = Marshal.GetDelegateForFunctionPointer<CreateFactory>(NativeLibrary.GetExport(library, "CreateDXGIFactory1"));
-            return ReadNativeGpus(create, cancellationToken);
+            if (!TryLoadSystemLibrary("dxgi.dll", out var library)) return [];
+            try
+            {
+                var create = Marshal.GetDelegateForFunctionPointer<CreateFactory>(NativeLibrary.GetExport(library, "CreateDXGIFactory1"));
+                return ReadNativeGpus(create, cancellationToken);
+            }
+            finally
+            {
+                NativeLibrary.Free(library);
+            }
         }
-        finally
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            NativeLibrary.Free(library);
+            logger.LogError("WindowsHardwarePlatformProbeService.ReadNativeGpus failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
     [SupportedOSPlatform("windows")]
     private IReadOnlyList<OneWireHardwareDescriptor> ReadNativeGpus(CreateFactory create, CancellationToken cancellationToken)
     {
-        var result = new List<OneWireHardwareDescriptor>();
-        if (create(in factoryInterface, out var factory) < 0 || factory == 0)
-            return result;
-
         try
         {
-            var enumerate = GetMethod<EnumAdapters1>(factory, EnumAdapters1Slot);
-            for (var index = 0; index < 32; index++)
+            var result = new List<OneWireHardwareDescriptor>();
+            if (create(in factoryInterface, out var factory) < 0 || factory == 0)
+                return result;
+
+            try
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (enumerate(factory, (uint)index, out var adapter) < 0 || adapter == 0)
-                    break;
-
-                try
+                var enumerate = GetMethod<EnumAdapters1>(factory, EnumAdapters1Slot);
+                for (var index = 0; index < 32; index++)
                 {
-                    if (GetMethod<GetDesc1>(adapter, GetDesc1Slot)(adapter, out var description) < 0 ||
-                        (description.Flags & SoftwareAdapter) != 0 ||
-                        string.IsNullOrWhiteSpace(description.Name))
-                        continue;
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (enumerate(factory, (uint)index, out var adapter) < 0 || adapter == 0)
+                        break;
 
-                    var dedicatedMemory = (ulong)description.DedicatedVideoMemory;
-                    result.Add(new OneWireHardwareDescriptor
+                    try
                     {
-                        Kind = OneWireHardwareKind.Gpu,
-                        Index = index,
-                        Name = description.Name.Trim(),
-                        Vendor = description.VendorId switch
+                        if (GetMethod<GetDesc1>(adapter, GetDesc1Slot)(adapter, out var description) < 0 ||
+                            (description.Flags & SoftwareAdapter) != 0 ||
+                            string.IsNullOrWhiteSpace(description.Name))
+                            continue;
+
+                        var dedicatedMemory = (ulong)description.DedicatedVideoMemory;
+                        result.Add(new OneWireHardwareDescriptor
                         {
-                            0x1002 => "AMD",
-                            0x10DE => "NVIDIA",
-                            0x8086 => "Intel",
-                            0x5143 => "Qualcomm",
-                            _ => string.Empty
-                        },
-                        DedicatedMemoryBytes = dedicatedMemory is > 0 and <= long.MaxValue
-                            ? (long)dedicatedMemory
-                            : null,
-                        IsOnline = true
-                    });
-                }
-                finally
-                {
-                    Marshal.Release(adapter);
+                            Kind = OneWireHardwareKind.Gpu,
+                            Index = index,
+                            Name = description.Name.Trim(),
+                            Vendor = description.VendorId switch
+                            {
+                                0x1002 => "AMD",
+                                0x10DE => "NVIDIA",
+                                0x8086 => "Intel",
+                                0x5143 => "Qualcomm",
+                                _ => string.Empty
+                            },
+                            DedicatedMemoryBytes = dedicatedMemory is > 0 and <= long.MaxValue
+                                ? (long)dedicatedMemory
+                                : null,
+                            IsOnline = true
+                        });
+                    }
+                    finally
+                    {
+                        Marshal.Release(adapter);
+                    }
                 }
             }
+            finally
+            {
+                Marshal.Release(factory);
+            }
+            return result;
         }
-        finally
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            Marshal.Release(factory);
+            logger.LogError("WindowsHardwarePlatformProbeService.ReadNativeGpus failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
-        return result;
     }
 
-    private T GetMethod<T>(nint instance, int slot) where T : Delegate =>
-        Marshal.GetDelegateForFunctionPointer<T>(Marshal.ReadIntPtr(Marshal.ReadIntPtr(instance), slot * IntPtr.Size));
+    private T GetMethod<T>(nint instance, int slot) where T : Delegate
+    {
+        try
+        {
+            return Marshal.GetDelegateForFunctionPointer<T>(Marshal.ReadIntPtr(Marshal.ReadIntPtr(instance), slot * IntPtr.Size));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("WindowsHardwarePlatformProbeService.GetMethod failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private bool TryLoadSystemLibrary(string name, out nint library) =>
-        NativeLibrary.TryLoad(name, typeof(WindowsHardwarePlatformProbeService).Assembly, DllImportSearchPath.System32, out library);
+    private bool TryLoadSystemLibrary(string name, out nint library)
+    {
+        try
+        {
+            return NativeLibrary.TryLoad(name, typeof(WindowsHardwarePlatformProbeService).Assembly, DllImportSearchPath.System32, out library);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("WindowsHardwarePlatformProbeService.TryLoadSystemLibrary failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     [UnmanagedFunctionPointer(CallingConvention.Winapi)]
     [return: MarshalAs(UnmanagedType.Bool)]

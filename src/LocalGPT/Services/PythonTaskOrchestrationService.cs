@@ -222,14 +222,28 @@ public sealed class PythonTaskOrchestrationService : IPythonNetRuntimeCoordinato
     /// <inheritdoc />
     public Task<string> RunPackagedTrainingAsync(Func<Action<PythonTrainingProgress>, CancellationToken, Task<string>> train,
         CancellationToken cancellationToken = default, Guid? attemptId = null)
-        => RunAdmittedProcessAsync("model-training.lora", ResourceLane(null), (job, token) => train(progress =>
+    {
+        try
+        {
+            return RunAdmittedProcessAsync("model-training.lora", ResourceLane(null), (job, token) => train(progress =>
         {
             lock (gate)
                 job.Snapshot.TrainingProgress = progress;
         }, token), _ => true, cancellationToken, exclusive: true, attemptId);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PythonTaskOrchestrationService.RunPackagedTrainingAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     internal Task<TResult> RunTextTrialAsync<TResult>(string format, bool compare, Func<CancellationToken, Task<TResult>> work,
-        CancellationToken token) => RunAdmittedProcessAsync((format, compare) switch
+        CancellationToken token)
+    {
+        try
+        {
+            return RunAdmittedProcessAsync((format, compare) switch
             {
                 ("mlx", true) => "learning.mlx.compare",
                 ("mlx", false) => "learning.mlx.review",
@@ -238,6 +252,13 @@ public sealed class PythonTaskOrchestrationService : IPythonNetRuntimeCoordinato
                 _ => throw new InvalidOperationException("Unsupported adapter format.")
             },
             ResourceLane(null), (_, admitted) => work(admitted), _ => true, token, exclusive: true);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PythonTaskOrchestrationService.RunTextTrialAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task<TResult> RunAdmittedProcessAsync<TResult>(string operation, string lane,
         Func<JobState, CancellationToken, Task<TResult>> launch, Func<TResult, bool> succeeded,
@@ -271,6 +292,8 @@ public sealed class PythonTaskOrchestrationService : IPythonNetRuntimeCoordinato
             }
             catch
             {
+                logger.LogError("PythonTaskOrchestrationService.RunAdmittedProcessAsync failed.");
+
                 Complete(job, "Failed", false);
                 throw;
             }
@@ -323,29 +346,37 @@ public sealed class PythonTaskOrchestrationService : IPythonNetRuntimeCoordinato
     internal Task<PythonPluginProcessResult> InvokeTextWorkerAsync(string python, IWebHostEnvironment environment,
         JsonElement request, CancellationToken token)
     {
-        var folder = Path.Combine(environment.ContentRootPath, "Runtime", "Python");
-        var script = Path.Combine(folder, "localgpt_text_trial.py");
-        if (!File.Exists(script) || new FileInfo(script).LinkTarget is not null)
-            throw new InvalidOperationException("The packaged text comparison worker is missing.");
-        var start = new ProcessStartInfo
+        try
         {
-            FileName = python, WorkingDirectory = folder,
-            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
-            UseShellExecute = false, CreateNoWindow = true
-        };
-        foreach (var argument in new[] { "-I", "-B", "-X", "utf8", script })
-            start.ArgumentList.Add(argument);
-        start.Environment.Clear();
-        foreach (var name in new[] { "HOME", "TMPDIR", "LANG", "LC_ALL", "SystemRoot", "USERPROFILE", "TEMP", "TMP" })
-            if (Environment.GetEnvironmentVariable(name) is { } value) start.Environment[name] = value;
-        start.Environment["HF_HUB_OFFLINE"] = "1";
-        start.Environment["HF_HUB_DISABLE_TELEMETRY"] = "1";
-        start.Environment["TRANSFORMERS_OFFLINE"] = "1";
-        start.Environment["TOKENIZERS_PARALLELISM"] = "false";
-        start.Environment["OMP_NUM_THREADS"] = "1";
-        start.Environment["MKL_NUM_THREADS"] = "1";
-        start.Environment["OPENBLAS_NUM_THREADS"] = "1";
-        return RunRedirectedAsync(start, request, token);
+            var folder = Path.Combine(environment.ContentRootPath, "Runtime", "Python");
+            var script = Path.Combine(folder, "localgpt_text_trial.py");
+            if (!File.Exists(script) || new FileInfo(script).LinkTarget is not null)
+                throw new InvalidOperationException("The packaged text comparison worker is missing.");
+            var start = new ProcessStartInfo
+            {
+                FileName = python, WorkingDirectory = folder,
+                RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                UseShellExecute = false, CreateNoWindow = true
+            };
+            foreach (var argument in new[] { "-I", "-B", "-X", "utf8", script })
+                start.ArgumentList.Add(argument);
+            start.Environment.Clear();
+            foreach (var name in new[] { "HOME", "TMPDIR", "LANG", "LC_ALL", "SystemRoot", "USERPROFILE", "TEMP", "TMP" })
+                if (Environment.GetEnvironmentVariable(name) is { } value) start.Environment[name] = value;
+            start.Environment["HF_HUB_OFFLINE"] = "1";
+            start.Environment["HF_HUB_DISABLE_TELEMETRY"] = "1";
+            start.Environment["TRANSFORMERS_OFFLINE"] = "1";
+            start.Environment["TOKENIZERS_PARALLELISM"] = "false";
+            start.Environment["OMP_NUM_THREADS"] = "1";
+            start.Environment["MKL_NUM_THREADS"] = "1";
+            start.Environment["OPENBLAS_NUM_THREADS"] = "1";
+            return RunRedirectedAsync(start, request, token);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PythonTaskOrchestrationService.InvokeTextWorkerAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task<PythonPluginProcessResult> RunRedirectedAsync(ProcessStartInfo start,
@@ -375,6 +406,8 @@ public sealed class PythonTaskOrchestrationService : IPythonNetRuntimeCoordinato
         }
         catch
         {
+            logger.LogError("PythonTaskOrchestrationService.RunRedirectedAsync failed.");
+
             if (!process.HasExited)
                 try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
             // Keep the reservation and any package read lock until cancellation stops the worker.
@@ -522,9 +555,17 @@ public sealed class PythonTaskOrchestrationService : IPythonNetRuntimeCoordinato
 
     private void SignalCapacityChange()
     {
-        var previous = processCapacityChanged;
-        processCapacityChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        previous.SetResult();
+        try
+        {
+            var previous = processCapacityChanged;
+            processCapacityChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            previous.SetResult();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("PythonTaskOrchestrationService.SignalCapacityChange failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>

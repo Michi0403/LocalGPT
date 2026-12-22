@@ -25,8 +25,18 @@ public sealed class CouncilRuntimeClassesController(
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<CouncilRuntimeClassDefinition>>> GetAll(
         [FromQuery] bool includeDisabled,
-        CancellationToken cancellationToken) =>
-        Ok(await runtimeClasses.GetDefinitionsAsync(includeDisabled, cancellationToken).ConfigureAwait(false));
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await runtimeClasses.GetDefinitionsAsync(includeDisabled, cancellationToken).ConfigureAwait(false));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("CouncilRuntimeClassesController.GetAll failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Returns the get projection for the council runtime classes API surface, obtaining current application state from the controller's collaborators and translating it into the HTTP-facing result.
@@ -39,8 +49,16 @@ public sealed class CouncilRuntimeClassesController(
         string key,
         CancellationToken cancellationToken)
     {
-        var definition = await runtimeClasses.FindAsync(key, cancellationToken).ConfigureAwait(false);
-        return definition is null ? NotFound() : Ok(definition);
+        try
+        {
+            var definition = await runtimeClasses.FindAsync(key, cancellationToken).ConfigureAwait(false);
+            return definition is null ? NotFound() : Ok(definition);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("CouncilRuntimeClassesController.Get failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>

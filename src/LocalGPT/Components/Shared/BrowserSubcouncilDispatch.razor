@@ -1,5 +1,6 @@
 @namespace LocalGPT.Components.Shared
 @inject BrowserSubcouncilRuns Runs
+@inject ISupervisedTaskRunner TaskRunner
 @inject IProviderModelRuntimeService Providers
 @inject ILocalGptRuntimePolicyDataService Policy
 @inject ILogger<BrowserSubcouncilDispatch> Logger
@@ -54,6 +55,7 @@
 </div>
 
 @code {
+    /// <summary>Resolves the browser controls for the active adviser assignment.</summary>
     [Parameter, EditorRequired] public Func<IJSObjectReference?> Controls { get; set; } = default!;
     [Parameter] public CompositeChatClient? Host { get; set; }
     [Parameter] public string Route { get; set; } = "";
@@ -78,98 +80,138 @@
 
     private void Refresh()
     {
-        targets = Runs.Available();
-        target = Guid.Empty;
-        status = targets.Length == 0 ? "No eligible Council is running without an adviser. Refresh after the first member starts." : "";
+        try
+        {
+            targets = Runs.Available();
+            target = Guid.Empty;
+            status = targets.Length == 0 ? "No eligible Council is running without an adviser. Refresh after the first member starts." : "";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("BrowserSubcouncilDispatch.Refresh failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task AssignAsync()
     {
-        if (busy || Controls() is not { } controls || Role is not ("install" or "check" or "summary" or "application")
-            || seconds is < 5 or > 300) return;
-        var run = Workbench ? target : LiveRunId;
-        if (run == Guid.Empty) return;
-        var role = Role;
-        var budget = seconds;
-        var id = Guid.NewGuid().ToString("N");
-        key = id;
-        busy = true;
         try
         {
-            var models = await controls.InvokeAsync<string?[]>("reserve", id, role, share);
-            var count = models.Length;
-            if (disposed || key != id) return;
-            if (count is < 1 or > 8)
+            if (busy || Controls() is not { } controls || Role is not ("install" or "check" or "summary" or "application")
+                || seconds is < 5 or > 300) return;
+            var run = Workbench ? target : LiveRunId;
+            if (run == Guid.Empty) return;
+            var role = Role;
+            var budget = seconds;
+            var id = Guid.NewGuid().ToString("N");
+            key = id;
+            busy = true;
+            try
+            {
+                var models = await controls.InvokeAsync<string?[]>("reserve", id, role, share);
+                var count = models.Length;
+                if (disposed || key != id) return;
+                if (count is < 1 or > 8)
+                {
+                    await CancelAsync();
+                    status = "Choose one to eight models, a task and a note first. Finish any other browser request.";
+                    return;
+                }
+                assignment = new BrowserAssignment(Logger, Route, role, models, budget,
+                    token => ConsultAsync(controls, id, budget, token),
+                    text => Update(id, text))
+                {
+                    Finished = () => Finish(id),
+                    Review = review && LocalSession is { } local ? new BrowserAdviceReview(Logger, Providers, Policy, Providers.FromSession(local)) : null
+                };
+                if (run is Guid runId)
+                {
+                    if (Runs.Attach(runId, assignment)) return;
+                    await CancelAsync();
+                    status = "That run is closed or already has a subcouncil. No note was sent.";
+                    return;
+                }
+                if (Host is null) { await CancelAsync(); return; }
+                Host.ArmBrowser(assignment);
+                status = $"Ready for the next send · {count} adviser(s) · {role}. Cancel to change this selection.";
+            }
+            catch (JSException)
             {
                 await CancelAsync();
-                status = "Choose one to eight models, a task and a note first. Finish any other browser request.";
-                return;
+                status = "Browser unavailable. The host can still run.";
             }
-            assignment = new BrowserAssignment(Route, role, models, budget,
-                token => ConsultAsync(controls, id, budget, token),
-                text => Update(id, text))
-            {
-                Finished = () => Finish(id),
-                Review = review && LocalSession is { } local ? new BrowserAdviceReview(Providers, Policy, Providers.FromSession(local)) : null
-            };
-            if (run is Guid runId)
-            {
-                if (Runs.Attach(runId, assignment)) return;
-                await CancelAsync();
-                status = "That run is closed or already has a subcouncil. No note was sent.";
-                return;
-            }
-            if (Host is null) { await CancelAsync(); return; }
-            Host.ArmBrowser(assignment);
-            status = $"Ready for the next send · {count} adviser(s) · {role}. Cancel to change this selection.";
         }
-        catch (JSException)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            await CancelAsync();
-            status = "Browser unavailable. The host can still run.";
+            Logger.LogError("BrowserSubcouncilDispatch.AssignAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
     private void Update(string id, string text)
     {
-        if (!disposed) _ = InvokeAsync(() =>
+        try
         {
-            if (disposed || key != id) return;
-            status = text;
-            StateHasChanged();
-        });
+            if (!disposed) TaskRunner.Run(nameof(BrowserSubcouncilDispatch), nameof(Update), _ => InvokeAsync(() =>
+            {
+                if (disposed || key != id) return;
+                status = text;
+                StateHasChanged();
+            }));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("BrowserSubcouncilDispatch.Update failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void Finish(string id)
     {
-        if (disposed || key != id) return;
-        _ = InvokeAsync(async () =>
+        try
         {
             if (disposed || key != id) return;
-            if (assignment is { } job) Host?.DetachBrowser(job);
-            await ReleaseAsync(id);
-            if (disposed || key != id) return;
-            if (Workbench)
+            TaskRunner.Run(nameof(BrowserSubcouncilDispatch), nameof(Finish), _ => InvokeAsync(async () =>
             {
-                targets = Runs.Available();
-                target = Guid.Empty;
-            }
-            assignment = null;
-            busy = false;
-            StateHasChanged();
-        });
+                if (disposed || key != id) return;
+                if (assignment is { } job) Host?.DetachBrowser(job);
+                await ReleaseAsync(id);
+                if (disposed || key != id) return;
+                if (Workbench)
+                {
+                    targets = Runs.Available();
+                    target = Guid.Empty;
+                }
+                assignment = null;
+                busy = false;
+                StateHasChanged();
+            }));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("BrowserSubcouncilDispatch.Finish failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task<string?[]> ConsultAsync(IJSObjectReference controls, string id, int budget, CancellationToken token)
     {
         try
         {
-            token.ThrowIfCancellationRequested();
-            return await controls.InvokeAsync<string?[]>("dispatch", token, id, budget);
+            try
+            {
+                token.ThrowIfCancellationRequested();
+                return await controls.InvokeAsync<string?[]>("dispatch", token, id, budget);
+            }
+            finally
+            {
+                if (!disposed && key == id && token.IsCancellationRequested) await ReleaseAsync(id);
+            }
         }
-        finally
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            if (!disposed && key == id && token.IsCancellationRequested) await ReleaseAsync(id);
+            Logger.LogError("BrowserSubcouncilDispatch.ConsultAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
@@ -183,22 +225,38 @@
 
     private async Task CancelAsync()
     {
-        var id = key;
-        key = null;
-        if (assignment is { } job)
+        try
         {
-            Host?.DetachBrowser(job);
-            job.Dispose();
-            assignment = null;
+            var id = key;
+            key = null;
+            if (assignment is { } job)
+            {
+                Host?.DetachBrowser(job);
+                job.Dispose();
+                assignment = null;
+            }
+            if (id != null) await ReleaseAsync(id);
+            busy = false;
+            status = "Subtask cancelled. The host is unchanged.";
         }
-        if (id != null) await ReleaseAsync(id);
-        busy = false;
-        status = "Subtask cancelled. The host is unchanged.";
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("BrowserSubcouncilDispatch.CancelAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     public async ValueTask DisposeAsync()
     {
-        disposed = true;
-        await CancelAsync();
+        try
+        {
+            disposed = true;
+            await CancelAsync();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("BrowserSubcouncilDispatch.DisposeAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

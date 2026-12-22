@@ -3,6 +3,7 @@ using LocalGPT.BusinessObjects;
 
 namespace LocalGPT.Services;
 
+/// <summary>Records the media inputs and results of training attempts.</summary>
 public sealed partial class ModelTrainingService
 {
     private sealed record MediaTrainingAttempt(Guid Id, string Folder, string Inputs, string Configuration, string Output)
@@ -92,29 +93,37 @@ public sealed partial class ModelTrainingService
     private async Task<string> StageMediaInputAsync(string workspace, string relativePath, string digest, string destination,
         long maximumBytes, CancellationToken cancellationToken)
     {
-        if (Path.IsPathRooted(relativePath) || relativePath.Contains('\\') ||
-            relativePath.Split('/').Any(piece => piece is "" or "." or ".."))
-            throw new InvalidOperationException("Approved media require a workspace-relative file path.");
-        var source = Path.GetFullPath(Path.Combine(workspace, relativePath));
-        imageDeployments.EnsureRegular(workspace, source, expectDirectory: false);
-        var length = new FileInfo(source).Length;
-        if (length <= 0 || length > maximumBytes)
-            throw new InvalidOperationException("An approved media file falls outside the configured upload size.");
-        await using (var read = File.OpenRead(source))
-        await using (var write = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        try
         {
-            var buffer = new byte[65536];
-            var remaining = maximumBytes;
-            while (await read.ReadAsync(buffer, cancellationToken).ConfigureAwait(false) is var count && count != 0)
+            if (Path.IsPathRooted(relativePath) || relativePath.Contains('\\') ||
+                relativePath.Split('/').Any(piece => piece is "" or "." or ".."))
+                throw new InvalidOperationException("Approved media require a workspace-relative file path.");
+            var source = Path.GetFullPath(Path.Combine(workspace, relativePath));
+            imageDeployments.EnsureRegular(workspace, source, expectDirectory: false);
+            var length = new FileInfo(source).Length;
+            if (length <= 0 || length > maximumBytes)
+                throw new InvalidOperationException("An approved media file falls outside the configured upload size.");
+            await using (var read = File.OpenRead(source))
+            await using (var write = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                remaining -= count;
-                if (remaining < 0) throw new InvalidOperationException("An approved media file grew beyond the configured upload size.");
-                await write.WriteAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
+                var buffer = new byte[65536];
+                var remaining = maximumBytes;
+                while (await read.ReadAsync(buffer, cancellationToken).ConfigureAwait(false) is var count && count != 0)
+                {
+                    remaining -= count;
+                    if (remaining < 0) throw new InvalidOperationException("An approved media file grew beyond the configured upload size.");
+                    await write.WriteAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
+                }
             }
+            if (!string.Equals(await HashTrainingFileAsync(destination, cancellationToken).ConfigureAwait(false),
+                digest, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("The bytes of an approved media file changed before training.");
+            return destination;
         }
-        if (!string.Equals(await HashTrainingFileAsync(destination, cancellationToken).ConfigureAwait(false),
-            digest, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("The bytes of an approved media file changed before training.");
-        return destination;
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ModelTrainingService.StageMediaInputAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

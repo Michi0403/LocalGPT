@@ -385,63 +385,79 @@ public sealed class ProviderRuntimeManagementService(
     public async Task<LocalConsoleCommandResult> DownloadLmStudioModelAsync(
         AiProviderBootstrapProfile profile, string modelId, bool userConfirmed, CancellationToken cancellationToken = default)
     {
-        RequireConfirmation(userConfirmed);
-        RequireLmStudio(profile);
-        var requested = modelId.Split('@', 2);
-        var repository = requested[0];
-        if (repository.Split('/') is not [var owner, var name] || owner.Length == 0 || name.Length == 0 || owner.StartsWith('-'))
-            return new() { Status = "Enter a full publisher/model identifier from LM Studio's model catalog. Append @quantization to choose a specific variant." };
-
-        var before = await ExecuteLmStudioRawAsync("Verify LM Studio model inventory", ["ls", "--json", "--detailed"], true, false, cancellationToken).ConfigureAwait(false);
-        if (!before.Succeeded)
-            return before;
-        var download = await ExecuteLmStudioRawAsync("Download LM Studio model", ["get", "--yes", modelId], false, true, cancellationToken).ConfigureAwait(false);
-        if (!download.Succeeded)
-            return download;
-
-        var after = await ExecuteLmStudioRawAsync("Verify LM Studio model inventory", ["ls", "--json", "--detailed"], true, false, cancellationToken).ConfigureAwait(false);
-        if (!after.Succeeded)
-            return after;
-
-        var inventory = ReadLmStudioDownloadedModels(after.StandardOutput);
-        var matching = inventory.Where(item => item.ModelId.Equals(modelId, StringComparison.OrdinalIgnoreCase)
-            || item.ProviderPath.Replace('\\', '/').StartsWith($"{repository}/", StringComparison.OrdinalIgnoreCase)
-                && (requested.Length == 1 || item.Quantization.Equals(requested[1], StringComparison.OrdinalIgnoreCase))).ToArray();
-        if (matching.Length != 1)
-            return new() { Status = "The download finished, but LocalGPT could not identify the exact model in My Models. Refresh the inventory and select the model there." };
-
-        var verified = matching[0];
-        var load = await ExecuteLmStudioRawAsync("Load verified LM Studio model", ["load", verified.ModelId], false, true, cancellationToken).ConfigureAwait(false);
-        return new()
+        try
         {
-            OperationId = load.OperationId,
-            Shell = load.Shell,
-            Succeeded = load.Succeeded,
-            ExitCode = load.ExitCode,
-            Status = load.Succeeded ? $"Verified {verified.ModelId} in the active LM Studio inventory and loaded it."
-                : $"Verified {verified.ModelId} in the active LM Studio inventory. Loading failed. Review the provider output.",
-            StandardOutput = load.StandardOutput,
-            StandardError = load.StandardError
-        };
+            RequireConfirmation(userConfirmed);
+            RequireLmStudio(profile);
+            var requested = modelId.Split('@', 2);
+            var repository = requested[0];
+            if (repository.Split('/') is not [var owner, var name] || owner.Length == 0 || name.Length == 0 || owner.StartsWith('-'))
+                return new() { Status = "Enter a full publisher/model identifier from LM Studio's model catalog. Append @quantization to choose a specific variant." };
+
+            var before = await ExecuteLmStudioRawAsync("Verify LM Studio model inventory", ["ls", "--json", "--detailed"], true, false, cancellationToken).ConfigureAwait(false);
+            if (!before.Succeeded)
+                return before;
+            var download = await ExecuteLmStudioRawAsync("Download LM Studio model", ["get", "--yes", modelId], false, true, cancellationToken).ConfigureAwait(false);
+            if (!download.Succeeded)
+                return download;
+
+            var after = await ExecuteLmStudioRawAsync("Verify LM Studio model inventory", ["ls", "--json", "--detailed"], true, false, cancellationToken).ConfigureAwait(false);
+            if (!after.Succeeded)
+                return after;
+
+            var inventory = ReadLmStudioDownloadedModels(after.StandardOutput);
+            var matching = inventory.Where(item => item.ModelId.Equals(modelId, StringComparison.OrdinalIgnoreCase)
+                || item.ProviderPath.Replace('\\', '/').StartsWith($"{repository}/", StringComparison.OrdinalIgnoreCase)
+                    && (requested.Length == 1 || item.Quantization.Equals(requested[1], StringComparison.OrdinalIgnoreCase))).ToArray();
+            if (matching.Length != 1)
+                return new() { Status = "The download finished, but LocalGPT could not identify the exact model in My Models. Refresh the inventory and select the model there." };
+
+            var verified = matching[0];
+            var load = await ExecuteLmStudioRawAsync("Load verified LM Studio model", ["load", verified.ModelId], false, true, cancellationToken).ConfigureAwait(false);
+            return new()
+            {
+                OperationId = load.OperationId,
+                Shell = load.Shell,
+                Succeeded = load.Succeeded,
+                ExitCode = load.ExitCode,
+                Status = load.Succeeded ? $"Verified {verified.ModelId} in the active LM Studio inventory and loaded it."
+                    : $"Verified {verified.ModelId} in the active LM Studio inventory. Loading failed. Review the provider output.",
+                StandardOutput = load.StandardOutput,
+                StandardError = load.StandardError
+            };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ProviderRuntimeManagementService.DownloadLmStudioModelAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task<(bool Running, int? Port)?> ReadLmStudioServerStatusAsync(CancellationToken cancellationToken)
     {
-        var result = await ExecuteLmStudioRawAsync("Check LM Studio server", ["server", "status", "--json", "--quiet"], true, false, cancellationToken).ConfigureAwait(false);
-        if (!result.Succeeded)
-            return null;
         try
         {
-            using var status = JsonDocument.Parse(result.StandardOutput);
-            if (status.RootElement.ValueKind != JsonValueKind.Object
-                || !status.RootElement.TryGetProperty("running", out var running)
-                || running.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            var result = await ExecuteLmStudioRawAsync("Check LM Studio server", ["server", "status", "--json", "--quiet"], true, false, cancellationToken).ConfigureAwait(false);
+            if (!result.Succeeded)
                 return null;
-            return (running.GetBoolean(), GetInt32(status.RootElement, "port"));
+            try
+            {
+                using var status = JsonDocument.Parse(result.StandardOutput);
+                if (status.RootElement.ValueKind != JsonValueKind.Object
+                    || !status.RootElement.TryGetProperty("running", out var running)
+                    || running.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    return null;
+                return (running.GetBoolean(), GetInt32(status.RootElement, "port"));
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
         }
-        catch (JsonException)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            return null;
+            logger.LogError("ProviderRuntimeManagementService.ReadLmStudioServerStatusAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
@@ -905,55 +921,63 @@ public sealed class ProviderRuntimeManagementService(
     /// <returns>The provider model management result produced by the operation.</returns>
     private ProviderModelManagementResult DeleteOllamaModelFromLocalStore(string modelId, string savedDirectory)
     {
-        var storeRoot = ResolvePhysicalDirectoryPath(savedDirectory);
-        if (string.IsNullOrWhiteSpace(storeRoot))
-            return new ProviderModelManagementResult { Succeeded = false, Message = "Ollama is offline and LocalGPT could not resolve one authoritative local model store, so no files were changed." };
-        var manifestsRoot = Path.Combine(storeRoot, "manifests");
-        if (!Directory.Exists(manifestsRoot))
-            return new ProviderModelManagementResult { Succeeded = false, Message = "Ollama is offline and the effective local model store contains no readable manifest catalog, so no files were changed." };
-
-        var manifests = Directory.EnumerateFiles(manifestsRoot, "*", SearchOption.AllDirectories).Take(MaximumManifestReferenceScan + 2).ToList();
-        if (manifests.Count > MaximumManifestReferenceScan)
-            return new ProviderModelManagementResult { Succeeded = false, Message = "The local Ollama manifest catalog is larger than the bounded safety scan. Start Ollama and use its delete API instead; no files were changed." };
-        var target = manifests.Where(path => OllamaIdsEqual(BuildOllamaModelId(manifestsRoot, path), modelId)).ToList();
-        if (target.Count == 0)
-            return new ProviderModelManagementResult { Succeeded = false, Message = "The requested model was not found as an exact manifest in the effective local Ollama store; no files were changed." };
-        if (target.Count > 1)
-            return new ProviderModelManagementResult { Succeeded = false, Message = "More than one local manifest matches this model identifier. Start Ollama and use its delete API to avoid deleting an ambiguous registry entry; no files were changed." };
-        if (!TryReadManifestDigests(target[0], out var targetDigests))
-            return new ProviderModelManagementResult { Succeeded = false, Message = "The target Ollama manifest could not be read safely; no files were changed." };
-
-        var retainedDigests = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var retainedReadable = true;
-        foreach (var manifest in manifests.Where(path => !PathsEqual(path, target[0])))
+        try
         {
-            if (!TryReadManifestDigests(manifest, out var digests))
+            var storeRoot = ResolvePhysicalDirectoryPath(savedDirectory);
+            if (string.IsNullOrWhiteSpace(storeRoot))
+                return new ProviderModelManagementResult { Succeeded = false, Message = "Ollama is offline and LocalGPT could not resolve one authoritative local model store, so no files were changed." };
+            var manifestsRoot = Path.Combine(storeRoot, "manifests");
+            if (!Directory.Exists(manifestsRoot))
+                return new ProviderModelManagementResult { Succeeded = false, Message = "Ollama is offline and the effective local model store contains no readable manifest catalog, so no files were changed." };
+
+            var manifests = Directory.EnumerateFiles(manifestsRoot, "*", SearchOption.AllDirectories).Take(MaximumManifestReferenceScan + 2).ToList();
+            if (manifests.Count > MaximumManifestReferenceScan)
+                return new ProviderModelManagementResult { Succeeded = false, Message = "The local Ollama manifest catalog is larger than the bounded safety scan. Start Ollama and use its delete API instead; no files were changed." };
+            var target = manifests.Where(path => OllamaIdsEqual(BuildOllamaModelId(manifestsRoot, path), modelId)).ToList();
+            if (target.Count == 0)
+                return new ProviderModelManagementResult { Succeeded = false, Message = "The requested model was not found as an exact manifest in the effective local Ollama store; no files were changed." };
+            if (target.Count > 1)
+                return new ProviderModelManagementResult { Succeeded = false, Message = "More than one local manifest matches this model identifier. Start Ollama and use its delete API to avoid deleting an ambiguous registry entry; no files were changed." };
+            if (!TryReadManifestDigests(target[0], out var targetDigests))
+                return new ProviderModelManagementResult { Succeeded = false, Message = "The target Ollama manifest could not be read safely; no files were changed." };
+
+            var retainedDigests = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var retainedReadable = true;
+            foreach (var manifest in manifests.Where(path => !PathsEqual(path, target[0])))
             {
-                retainedReadable = false;
-                break;
+                if (!TryReadManifestDigests(manifest, out var digests))
+                {
+                    retainedReadable = false;
+                    break;
+                }
+                retainedDigests.UnionWith(digests);
             }
-            retainedDigests.UnionWith(digests);
-        }
 
-        File.Delete(target[0]);
-        var deletedBlobs = 0;
-        if (retainedReadable)
-        {
-            foreach (var digest in targetDigests.Where(digest => !retainedDigests.Contains(digest)))
+            File.Delete(target[0]);
+            var deletedBlobs = 0;
+            if (retainedReadable)
             {
-                var blob = GetOllamaBlobPath(storeRoot, digest);
-                if (!File.Exists(blob)) continue;
-                try { File.Delete(blob); deletedBlobs++; } catch (Exception exception) { logger.LogWarning(exception, "An unreferenced Ollama blob could not be removed after its manifest was deleted; path omitted."); }
+                foreach (var digest in targetDigests.Where(digest => !retainedDigests.Contains(digest)))
+                {
+                    var blob = GetOllamaBlobPath(storeRoot, digest);
+                    if (!File.Exists(blob)) continue;
+                    try { File.Delete(blob); deletedBlobs++; } catch (Exception exception) { logger.LogWarning(exception, "An unreferenced Ollama blob could not be removed after its manifest was deleted; path omitted."); }
+                }
             }
+            PruneEmptyManifestDirectories(Path.GetDirectoryName(target[0]), manifestsRoot);
+            return new ProviderModelManagementResult
+            {
+                Succeeded = true,
+                Message = retainedReadable
+                    ? $"Removed the local Ollama manifest and {deletedBlobs} unreferenced blob file(s) from the effective model store."
+                    : "Removed the local Ollama manifest. Blob cleanup was skipped because at least one retained manifest could not be read safely."
+            };
         }
-        PruneEmptyManifestDirectories(Path.GetDirectoryName(target[0]), manifestsRoot);
-        return new ProviderModelManagementResult
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            Succeeded = true,
-            Message = retainedReadable
-                ? $"Removed the local Ollama manifest and {deletedBlobs} unreferenced blob file(s) from the effective model store."
-                : "Removed the local Ollama manifest. Blob cleanup was skipped because at least one retained manifest could not be read safely."
-        };
+            logger.LogError("ProviderRuntimeManagementService.DeleteOllamaModelFromLocalStore failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Compares Ollama identifiers while treating an omitted tag as the provider's conventional latest tag.</summary>

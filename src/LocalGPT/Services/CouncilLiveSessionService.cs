@@ -253,10 +253,18 @@ public sealed class CouncilLiveSessionService(
     /// <summary>Projects task state without copying model streams.</summary>
     public IReadOnlyList<CouncilTaskProgress> GetTaskProgress(Guid runId)
     {
-        if (!sessions.TryGetValue(runId, out var state)) return [];
-        lock (state.SyncRoot)
-            return state.ParticipantActivities.Values.OrderBy(item => item.StartedAtUtc)
-                .ThenBy(item => item.ActivityKey, StringComparer.Ordinal).Select(item => item.Progress()).ToArray();
+        try
+        {
+            if (!sessions.TryGetValue(runId, out var state)) return [];
+            lock (state.SyncRoot)
+                return state.ParticipantActivities.Values.OrderBy(item => item.StartedAtUtc)
+                    .ThenBy(item => item.ActivityKey, StringComparer.Ordinal).Select(item => item.Progress()).ToArray();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("CouncilLiveSessionService.GetTaskProgress failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -980,34 +988,42 @@ public sealed class CouncilLiveSessionService(
     /// <param name="state">State value supplied to the council live session operation and used when producing its result.</param>
     private void ScheduleChanged(CouncilLiveSessionState state)
     {
-        if (Interlocked.Exchange(ref state.NotificationScheduled, 1) != 0)
-            return;
-
-        taskRunner.Run(nameof(CouncilLiveSessionService), nameof(ScheduleChanged), async cancellationToken =>
+        try
         {
-            try
+            if (Interlocked.Exchange(ref state.NotificationScheduled, 1) != 0)
+                return;
+
+            taskRunner.Run(nameof(CouncilLiveSessionService), nameof(ScheduleChanged), async cancellationToken =>
             {
-                await Task.Delay(350, cancellationToken).ConfigureAwait(false);
-                Interlocked.Exchange(ref state.NotificationScheduled, 0);
-                var listeners = Changed?.GetInvocationList().Cast<Action<Guid>>().ToArray() ?? [];
-                foreach (var listener in listeners)
+                try
                 {
-                    try
+                    await Task.Delay(350, cancellationToken).ConfigureAwait(false);
+                    Interlocked.Exchange(ref state.NotificationScheduled, 0);
+                    var listeners = Changed?.GetInvocationList().Cast<Action<Guid>>().ToArray() ?? [];
+                    foreach (var listener in listeners)
                     {
-                        listener(state.RunId);
-                    }
-                    catch (Exception ex)
-                    {
-                        logger.LogWarning(ex, "A live Council session listener failed for run {RunId}; remaining listeners will still be notified.", state.RunId);
+                        try
+                        {
+                            listener(state.RunId);
+                        }
+                        catch (Exception ex)
+                        {
+                            logger.LogWarning(ex, "A live Council session listener failed for run {RunId}; remaining listeners will still be notified.", state.RunId);
+                        }
                     }
                 }
-            }
-            catch (Exception ex)
-            {
-                Interlocked.Exchange(ref state.NotificationScheduled, 0);
-                logger.LogWarning(ex, "Could not publish a live Council session change notification for run {RunId}.", state.RunId);
-            }
-        });
+                catch (Exception ex)
+                {
+                    Interlocked.Exchange(ref state.NotificationScheduled, 0);
+                    logger.LogWarning(ex, "Could not publish a live Council session change notification for run {RunId}.", state.RunId);
+                }
+            });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("CouncilLiveSessionService.ScheduleChanged failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
 }

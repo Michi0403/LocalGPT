@@ -124,7 +124,7 @@ public sealed partial class MultiModelCouncilService
                 var alternativeRouteObserved = false;
                 var planAttempts = Math.Max(1, policy.MaximumPlanAttempts);
                 var measurement = planStep.Role == generateStep.Role && result.RouteNeutralRoles.Contains(planStep.Role)
-                    ? new SourcePlanningAttempts(team.Key, planStep.Role) : null;
+                    ? new SourcePlanningAttempts(logger, team.Key, planStep.Role) : null;
                 var manifestRecoveryGuidance = string.Empty;
                 var uncertainBegin = false;
                 for (var attempt = 0; attempt < planAttempts + (policy.EnableManifestRecovery ? 1 : 0); attempt++)
@@ -273,7 +273,7 @@ public sealed partial class MultiModelCouncilService
                             neuralPolicies.ObserveDraftProject(request, result, team.Key, progress);
                             if (inserted && attempt == 0 && replies.Count == 1 && planStep.Role == generateStep.Role &&
                                 result.RouteNeutralRoles.Contains(planStep.Role) && request.IncludeMemory && request.SaveToMemory)
-                                authoring = new SourceDraftAttempts(progress, reply);
+                                authoring = new SourceDraftAttempts(logger, progress, reply);
                             break;
                         }
                         uncertainBegin = true; // Success without persisted state is not a safe replay signal.
@@ -618,33 +618,57 @@ public sealed partial class MultiModelCouncilService
                 // Corrective work can name only actual manifest paths and actual compiler diagnostics.
                 var repairer = curatorRoutes.OrderByDescending(model => modelRoutes.TryGetValue(model, out var road) ? road.EffectiveMaxContextTokens : maxContextTokens).First();
                 var repairPrompt = policy.RepairPrompt + "\n" + JsonSerializer.Serialize(new { progress.CompletedFiles, BuildEvidence = buildEvidence });
-                var repairReplies = await RunFileWorkPhaseAsync(result, request, curateStep, baseUri, routes, [repairer], round++,
-                    $"{curateStep.Phase} · build repair {generation + 1}", _ => repairPrompt, modelRoutes, maxParallelModels,
-                    keepAlive, ollamaNumGpu, maxContextTokens, modelTimeoutSeconds, null, cancellationToken, team: team, contributors: reviewers).ConfigureAwait(false);
-                var repairReply = repairReplies.LastOrDefault(step => string.IsNullOrWhiteSpace(step.Error));
-                if (repairReply is null) break;
-                Dictionary<string, string> repair;
-                try
+                Dictionary<string, string>? repair = null;
+                // A formatting retry consumes one of the configured repair generations. Never replay a draft write.
+                while (generation < policy.MaximumRepairGenerations)
                 {
-                    repair = ReadFileWorkJson<Dictionary<string, string>>(ReadFileWorkAnswer(repairReply));
-                }
-                catch (JsonException exception)
-                {
-                    // An unusable repair answer ends the repair attempts like an empty one; the persisted draft,
-                    // approvals and build evidence stay authoritative instead of aborting the whole file work.
+                    var repairReplies = await RunFileWorkPhaseAsync(result, request, curateStep, baseUri, routes, [repairer], round++,
+                        $"{curateStep.Phase} · build repair {generation + 1}", _ => repairPrompt, modelRoutes, maxParallelModels,
+                        keepAlive, ollamaNumGpu, maxContextTokens, modelTimeoutSeconds, null, cancellationToken, team: team, contributors: reviewers).ConfigureAwait(false);
+                    var repairReply = repairReplies.LastOrDefault(step => string.IsNullOrWhiteSpace(step.Error));
+                    if (repairReply is null) break;
+                    bool unwrapped;
+                    try
+                    {
+                        var proposal = ReadFileWorkJson<Dictionary<string, JsonElement>>(ReadFileWorkAnswer(repairReply));
+                        repair = new ModelInputNurse(logger).WorkOrders(proposal, out unwrapped);
+                    }
+                    catch (JsonException)
+                    {
+                        repairReply.InputFeedback = [.. repairReply.InputFeedback, "InvalidWorkOrders"];
+                        await learningCandidates.ObserveAsync(request, result, repairReply, "StructuredResponse",
+                            "council.source-repair.schema", false, cancellationToken).ConfigureAwait(false);
+                        var guidance = new ModelInputException().Message;
+                        var decision = await ReportCouncilHelpAsync(result, round, curateStep.Phase, new AiHelpAttemptReport
+                        {
+                            TaskId = $"council:{result.RunId:N}:repair:{progress.ReviewId:N}", AttemptId = Guid.NewGuid(),
+                            CouncilRunId = result.RunId, Task = "Prepare source repair work orders",
+                            Action = "Validate repair proposal", Status = "failed",
+                            Error = new AiHelpFailureEvidence { Code = "InvalidWorkOrders", Source = "validator", Message = guidance }
+                        }, cancellationToken).ConfigureAwait(false);
+                        logger.LogWarning("Council {RunId} rejected an unusable work order before changing the draft.", result.RunId);
+                        var notice = $"LocalGPT Nurse · {repairReply.ModelName} · {guidance}";
+                        result.Warnings.Add(notice);
+                        request.ProgressMessage?.Invoke(notice);
+                        request.StreamUpdate?.Invoke("\n\n> " + System.Net.WebUtility.HtmlEncode(notice) + "\n\n");
+                        if (decision.Type is not ("try_alternative" or "retry_with_guidance") ||
+                            generation + 1 >= policy.MaximumRepairGenerations ||
+                            (await deferredDxAiInvocations.GetForRunAsync(result.RunId, cancellationToken).ConfigureAwait(false)).Count != 0)
+                            break;
+                        generation++;
+                        repairPrompt += "\n" + guidance;
+                        continue;
+                    }
+                    if (unwrapped)
+                    {
+                        repairReply.InputFeedback = [.. repairReply.InputFeedback, "RepairsEnvelope"];
+                        result.Warnings.Add($"LocalGPT Nurse · {repairReply.ModelName} · Removed an extra repairs envelope.");
+                    }
                     await learningCandidates.ObserveAsync(request, result, repairReply, "StructuredResponse",
-                        "council.source-repair.schema", false, cancellationToken).ConfigureAwait(false);
-                    logger.LogWarning(exception, "Council {RunId} build repair answer was not a path-to-work-order JSON object.", result.RunId);
-                    var notice = runtimePolicy.GetString("CouncilFileWorkIncompleteNotice") + "\n" + exception.Message;
-                    result.Warnings.Add(notice);
-                    request.ProgressMessage?.Invoke(notice);
-                    request.StreamUpdate?.Invoke("\n\n> " + System.Net.WebUtility.HtmlEncode(notice) + "\n\n");
+                        "council.source-repair.schema", !unwrapped, cancellationToken).ConfigureAwait(false);
                     break;
                 }
-                var repairSchemaValid = repair.Count > 0 && repair.Values.All(value => !string.IsNullOrWhiteSpace(value));
-                await learningCandidates.ObserveAsync(request, result, repairReply, "StructuredResponse",
-                    "council.source-repair.schema", repairSchemaValid, cancellationToken).ConfigureAwait(false);
-                if (!repairSchemaValid ||
+                if (repair is null ||
                     progress.CompletedFiles.Count + repair.Keys.Count(path => !progress.CompletedFiles.ContainsKey(path)) > Math.Max(1, policy.MaximumManifestFiles)) break;
                 var reopened = await InvokeFileWorkFunctionAsync(result, request, round, generateStep.Phase, "codegen.review.create",
                     new { draftOperation = "repair", draftRepairReviewId = progress.ReviewId,
@@ -812,7 +836,12 @@ public sealed partial class MultiModelCouncilService
             value = string.Join("\n", lines[(fences[0] + 1)..fences[1]]).Trim();
             return JsonSerializer.Deserialize<T>(value, options) ?? throw new JsonException("Missing structured work response.");
         }
-        catch (Exception exception) { logger.LogDebug(exception, "Council file contract JSON was invalid."); throw; }
+        catch (JsonException) { logger.LogDebug("Council file contract JSON was invalid."); throw; }
+        catch (Exception failure) when (failure is not OperationCanceledException)
+        {
+            logger.LogError("Reading the file contract failed ({FailureType}).", failure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Invokes the registered gateway under the current Council identity and records the actual result.</summary>

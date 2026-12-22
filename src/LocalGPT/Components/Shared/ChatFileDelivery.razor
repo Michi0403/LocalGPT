@@ -180,64 +180,123 @@
     private Guid? chosenId;
     private void ChangePeer()
     {
-        chosenId = null;
-        ReadTargets();
+        try
+        {
+            chosenId = null;
+            ReadTargets();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ChatFileDelivery.ChangePeer failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void ReadTargets()
     {
-        targets = ConversationId is Guid conversation && receivers.Contains(receiver) ? Delivery.Targets(receiver, conversation) : null;
-        if (targets?.Any(t => t.Id == chosenId) != true) chosenId = targets?.Length == 1 ? targets[0].Id : null;
+        try
+        {
+            targets = ConversationId is Guid conversation && receivers.Contains(receiver) ? Delivery.Targets(receiver, conversation) : null;
+            if (targets?.Any(t => t.Id == chosenId) != true) chosenId = targets?.Length == 1 ? targets[0].Id : null;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ChatFileDelivery.ReadTargets failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
     private (Guid?, Guid?, bool) loaded;
     private bool CanSend => (targets == null || chosenId.HasValue) && !busy && !submitted && receivers.Contains(receiver) && formats.ContainsKey(format) &&
         !string.IsNullOrWhiteSpace(title) && !string.IsNullOrWhiteSpace(body);
-    private string Label(string kind) => formats.GetValueOrDefault(kind, kind);
+    private string Label(string kind)
+    {
+        try
+        {
+            return formats.GetValueOrDefault(kind, kind);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ChatFileDelivery.Label failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>Review a specific single-model reply without sending it.</summary>
     public void Review(string value)
     {
-        markdown = false;
-        (title, body) = Delivery.Draft(value);
-        editing = true;
-        submitted = false;
-        note = "";
-        Receivers();
-        StateHasChanged();
+        try
+        {
+            markdown = false;
+            (title, body) = Delivery.Draft(value);
+            editing = true;
+            submitted = false;
+            note = "";
+            Receivers();
+            StateHasChanged();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ChatFileDelivery.Review failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Open a separate review step before sending extracted text to the selected publication.</summary>
     public void ReviewStory(string text)
     {
-        var append = editing && markdown && format == "text" && !string.IsNullOrWhiteSpace(body);
-        if (!append) title = "Reviewed Story";
-        body = append ? body + Environment.NewLine + Environment.NewLine + text : text;
-        format = "text";
-        editing = markdown = true;
-        submitted = false;
-        note = "Check your text and choose the publication. Only the reviewed draft will be sent.";
-        Receivers();
-        StateHasChanged();
+        try
+        {
+            var append = editing && markdown && format == "text" && !string.IsNullOrWhiteSpace(body);
+            if (!append) title = "Reviewed Story";
+            body = append ? body + Environment.NewLine + Environment.NewLine + text : text;
+            format = "text";
+            editing = markdown = true;
+            submitted = false;
+            note = "Check your text and choose the publication. Only the reviewed draft will be sent.";
+            Receivers();
+            StateHasChanged();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ChatFileDelivery.ReviewStory failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void Receivers()
     {
-        receivers = Delivery.Publishers();
-        if (!receivers.Contains(receiver)) receiver = receivers.Length == 1 ? receivers[0] : "";
-        ReadTargets();
+        try
+        {
+            receivers = Delivery.Publishers();
+            if (!receivers.Contains(receiver)) receiver = receivers.Length == 1 ? receivers[0] : "";
+            ReadTargets();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ChatFileDelivery.Receivers failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <inheritdoc />
     protected override async Task OnParametersSetAsync()
     {
-        if (loaded == (RunId, ConversationId, Running)) return;
-        loaded = (RunId, ConversationId, Running);
-        submitted = editing = markdown = false;
-        localCopy = copyTitle = copyBody = guidance = note = title = body = answer = "";
-        format = "pdf";
-        outputs = [];
-        links = [];
-        if (!Running && RunId != null) await ReloadAsync();
+        try
+        {
+            if (loaded == (RunId, ConversationId, Running)) return;
+            loaded = (RunId, ConversationId, Running);
+            submitted = editing = markdown = false;
+            localCopy = copyTitle = copyBody = guidance = note = title = body = answer = "";
+            format = "pdf";
+            outputs = [];
+            links = [];
+            if (!Running && RunId != null) await ReloadAsync();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ChatFileDelivery.OnParametersSetAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Refresh receipt status after a late file return.</summary>
@@ -321,5 +380,15 @@
     }
 
     /// <inheritdoc />
-    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+    public void Dispose() {
+        try
+        {
+            lifetime.Cancel(); lifetime.Dispose();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ChatFileDelivery.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

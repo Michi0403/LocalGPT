@@ -284,9 +284,19 @@ public sealed class ArtifactBuildExecutor(
     }
 
     /// <summary>Recognizes the existing .NET compiler registration only for legacy .NET builds.</summary>
-    private bool IsDotNetCompiler(ProjectCompilerInstallation item) =>
-        string.Equals(item.Language, "DotNet", StringComparison.OrdinalIgnoreCase) ||
+    private bool IsDotNetCompiler(ProjectCompilerInstallation item)
+    {
+        try
+        {
+            return string.Equals(item.Language, "DotNet", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(item.KnowledgeProfileKey, "dotnet-sdk", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ArtifactBuildExecutor.IsDotNetCompiler failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Normalizes directory for <see cref="ArtifactBuildExecutor"/>, keeping the operation consistent with the state and invariants of the surrounding artifact build executor workflow.

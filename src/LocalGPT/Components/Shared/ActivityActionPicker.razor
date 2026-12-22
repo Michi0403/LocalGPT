@@ -59,6 +59,7 @@
 </div>
 
 @code {
+    /// <summary>Receives the activity draft whose action is being edited.</summary>
     [Parameter, EditorRequired] public CouncilActivityPlan Draft { get; set; } = default!;
     private sealed record Checkpoint(string Id, string Revision, string Label);
     private List<Checkpoint> catalog = [];
@@ -85,20 +86,44 @@
 
     private void SetCheckpoint(Checkpoint? item)
     {
-        Draft.CheckpointId = item?.Id ?? "";
-        Draft.CheckpointRevision = item?.Revision ?? "";
+        try
+        {
+            Draft.CheckpointId = item?.Id ?? "";
+            Draft.CheckpointRevision = item?.Revision ?? "";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ActivityActionPicker.SetCheckpoint failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void SetFunction(DxaichatFunctionInfo? item)
     {
-        Draft.Function = item?.Name ?? "";
-        Draft.SchemaHash = item?.ParameterSchemaSha256 ?? "";
+        try
+        {
+            Draft.Function = item?.Name ?? "";
+            Draft.SchemaHash = item?.ParameterSchemaSha256 ?? "";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ActivityActionPicker.SetFunction failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void SetEndpoint(ScheduledEndpoint? item)
     {
-        Draft.PeerId = item?.PeerId ?? "";
-        Draft.CapabilityKey = item?.Capability ?? "";
-        Draft.SchemaHash = item?.SchemaHash ?? "";
+        try
+        {
+            Draft.PeerId = item?.PeerId ?? "";
+            Draft.CapabilityKey = item?.Capability ?? "";
+            Draft.SchemaHash = item?.SchemaHash ?? "";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ActivityActionPicker.SetEndpoint failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

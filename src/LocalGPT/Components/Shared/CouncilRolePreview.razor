@@ -112,6 +112,7 @@
     </BodyContentTemplate>
 </DxPopup>
 @code {
+    /// <summary>Identifies the team whose role assignments are previewed.</summary>
     [Parameter] public OrganicCouncilTeamDefinition? Team { get; set; }
     [Parameter] public IReadOnlyList<ProviderModelReference> Routes { get; set; } = [];
     [Parameter] public bool Editable { get; set; }
@@ -120,50 +121,103 @@
     private int previous;
     private readonly CancellationTokenSource lifetime = new();
     private bool visible, consent, busy, showAll;
-    private Task ReferenceChanged() => Changed.InvokeAsync();
+    private Task ReferenceChanged()
+    {
+        try
+        {
+            return Changed.InvokeAsync();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilRolePreview.ReferenceChanged failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     private string status = "", platform = "";
     private string[] platforms = [];
 
     protected override void OnParametersSet()
     {
-        if (previous == Request) return;
-        previous = Request;
-        if (Team is not null) Show();
+        try
+        {
+            if (previous == Request) return;
+            previous = Request;
+            if (Team is not null) Show();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilRolePreview.OnParametersSet failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void Show()
     {
-        platforms = Evidence.EvidencePlatforms();
-        platform = platforms.FirstOrDefault(x => x == platform) ?? platforms.FirstOrDefault() ?? "";
-        status = "Only exact model tags and matching role names are compared. Review the checkpoint, tools and available memory separately.";
-        visible = true;
+        try
+        {
+            platforms = Evidence.EvidencePlatforms();
+            platform = platforms.FirstOrDefault(x => x == platform) ?? platforms.FirstOrDefault() ?? "";
+            status = "Only exact model tags and matching role names are compared. Review the checkpoint, tools and available memory separately.";
+            visible = true;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilRolePreview.Show failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task RefreshAsync()
     {
-        if (!consent || busy) return;
-        busy = true;
         try
         {
-            status = await Evidence.RefreshGridAsync(lifetime.Token);
-            platforms = Evidence.EvidencePlatforms();
-            if (!platforms.Any(x => x == platform)) platform = platforms.FirstOrDefault() ?? "";
+            if (!consent || busy) return;
+            busy = true;
+            try
+            {
+                status = await Evidence.RefreshGridAsync(lifetime.Token);
+                platforms = Evidence.EvidencePlatforms();
+                if (!platforms.Any(x => x == platform)) platform = platforms.FirstOrDefault() ?? "";
+            }
+            catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+            finally { busy = consent = false; }
         }
-        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-        finally { busy = consent = false; }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilRolePreview.RefreshAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task AddAsync(OrganicCouncilRoleDefinition role, ProviderModelReference model)
     {
-        if (!Editable || Team is null || !Team.Roles.Any(r => r == role) ||
-            !Evidence.RoleEvidence(Team.Key, role, platform, Routes).Any(row => row.Model.SelectionKey == model.SelectionKey &&
-              row.Eligible && !row.Assigned && row.Graded > 0)) return;
-        role.AssignedModelKeys.Add(model.SelectionKey);
-        if (role.AiSelectionMode != CouncilRoleAiSelectionMode.AssignedModelsRandomRange)
-            role.AiSelectionMode = CouncilRoleAiSelectionMode.AssignedModels;
-        status = $"Added {model.ModelName} to the exact pool for {role.Role}. Review selection limits and save the team to persist.";
-        await Changed.InvokeAsync();
+        try
+        {
+            if (!Editable || Team is null || !Team.Roles.Any(r => r == role) ||
+                !Evidence.RoleEvidence(Team.Key, role, platform, Routes).Any(row => row.Model.SelectionKey == model.SelectionKey &&
+                  row.Eligible && !row.Assigned && row.Graded > 0)) return;
+            role.AssignedModelKeys.Add(model.SelectionKey);
+            if (role.AiSelectionMode != CouncilRoleAiSelectionMode.AssignedModelsRandomRange)
+                role.AiSelectionMode = CouncilRoleAiSelectionMode.AssignedModels;
+            status = $"Added {model.ModelName} to the exact pool for {role.Role}. Review selection limits and save the team to persist.";
+            await Changed.InvokeAsync();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilRolePreview.AddAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+    public void Dispose() {
+        try
+        {
+            lifetime.Cancel(); lifetime.Dispose();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilRolePreview.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

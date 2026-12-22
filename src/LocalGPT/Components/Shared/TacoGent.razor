@@ -95,15 +95,24 @@
 </div>
 
 @code {
+    /// <summary>Estimates character capacity from the browser context budget.</summary>
     private string CharactersPerToken { get; set; } = "3.2";
     private int MaximumOutput { get; set; }
     private int Margin { get; set; }
 
     protected override void OnInitialized()
     {
-        var limits = CouncilRuntime.BrowserReplyPolicy(Logger);
-        CharactersPerToken = limits.CharactersPerToken.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        MaximumOutput = limits.MaximumOutputTokens;
-        Margin = limits.Margin;
+        try
+        {
+            var limits = CouncilRuntime.BrowserReplyPolicy(Logger);
+            CharactersPerToken = limits.CharactersPerToken.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            MaximumOutput = limits.MaximumOutputTokens;
+            Margin = limits.Margin;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoGent.OnInitialized failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

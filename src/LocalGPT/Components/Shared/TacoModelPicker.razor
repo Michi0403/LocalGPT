@@ -141,6 +141,7 @@
 </div>
 
 @code {
+    /// <summary>Limits the model picker to browser storage actions when enabled.</summary>
     [Parameter] public bool StorageOnly { get; set; }
 
     private static readonly BrowserHelperModel[] Models =
@@ -153,12 +154,31 @@
     private string searchText = string.Empty;
     private string selectedFile = Models[0].FileName;
     private BrowserHelperModel Selected => Models.FirstOrDefault(model => model.FileName == selectedFile) ?? Models[0];
-    private string Label(string key, string fallback) => Localization.Get($"Companion.Model.{key}", fallback: fallback);
+    private string Label(string key, string fallback)
+    {
+        try
+        {
+            return Localization.Get($"Companion.Model.{key}", fallback: fallback);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoModelPicker.Label failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private void SelectSaved(BrowserHelperModel entry)
     {
-        searchText = string.Empty;
-        selectedFile = entry.FileName;
+        try
+        {
+            searchText = string.Empty;
+            selectedFile = entry.FileName;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoModelPicker.SelectSaved failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -192,26 +212,42 @@
     [JSInvokable]
     public Task UpdateDownloadProgress(int value)
     {
-        percent = Math.Clamp(value, 0, 100);
-        return InvokeAsync(StateHasChanged);
+        try
+        {
+            percent = Math.Clamp(value, 0, 100);
+            return InvokeAsync(StateHasChanged);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TacoModelPicker.UpdateDownloadProgress failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     public async ValueTask DisposeAsync()
     {
-        if (module is null)
-            return;
-
         try
         {
-            await module.InvokeVoidAsync("detachPicker", pickerRoot);
-            await module.DisposeAsync();
+            if (module is null)
+                return;
+
+            try
+            {
+                await module.InvokeVoidAsync("detachPicker", pickerRoot);
+                await module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+            finally
+            {
+                observer?.Dispose();
+            }
         }
-        catch (JSDisconnectedException)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-        }
-        finally
-        {
-            observer?.Dispose();
+            Logger.LogError("TacoModelPicker.DisposeAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 }

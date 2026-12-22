@@ -281,13 +281,21 @@ public partial class Install
 
     private void OpenNewPluginDraft(RuntimePluginDefinition draft)
     {
-        RuntimePluginDraft = draft;
-        RuntimePluginSourceContext = new RuntimePluginSourceEditContext { PluginId = RuntimePluginDraft.Id };
-        RuntimePluginSourceRevisions = [];
-        RuntimePluginSourceFiles = [];
-        RuntimePluginSourceStatus = string.Empty;
-        SyncRuntimePluginEditorFromDraft();
-        RuntimePluginEditorVisible = true;
+        try
+        {
+            RuntimePluginDraft = draft;
+            RuntimePluginSourceContext = new RuntimePluginSourceEditContext { PluginId = RuntimePluginDraft.Id };
+            RuntimePluginSourceRevisions = [];
+            RuntimePluginSourceFiles = [];
+            RuntimePluginSourceStatus = string.Empty;
+            SyncRuntimePluginEditorFromDraft();
+            RuntimePluginEditorVisible = true;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("Install.OpenNewPluginDraft failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Copies a persisted runtime extension into the editor.</summary>

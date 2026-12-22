@@ -71,11 +71,14 @@ internal sealed partial record StockSheet(string Family, string SheetName, strin
 
 internal sealed class StockLedgerReplay
 {
+    /// <summary>Reports failures without recording request or document contents.</summary>
+    private readonly ILogger diagnosticLogger;
     private readonly StockSheet[] sheets;
     private readonly Dictionary<(int Case, string Finding), int> counts = [];
 
-    internal StockLedgerReplay(StockLedger ledger, NutsBenchmarkScenario scenario)
+    internal StockLedgerReplay(ILogger diagnosticLogger, StockLedger ledger, NutsBenchmarkScenario scenario)
     {
+        this.diagnosticLogger = diagnosticLogger;
         if (scenario.HeldOut || ledger.Cases is not { Length: > 0 } || ledger.Cases.Length != scenario.Cases.Count)
             throw new InvalidDataException("Stock ledger diagnostics require a matching calibration scenario.");
         sheets = ledger.Cases;
@@ -89,16 +92,32 @@ internal sealed class StockLedgerReplay
 
     internal void Record(int index, JsonElement workbook, bool exact)
     {
-        var finding = sheets[index].Diagnose(workbook);
-        if ((finding == "matched") != exact)
-            throw new InvalidDataException("The independent movement check and the saved score disagree.");
-        counts[(index, finding)] = counts.GetValueOrDefault((index, finding)) + 1;
+        try
+        {
+            var finding = sheets[index].Diagnose(workbook);
+            if ((finding == "matched") != exact)
+                throw new InvalidDataException("The independent movement check and the saved score disagree.");
+            counts[(index, finding)] = counts.GetValueOrDefault((index, finding)) + 1;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("StockLedgerReplay.Record failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     internal void Write(TextWriter writer)
     {
-        writer.WriteLine($"Offline stock ledger: {counts.Values.Sum()} reviewable proposals. No repair or dispatch.");
-        foreach (var (key, count) in counts.OrderBy(pair => pair.Key.Case).ThenBy(pair => pair.Key.Finding, StringComparer.Ordinal))
-            writer.WriteLine($"  Case {key.Case + 1}: {key.Finding} {count}");
+        try
+        {
+            writer.WriteLine($"Offline stock ledger: {counts.Values.Sum()} reviewable proposals. No repair or dispatch.");
+            foreach (var (key, count) in counts.OrderBy(pair => pair.Key.Case).ThenBy(pair => pair.Key.Finding, StringComparer.Ordinal))
+                writer.WriteLine($"  Case {key.Case + 1}: {key.Finding} {count}");
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("StockLedgerReplay.Write failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

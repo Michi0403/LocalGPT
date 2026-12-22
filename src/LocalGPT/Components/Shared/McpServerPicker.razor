@@ -67,6 +67,7 @@
     </DxFormLayout>
 </div>
 @code {
+    /// <summary>Labels the MCP server selection for its current scope.</summary>
     [Parameter, EditorRequired] public string Label { get; set; } = "";
     [Parameter, EditorRequired] public McpServerSelection Value { get; set; } = new();
     [Parameter] public EventCallback<McpServerSelection> ValueChanged { get; set; }
@@ -92,20 +93,62 @@
         }
     }
 
-    private Task ChangeAsync(McpAccessMode mode, IEnumerable<string> ids) =>
-        ValueChanged.InvokeAsync(new McpServerSelection
+    private Task ChangeAsync(McpAccessMode mode, IEnumerable<string> ids)
+    {
+        try
+        {
+            return ValueChanged.InvokeAsync(new McpServerSelection
         {
             Mode = mode, Revisions = mode == McpAccessMode.Selected ? ids.ToList() : [],
             AutomaticToolRounds = Value.AutomaticToolRounds, AutomaticToolCalls = Value.AutomaticToolCalls
         });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("McpServerPicker.ChangeAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private string Inherited(int value) => value == 0 ? "Inherit (default unlimited)" : $"Inherit (default {value})";
+    private string Inherited(int value)
+    {
+        try
+        {
+            return value == 0 ? "Inherit (default unlimited)" : $"Inherit (default {value})";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("McpServerPicker.Inherited failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private Task SetLimitsAsync(int? rounds, int? calls) => ValueChanged.InvokeAsync(new McpServerSelection
+    private Task SetLimitsAsync(int? rounds, int? calls)
+    {
+        try
+        {
+            return ValueChanged.InvokeAsync(new McpServerSelection
     {
         Mode = Value.Mode, Revisions = [.. Value.Revisions], AutomaticToolRounds = rounds, AutomaticToolCalls = calls
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("McpServerPicker.SetLimitsAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private Task ToggleAsync(string id, bool include) =>
-        ChangeAsync(McpAccessMode.Selected, include ? Value.Revisions.Append(id).Distinct() : Value.Revisions.Where(r => r != id));
+    private Task ToggleAsync(string id, bool include)
+    {
+        try
+        {
+            return ChangeAsync(McpAccessMode.Selected, include ? Value.Revisions.Append(id).Distinct() : Value.Revisions.Where(r => r != id));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("McpServerPicker.ToggleAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

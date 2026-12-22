@@ -3,7 +3,7 @@ using LocalGPT.BusinessObjects;
 namespace LocalGPT.Services;
 
 /// <summary>Passes typed, non-content facts to the local reviewer for one goal step only.</summary>
-public sealed class CouncilReadReviewService
+public sealed class CouncilReadReviewService(ILogger<CouncilReadReviewService> diagnosticLogger)
 {
     private readonly AsyncLocal<Step?> current = new();
 
@@ -26,25 +26,52 @@ public sealed class CouncilReadReviewService
         }
     }
 
-    internal IDisposable Begin(Guid runId) => current.Value = new Step(runId, current, current.Value);
+    internal IDisposable Begin(Guid runId)
+    {
+        try
+        {
+            return current.Value = new Step(runId, current, current.Value);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("CouncilReadReviewService.Begin failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     // Called only by the built-in handler. Never retain prompts, raw arguments, model lists or arbitrary tool JSON.
     internal void ObserveSetup(Guid? runId, Guid? operation, bool refresh, FirstRunOnboardingStatus status)
     {
-        if (current.Value is not { } step || step.RunId != runId || step.RunId == Guid.Empty ||
-            operation is not Guid id || id == Guid.Empty) return;
-        lock (step.Reads)
+        try
         {
-            if (step.Closed || step.Reads.Count >= 24) return;
-            step.Reads[id] = new(status.DocumentationRoute, refresh, refresh ? status.ObservedModelCount : null);
+            if (current.Value is not { } step || step.RunId != runId || step.RunId == Guid.Empty ||
+                operation is not Guid id || id == Guid.Empty) return;
+            lock (step.Reads)
+            {
+                if (step.Closed || step.Reads.Count >= 24) return;
+                step.Reads[id] = new(status.DocumentationRoute, refresh, refresh ? status.ObservedModelCount : null);
+            }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("CouncilReadReviewService.ObserveSetup failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
     internal SetupFacts? ForReviewer(bool local, Guid runId, GoalExecutionEvidence receipt)
     {
-        if (!local || current.Value is not { } step || step.RunId != runId || receipt.CouncilRunId != runId ||
-            !receipt.Succeeded || receipt.Kind != "DispatchedRead" || receipt.Source != "localgpt.onboarding.status" ||
-            receipt.ReadOperationId is not Guid id) return null;
-        lock (step.Reads) return step.Reads.GetValueOrDefault(id);
+        try
+        {
+            if (!local || current.Value is not { } step || step.RunId != runId || receipt.CouncilRunId != runId ||
+                !receipt.Succeeded || receipt.Kind != "DispatchedRead" || receipt.Source != "localgpt.onboarding.status" ||
+                receipt.ReadOperationId is not Guid id) return null;
+            lock (step.Reads) return step.Reads.GetValueOrDefault(id);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("CouncilReadReviewService.ForReviewer failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

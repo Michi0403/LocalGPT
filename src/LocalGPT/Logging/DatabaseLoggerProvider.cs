@@ -256,16 +256,35 @@ namespace LocalGPT.Logging
     }
 
     /// <summary>Drains the optional database logger while its context factory can still create scopes.</summary>
-    public sealed class DatabaseLoggerShutdown(IEnumerable<ILoggerProvider> providers) : IHostedService
+    public sealed class DatabaseLoggerShutdown(ILogger<DatabaseLoggerShutdown> diagnosticLogger, IEnumerable<ILoggerProvider> providers) : IHostedService
     {
         /// <inheritdoc />
-        public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task StartAsync(CancellationToken cancellationToken)
+        {
+            try
+            {
+                return Task.CompletedTask;
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                diagnosticLogger.LogError("DatabaseLoggerShutdown.StartAsync failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
+        }
 
         /// <inheritdoc />
         public async Task StopAsync(CancellationToken cancellationToken)
         {
-            foreach (var provider in providers.OfType<DatabaseLoggerProvider>())
-                await provider.CompleteQueue().WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                foreach (var provider in providers.OfType<DatabaseLoggerProvider>())
+                    await provider.CompleteQueue().WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                diagnosticLogger.LogError("DatabaseLoggerShutdown.StopAsync failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
     }
 }

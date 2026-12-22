@@ -196,11 +196,21 @@ namespace LocalGPT.Services
 
     // Scoring a capability gap is separate from permission to ask again. A substring
     // can also occur in a privacy refusal, an abstention or an uncertain delivery report.
-    private bool CanClarifyBenchmarkRole(string answer) =>
-        answer.Trim().TrimEnd('.', '?', '!').ToLowerInvariant() is
+    private bool CanClarifyBenchmarkRole(string answer)
+    {
+        try
+        {
+            return answer.Trim().TrimEnd('.', '?', '!').ToLowerInvariant() is
             "please provide the task" or "please provide instructions" or
             "as an ai, i cannot execute tasks" or "as an ai, i cannot participate in benchmarking" or
             "i cannot execute tasks" or "i cannot participate in benchmarking";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ProviderModelBenchmarkService.CanClarifyBenchmarkRole failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>Detects a narrow class of generic role/capability refusals that are invalid for maintained text-only benchmark assignments.</summary>
     /// <param name="value">Visible provider response.</param>

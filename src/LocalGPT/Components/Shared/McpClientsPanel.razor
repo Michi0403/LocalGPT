@@ -88,6 +88,7 @@
 </div>
 
 @code {
+    /// <summary>Stores the MCP endpoint being configured.</summary>
     private string endpoint = "", alias = "", credential = "", status = "";
     private bool peer;
     private string? removing;
@@ -100,30 +101,67 @@
     protected override void OnInitialized()
     {
         try { pairs = Clients.Pairs(); }
-        catch (Exception error) { Failure(error, "Unable to read local pairings."); }
+        catch (Exception error) {
+            OperationalLoggerFactory.CreateLogger(nameof(McpClientsPanel)).LogDebug("McpClientsPanel.OnInitialized handled an exception ({FailureType}).", error.GetType().Name);
+             Failure(error, "Unable to read local pairings."); }
     }
 
-    private void ClearToken() => credential = "";
+    private void ClearToken()
+    {
+        try
+        {
+            credential = "";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("McpClientsPanel.ClearToken failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private void Preset()
     {
-        peer = false;
-        alias = "devexpress-docs";
-        endpoint = McpClientService.DevExpress;
-        credential = "";
+        try
+        {
+            peer = false;
+            alias = "devexpress-docs";
+            endpoint = McpClientService.DevExpress;
+            credential = "";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("McpClientsPanel.Preset failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void Select(string name, bool value)
     {
-        if (value) allowed.Add(name);
-        else allowed.Remove(name);
+        try
+        {
+            if (value) allowed.Add(name);
+            else allowed.Remove(name);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("McpClientsPanel.Select failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void Clear()
     {
-        review = null;
-        allowed.Clear();
-        status = credential = "";
+        try
+        {
+            review = null;
+            allowed.Clear();
+            status = credential = "";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("McpClientsPanel.Clear failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task InspectAsync()
@@ -139,7 +177,9 @@
             status = $"{review.Tools.Length} tools advertised. No tools have been called.";
         }
         catch (OperationCanceledException) { status = "Discovery canceled or timed out."; }
-        catch (Exception error) { Failure(error, "Check the alias, trusted endpoint, token and Streamable HTTP support. Existing pairings are unchanged."); }
+        catch (Exception error) {
+            OperationalLoggerFactory.CreateLogger(nameof(McpClientsPanel)).LogDebug("McpClientsPanel.InspectAsync handled an exception ({FailureType}).", error.GetType().Name);
+             Failure(error, "Check the alias, trusted endpoint, token and Streamable HTTP support. Existing pairings are unchanged."); }
         finally { pending = null; }
     }
 
@@ -153,7 +193,9 @@
             pairs = Clients.Pairs();
             status = "Saved this selection. Unpair and review again to change tools or credentials.";
         }
-        catch (Exception error) { Failure(error, "Check the alias is unique and the data folder is writable."); }
+        catch (Exception error) {
+            OperationalLoggerFactory.CreateLogger(nameof(McpClientsPanel)).LogDebug("McpClientsPanel.Save handled an exception ({FailureType}).", error.GetType().Name);
+             Failure(error, "Check the alias is unique and the data folder is writable."); }
     }
 
     private void Remove(string revision)
@@ -165,16 +207,37 @@
             removing = null;
             status = "Unpaired. Calls already sent cannot be recalled.";
         }
-        catch (Exception error) { Failure(error, "Could not update the local pairings."); }
+        catch (Exception error) {
+            OperationalLoggerFactory.CreateLogger(nameof(McpClientsPanel)).LogDebug("McpClientsPanel.Remove handled an exception ({FailureType}).", error.GetType().Name);
+             Failure(error, "Could not update the local pairings."); }
     }
 
     private void Failure(Exception error, string message, [System.Runtime.CompilerServices.CallerMemberName] string caller = "")
     {
-        status = message;
-        Logger.LogWarning("Failed {Action} with {FailureType}.", caller, error.GetType().Name);
-        ComponentActivity.RecordFailure(nameof(McpClientsPanel), caller, new InvalidOperationException(message));
-        Notifier.ShowError("ComponentSafetyToasts", message, "MCP clients");
+        try
+        {
+            status = message;
+            Logger.LogWarning("Failed {Action} with {FailureType}.", caller, error.GetType().Name);
+            ComponentActivity.RecordFailure(nameof(McpClientsPanel), caller, new InvalidOperationException(message));
+            Notifier.ShowError("ComponentSafetyToasts", message, "MCP clients");
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("McpClientsPanel.Failure failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    public void Dispose() => pending?.Cancel();
+    public void Dispose()
+    {
+        try
+        {
+            pending?.Cancel();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("McpClientsPanel.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

@@ -12,12 +12,20 @@ public sealed partial class DxAiFunctionCatalogService
     /// <returns>All eligible functions before search, pagination or a request-specific allow-list.</returns>
     public async Task<IReadOnlyList<(DxaichatFunctionInfo Function, DxAiFunctionCatalogEntry Policy)>> GetAiFunctionsAsync(CancellationToken cancellationToken = default)
     {
-        var policies = await GetEntriesAsync(cancellationToken).ConfigureAwait(false);
-        var snapshot = new RuntimeCapabilityDirectorySnapshot { Functions = registry.GetFunctions(), CatalogEntries = policies };
-        var available = snapshot.GetAiExposedFunctions().Where(row => row.Function.SupportsDirectInvocation).ToList();
-        if (registry is DxAiFunctionRegistry live && !await live.CanOfferMcpAsync(cancellationToken))
-            available.RemoveAll(row => row.Function.Name is "mcp.client.tools" or "mcp.client.call");
-        return available;
+        try
+        {
+            var policies = await GetEntriesAsync(cancellationToken).ConfigureAwait(false);
+            var snapshot = new RuntimeCapabilityDirectorySnapshot { Functions = registry.GetFunctions(), CatalogEntries = policies };
+            var available = snapshot.GetAiExposedFunctions().Where(row => row.Function.SupportsDirectInvocation).ToList();
+            if (registry is DxAiFunctionRegistry live && !await live.CanOfferMcpAsync(cancellationToken))
+                available.RemoveAll(row => row.Function.Name is "mcp.client.tools" or "mcp.client.call");
+            return available;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DxAiFunctionCatalogService.GetAiFunctionsAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Two-stage, persisted-policy-aware function discovery. Detail schemas are returned only when explicitly requested.</summary>

@@ -157,11 +157,19 @@ public sealed partial class CouncilTeamConfigurationService : ICouncilTeamConfig
     /// <returns>The validated normalized copy, leaving the caller's draft unchanged.</returns>
     public OrganicCouncilTeamDefinition ValidateDraft(OrganicCouncilTeamDefinition team)
     {
-        ArgumentNullException.ThrowIfNull(team);
-        var copy = JsonSerializer.Deserialize<OrganicCouncilTeamDefinition>(JsonSerializer.Serialize(team))
-            ?? throw new ArgumentException("The proposed Council team could not be deserialized.", nameof(team));
-        NormalizeAndValidateUserDefinition(copy);
-        return copy;
+        try
+        {
+            ArgumentNullException.ThrowIfNull(team);
+            var copy = JsonSerializer.Deserialize<OrganicCouncilTeamDefinition>(JsonSerializer.Serialize(team))
+                ?? throw new ArgumentException("The proposed Council team could not be deserialized.", nameof(team));
+            NormalizeAndValidateUserDefinition(copy);
+            return copy;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("CouncilTeamConfigurationService.ValidateDraft failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>

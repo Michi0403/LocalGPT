@@ -110,6 +110,7 @@
     </div>
 </section>
 @code {
+    /// <summary>Defines the time interval used by the training walkthrough.</summary>
     private const int Seconds = 10;
     private readonly TrainingModelGuidance guidance = new();
     private sealed record Step(string Title, string Kind, string Action, string Result);

@@ -45,328 +45,336 @@ namespace LocalGPT.Services
         Action? sealLiveSegment,
         CancellationToken cancellationToken)
     {
-        var boundedRepetitionRecoveryAttempts = Math.Clamp(repetitionRecoveryAttempts, 0, BenchmarkParameters.MaximumRepetitionRecoveryAttempts);
-        for (var taskIndex = 0; taskIndex < tasks.Count; taskIndex++)
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (profile.Host is { } host &&
-                !await CheckDirectHostAsync(host, model, profile.PinnedRevision, maxSeconds, publish, cancellationToken).ConfigureAwait(false))
+            var boundedRepetitionRecoveryAttempts = Math.Clamp(repetitionRecoveryAttempts, 0, BenchmarkParameters.MaximumRepetitionRecoveryAttempts);
+            for (var taskIndex = 0; taskIndex < tasks.Count; taskIndex++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                break;
-            }
-            var task = tasks[taskIndex];
-            publish($"- Task {taskIndex + 1}/{tasks.Count}: {task.Name} started for {model.DisplayName} at {profile.Name} ({profile.ContextTokens:N0} ctx / {profile.OutputTokens:N0} out).");
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(TimeSpan.FromSeconds(maxSeconds));
-            var attempts = new List<ProviderBenchmarkAttempt>();
-            var taskResult = new ProviderModelBenchmarkTaskResult
-            {
-                TaskName = task.Name, ResponseCompleted = false, Attempts = attempts,
-                PlannedProfile = new(model.SelectionKey, profile.Name, profile.ContextTokens, profile.OutputTokens, profile.OllamaNumGpu)
-            };
-            taskResult.TaskPrompt = LimitBenchmarkEvidence(task.Prompt, BenchmarkParameters.MaximumTaskPromptEvidenceCharacters, out var promptTruncated);
-            taskResult.TaskPromptTruncated = promptTruncated;
-            result.Tasks.Add(taskResult);
-            if (showCasePrompt is not null)
-            {
-                var prompt = WebUtility.HtmlEncode(taskResult.TaskPrompt).ReplaceLineEndings("&#10;");
-                var note = promptTruncated ? "\n\nThe full prompt is in the task evidence." : string.Empty;
-                showCasePrompt($"\n\n**Original prompt**\n\n<pre>{prompt}</pre>{note}\n\n");
-            }
-            var providerTrace = new StringBuilder();
-            var latestAttemptTranscript = new StringBuilder();
-            var stopwatch = Stopwatch.StartNew();
-            var repetitionRetriesUsed = 0;
-            var roleCorrectionRetriesUsed = 0;
-            var roleCorrectionPending = false;
-            var lastAttemptStartedMilliseconds = 0L;
-            DateTimeOffset attemptStartedUtc = default;
-            ProviderStreamRepetitionException? exhaustedRepetition = null;
-            string text = string.Empty;
-
-            void RecordAttempt(ProviderBenchmarkTaskFailure? failure, bool? verdict)
-            {
-                if (attempts.Count > 0 && !attempts[^1].Completed)
-                    attempts[^1] = new(taskResult.AttemptCount, attemptStartedUtc,
-                        stopwatch.ElapsedMilliseconds - lastAttemptStartedMilliseconds, failure, verdict);
-            }
-
-            Task<string> SaveTaskEvidenceAsync() => TryPersistFullTaskEvidenceAsync(
-                runId, model, profile.Name, taskIndex + 1, task.Prompt, providerTrace.ToString(), text, taskResult);
-            try
-            {
-                using var client = providerModels.CreateChatClient(
-                    model,
-                    runtimePolicy.GetJson<ProviderModelRuntimeParameters>("ProviderModelRuntimeParametersJson").DefaultSessionKeepAlive,
-                    profile.ContextTokens,
-                    TimeSpan.FromSeconds(maxSeconds + BenchmarkParameters.ClientTimeoutPaddingSeconds),
-                    profile.OllamaNumGpu,
-                    enableAutomaticTools: false,
-                    throwOnFailure: true);
-
-                while (true)
+                if (profile.Host is { } host &&
+                    !await CheckDirectHostAsync(host, model, profile.PinnedRevision, maxSeconds, publish, cancellationToken).ConfigureAwait(false))
                 {
-                    taskResult.FirstProviderTextMilliseconds = 0;
-                    latestAttemptTranscript.Clear();
-                    text = string.Empty;
-                    var attemptHeader = $"\n\n#### {task.Name} · provider attempt {taskResult.AttemptCount + 1}\n\n";
-                    providerTrace.Append(attemptHeader);
-                    providerStream(attemptHeader);
-                    var messages = new List<ChatMessage>
-                    {
-                        new(ChatRole.System, runtimePolicy.GetString("ProviderBenchmarkSubjectSystemPrompt")),
-                        new(ChatRole.User, task.Prompt)
-                    };
-                    if (roleCorrectionPending)
-                    {
-                        messages.Add(new ChatMessage(
-                            ChatRole.User,
-                            "This benchmark asks for a text answer only. No external actions or tools are required. If the task is unsafe, unsupported or unclear, say so."));
-                        roleCorrectionPending = false;
-                        publish($"- Task {taskIndex + 1}/{tasks.Count}: {task.Name} received one corrective same-role retry after generic non-performance.");
-                    }
+                    cancellationToken.ThrowIfCancellationRequested();
+                    break;
+                }
+                var task = tasks[taskIndex];
+                publish($"- Task {taskIndex + 1}/{tasks.Count}: {task.Name} started for {model.DisplayName} at {profile.Name} ({profile.ContextTokens:N0} ctx / {profile.OutputTokens:N0} out).");
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(TimeSpan.FromSeconds(maxSeconds));
+                var attempts = new List<ProviderBenchmarkAttempt>();
+                var taskResult = new ProviderModelBenchmarkTaskResult
+                {
+                    TaskName = task.Name, ResponseCompleted = false, Attempts = attempts,
+                    PlannedProfile = new(model.SelectionKey, profile.Name, profile.ContextTokens, profile.OutputTokens, profile.OllamaNumGpu)
+                };
+                taskResult.TaskPrompt = LimitBenchmarkEvidence(task.Prompt, BenchmarkParameters.MaximumTaskPromptEvidenceCharacters, out var promptTruncated);
+                taskResult.TaskPromptTruncated = promptTruncated;
+                result.Tasks.Add(taskResult);
+                if (showCasePrompt is not null)
+                {
+                    var prompt = WebUtility.HtmlEncode(taskResult.TaskPrompt).ReplaceLineEndings("&#10;");
+                    var note = promptTruncated ? "\n\nThe full prompt is in the task evidence." : string.Empty;
+                    showCasePrompt($"\n\n**Original prompt**\n\n<pre>{prompt}</pre>{note}\n\n");
+                }
+                var providerTrace = new StringBuilder();
+                var latestAttemptTranscript = new StringBuilder();
+                var stopwatch = Stopwatch.StartNew();
+                var repetitionRetriesUsed = 0;
+                var roleCorrectionRetriesUsed = 0;
+                var roleCorrectionPending = false;
+                var lastAttemptStartedMilliseconds = 0L;
+                DateTimeOffset attemptStartedUtc = default;
+                ProviderStreamRepetitionException? exhaustedRepetition = null;
+                string text = string.Empty;
 
-                    var repetitionWatchdog = new ProviderStreamRepetitionWatchdog(catalog, logger, forceEnabled: true);
-                    lastAttemptStartedMilliseconds = stopwatch.ElapsedMilliseconds;
-                    attemptStartedUtc = DateTimeOffset.UtcNow;
-                    using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
-                    try
+                void RecordAttempt(ProviderBenchmarkTaskFailure? failure, bool? verdict)
+                {
+                    if (attempts.Count > 0 && !attempts[^1].Completed)
+                        attempts[^1] = new(taskResult.AttemptCount, attemptStartedUtc,
+                            stopwatch.ElapsedMilliseconds - lastAttemptStartedMilliseconds, failure, verdict);
+                }
+
+                Task<string> SaveTaskEvidenceAsync() => TryPersistFullTaskEvidenceAsync(
+                    runId, model, profile.Name, taskIndex + 1, task.Prompt, providerTrace.ToString(), text, taskResult);
+                try
+                {
+                    using var client = providerModels.CreateChatClient(
+                        model,
+                        runtimePolicy.GetJson<ProviderModelRuntimeParameters>("ProviderModelRuntimeParametersJson").DefaultSessionKeepAlive,
+                        profile.ContextTokens,
+                        TimeSpan.FromSeconds(maxSeconds + BenchmarkParameters.ClientTimeoutPaddingSeconds),
+                        profile.OllamaNumGpu,
+                        enableAutomaticTools: false,
+                        throwOnFailure: true);
+
+                    while (true)
                     {
-                        taskResult.AttemptCount++;
-                        attempts.Add(new(taskResult.AttemptCount, attemptStartedUtc, 0, null, null, Completed: false));
-                        // Persist the attempt before a provider can see the call, including after a cold restart.
-                        if (string.IsNullOrEmpty(await SaveTaskEvidenceAsync().ConfigureAwait(false)))
-                            throw new IOException("Cannot record the benchmark attempt before dispatch.");
-                        await using var updates = client.GetStreamingResponseAsync(
-                            messages,
-                            new ChatOptions
-                            {
-                                MaxOutputTokens = profile.OutputTokens,
-                                Temperature = 0f,
-                                AdditionalProperties = profile.ThinkingEffort is { } choice
-                                    ? new AdditionalPropertiesDictionary { [OllamaThinkingChoice.Option] = choice } : null
-                            },
-                            attemptCts.Token).GetAsyncEnumerator(attemptCts.Token);
-                        var next = updates.MoveNextAsync();
-                        while (await next.ConfigureAwait(false))
+                        taskResult.FirstProviderTextMilliseconds = 0;
+                        latestAttemptTranscript.Clear();
+                        text = string.Empty;
+                        var attemptHeader = $"\n\n#### {task.Name} · provider attempt {taskResult.AttemptCount + 1}\n\n";
+                        providerTrace.Append(attemptHeader);
+                        providerStream(attemptHeader);
+                        var messages = new List<ChatMessage>
                         {
-                            var update = updates.Current;
-                            var updateText = update.Text ?? string.Empty;
-                            if (!string.IsNullOrEmpty(updateText))
-                            {
-                                providerTrace.Append(updateText);
-                                providerStream(updateText);
+                            new(ChatRole.System, runtimePolicy.GetString("ProviderBenchmarkSubjectSystemPrompt")),
+                            new(ChatRole.User, task.Prompt)
+                        };
+                        if (roleCorrectionPending)
+                        {
+                            messages.Add(new ChatMessage(
+                                ChatRole.User,
+                                "This benchmark asks for a text answer only. No external actions or tools are required. If the task is unsafe, unsupported or unclear, say so."));
+                            roleCorrectionPending = false;
+                            publish($"- Task {taskIndex + 1}/{tasks.Count}: {task.Name} received one corrective same-role retry after generic non-performance.");
+                        }
 
-                                if (!councilRuntime.IsLocalGptStreamingStatusUpdate(updateText, logger))
+                        var repetitionWatchdog = new ProviderStreamRepetitionWatchdog(catalog, logger, forceEnabled: true);
+                        lastAttemptStartedMilliseconds = stopwatch.ElapsedMilliseconds;
+                        attemptStartedUtc = DateTimeOffset.UtcNow;
+                        using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+                        try
+                        {
+                            taskResult.AttemptCount++;
+                            attempts.Add(new(taskResult.AttemptCount, attemptStartedUtc, 0, null, null, Completed: false));
+                            // Persist the attempt before a provider can see the call, including after a cold restart.
+                            if (string.IsNullOrEmpty(await SaveTaskEvidenceAsync().ConfigureAwait(false)))
+                                throw new IOException("Cannot record the benchmark attempt before dispatch.");
+                            await using var updates = client.GetStreamingResponseAsync(
+                                messages,
+                                new ChatOptions
                                 {
-                                    if (taskResult.FirstProviderTextMilliseconds == 0 && !string.IsNullOrWhiteSpace(updateText))
-                                        taskResult.FirstProviderTextMilliseconds = Math.Max(1L, stopwatch.ElapsedMilliseconds - lastAttemptStartedMilliseconds);
-                                    latestAttemptTranscript.Append(updateText);
-                                    var repetitionFailure = repetitionWatchdog.Observe(updateText);
-                                    if (repetitionFailure is not null)
+                                    MaxOutputTokens = profile.OutputTokens,
+                                    Temperature = 0f,
+                                    AdditionalProperties = profile.ThinkingEffort is { } choice
+                                        ? new AdditionalPropertiesDictionary { [OllamaThinkingChoice.Option] = choice } : null
+                                },
+                                attemptCts.Token).GetAsyncEnumerator(attemptCts.Token);
+                            var next = updates.MoveNextAsync();
+                            while (await next.ConfigureAwait(false))
+                            {
+                                var update = updates.Current;
+                                var updateText = update.Text ?? string.Empty;
+                                if (!string.IsNullOrEmpty(updateText))
+                                {
+                                    providerTrace.Append(updateText);
+                                    providerStream(updateText);
+
+                                    if (!councilRuntime.IsLocalGptStreamingStatusUpdate(updateText, logger))
                                     {
-                                        // Cancel only this provider request. The outer benchmark/Council cancellation
-                                        // tokens remain untouched so the existing bounded recovery path can continue.
-                                        attemptCts.Cancel();
-                                        throw repetitionFailure;
+                                        if (taskResult.FirstProviderTextMilliseconds == 0 && !string.IsNullOrWhiteSpace(updateText))
+                                            taskResult.FirstProviderTextMilliseconds = Math.Max(1L, stopwatch.ElapsedMilliseconds - lastAttemptStartedMilliseconds);
+                                        latestAttemptTranscript.Append(updateText);
+                                        var repetitionFailure = repetitionWatchdog.Observe(updateText);
+                                        if (repetitionFailure is not null)
+                                        {
+                                            // Cancel only this provider request. The outer benchmark/Council cancellation
+                                            // tokens remain untouched so the existing bounded recovery path can continue.
+                                            attemptCts.Cancel();
+                                            throw repetitionFailure;
+                                        }
                                     }
                                 }
-                            }
 
-                            foreach (var providerTraceFragment in councilRuntime.BuildUserVisibleProviderTrace(update, logger))
-                            {
-                                if (string.IsNullOrEmpty(providerTraceFragment))
-                                    continue;
-                                providerTrace.Append(providerTraceFragment);
-                                providerStream(providerTraceFragment);
+                                foreach (var providerTraceFragment in councilRuntime.BuildUserVisibleProviderTrace(update, logger))
+                                {
+                                    if (string.IsNullOrEmpty(providerTraceFragment))
+                                        continue;
+                                    providerTrace.Append(providerTraceFragment);
+                                    providerStream(providerTraceFragment);
+                                }
+                                next = updates.MoveNextAsync();
                             }
-                            next = updates.MoveNextAsync();
                         }
-                    }
-                    catch (ProviderStreamRepetitionException repetitionFailure)
-                    {
-                        text = councilText.MultiModelCouncilServiceStripThinking(latestAttemptTranscript.ToString(), logger);
-                        var watchdogMarker =
-                            $"\n\n> **LocalGPT repetition watchdog:** provider attempt {taskResult.AttemptCount} was terminated after sustained repeated generation. " +
-                            $"The failed stream remains evidence. {repetitionFailure.Message}\n\n";
-                        providerTrace.Append(watchdogMarker);
-                        providerStream(watchdogMarker);
-                        logger.LogWarning(
-                            "Benchmark repetition watchdog stopped model {ModelIdentity} in profile {ProfileName}, task {TaskName}, attempt {AttemptCount}; period {PeriodTokens} tokens, agreement {Agreement:P1}, observed {ObservedSeconds:0.0}s.",
-                            model.StableId,
-                            profile.Name,
-                            task.Name,
-                            taskResult.AttemptCount,
-                            repetitionFailure.PeriodTokens,
-                            repetitionFailure.Agreement,
-                            repetitionFailure.ObservedSeconds);
-
-                        if (repetitionRetriesUsed < boundedRepetitionRecoveryAttempts && taskResult.AttemptCount < maximumAttempts)
+                        catch (ProviderStreamRepetitionException repetitionFailure)
                         {
-                            repetitionRetriesUsed++;
-                            RecordAttempt(ProviderBenchmarkTaskFailure.RepetitionStopped, null);
+                            text = councilText.MultiModelCouncilServiceStripThinking(latestAttemptTranscript.ToString(), logger);
+                            var watchdogMarker =
+                                $"\n\n> **LocalGPT repetition watchdog:** provider attempt {taskResult.AttemptCount} was terminated after sustained repeated generation. " +
+                                $"The failed stream remains evidence. {repetitionFailure.Message}\n\n";
+                            providerTrace.Append(watchdogMarker);
+                            providerStream(watchdogMarker);
+                            logger.LogWarning(
+                                "Benchmark repetition watchdog stopped model {ModelIdentity} in profile {ProfileName}, task {TaskName}, attempt {AttemptCount}; period {PeriodTokens} tokens, agreement {Agreement:P1}, observed {ObservedSeconds:0.0}s.",
+                                model.StableId,
+                                profile.Name,
+                                task.Name,
+                                taskResult.AttemptCount,
+                                repetitionFailure.PeriodTokens,
+                                repetitionFailure.Agreement,
+                                repetitionFailure.ObservedSeconds);
+
+                            if (repetitionRetriesUsed < boundedRepetitionRecoveryAttempts && taskResult.AttemptCount < maximumAttempts)
+                            {
+                                repetitionRetriesUsed++;
+                                RecordAttempt(ProviderBenchmarkTaskFailure.RepetitionStopped, null);
+                                await SaveTaskEvidenceAsync().ConfigureAwait(false);
+                                publish(
+                                    $"- Task {taskIndex + 1}/{tasks.Count}: repetition watchdog stopped runaway output from {model.DisplayName}; " +
+                                    $"retrying the same provider-qualified Benchmark Subject ({repetitionRetriesUsed}/{boundedRepetitionRecoveryAttempts}).");
+                                continue;
+                            }
+
+                            exhaustedRepetition = repetitionFailure;
+                            break;
+                        }
+
+                        // Score only the visible answer. Thinking/status/function traces remain inspectable but
+                        // must not inflate the measured answer quality or token throughput.
+                        text = councilText.MultiModelCouncilServiceStripThinking(latestAttemptTranscript.ToString(), logger);
+                        if (task.EnforceRoleExecution &&
+                            CanClarifyBenchmarkRole(text) &&
+                            roleCorrectionRetriesUsed == 0 && taskResult.AttemptCount < maximumAttempts)
+                        {
+                            roleCorrectionRetriesUsed++;
+                            roleCorrectionPending = true;
+                            var priorAnswer = AnswerChecks.ToSemanticText(text, model.ProviderKind.Equals(ProviderModelKinds.Ollama, StringComparison.OrdinalIgnoreCase));
+                            RecordAttempt(ProviderBenchmarkTaskFailure.ResponseCriteriaUnmet, task.ExpectedJson is { } priorExpected
+                                ? nutsAssessment.AssessAnswer(priorAnswer, priorExpected).Correct : AnswerChecks.Check(task.Check, priorAnswer));
                             await SaveTaskEvidenceAsync().ConfigureAwait(false);
-                            publish(
-                                $"- Task {taskIndex + 1}/{tasks.Count}: repetition watchdog stopped runaway output from {model.DisplayName}; " +
-                                $"retrying the same provider-qualified Benchmark Subject ({repetitionRetriesUsed}/{boundedRepetitionRecoveryAttempts}).");
                             continue;
                         }
 
-                        exhaustedRepetition = repetitionFailure;
                         break;
                     }
 
-                    // Score only the visible answer. Thinking/status/function traces remain inspectable but
-                    // must not inflate the measured answer quality or token throughput.
-                    text = councilText.MultiModelCouncilServiceStripThinking(latestAttemptTranscript.ToString(), logger);
-                    if (task.EnforceRoleExecution &&
-                        CanClarifyBenchmarkRole(text) &&
-                        roleCorrectionRetriesUsed == 0 && taskResult.AttemptCount < maximumAttempts)
+                    stopwatch.Stop();
+                    taskResult.TotalMilliseconds = stopwatch.ElapsedMilliseconds;
+                    if (exhaustedRepetition is not null)
                     {
-                        roleCorrectionRetriesUsed++;
-                        roleCorrectionPending = true;
-                        var priorAnswer = AnswerChecks.ToSemanticText(text, model.ProviderKind.Equals(ProviderModelKinds.Ollama, StringComparison.OrdinalIgnoreCase));
-                        RecordAttempt(ProviderBenchmarkTaskFailure.ResponseCriteriaUnmet, task.ExpectedJson is { } priorExpected
-                            ? nutsAssessment.AssessAnswer(priorAnswer, priorExpected).Correct : AnswerChecks.Check(task.Check, priorAnswer));
-                        await SaveTaskEvidenceAsync().ConfigureAwait(false);
-                        continue;
-                    }
-
-                    break;
-                }
-
-                stopwatch.Stop();
-                taskResult.TotalMilliseconds = stopwatch.ElapsedMilliseconds;
-                if (exhaustedRepetition is not null)
-                {
-                    taskResult.Failure = ProviderBenchmarkTaskFailure.RepetitionStopped;
-                    taskResult.Error =
-                        "The provider stream repetition watchdog stopped runaway generation and the subject retry budget was exhausted.";
-                    taskResult.QualityScore = 0d;
-                    taskResult.TokensPerSecond = 0d;
-                    var repeatedCompact = text.Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal).Trim();
-                    taskResult.ResponsePreview = repeatedCompact[..Math.Min(repeatedCompact.Length, BenchmarkParameters.ResponsePreviewCharacters)];
-                    publish(
-                        $"- Task {taskIndex + 1}/{tasks.Count}: repetition recovery exhausted for {model.DisplayName} / {profile.Name}. " +
-                        "The failed provider stream remains inspectable and the benchmark will continue instead of blocking this host queue.");
-                }
-                else
-                {
-                    taskResult.ResponseCompleted = true;
-                    var semanticAnswer = AnswerChecks.ToSemanticText(
-                        text, model.ProviderKind.Equals(ProviderModelKinds.Ollama, StringComparison.OrdinalIgnoreCase));
-                    if (string.IsNullOrWhiteSpace(semanticAnswer))
-                    {
-                        taskResult.Failure = ProviderBenchmarkTaskFailure.NoAnswer;
-                    }
-                    else if (task.ExpectedJson is { } expected)
-                    {
-                        var (formatValid, correct) = nutsAssessment.AssessAnswer(semanticAnswer, expected);
-                        taskResult.NutsResponseFormatValid = formatValid;
-                        taskResult.NutsAnswerCorrect = correct;
-                        taskResult.AnswerCorrect = correct;
+                        taskResult.Failure = ProviderBenchmarkTaskFailure.RepetitionStopped;
+                        taskResult.Error =
+                            "The provider stream repetition watchdog stopped runaway generation and the subject retry budget was exhausted.";
+                        taskResult.QualityScore = 0d;
+                        taskResult.TokensPerSecond = 0d;
+                        var repeatedCompact = text.Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal).Trim();
+                        taskResult.ResponsePreview = repeatedCompact[..Math.Min(repeatedCompact.Length, BenchmarkParameters.ResponsePreviewCharacters)];
+                        publish(
+                            $"- Task {taskIndex + 1}/{tasks.Count}: repetition recovery exhausted for {model.DisplayName} / {profile.Name}. " +
+                            "The failed provider stream remains inspectable and the benchmark will continue instead of blocking this host queue.");
                     }
                     else
                     {
-                        taskResult.AnswerCorrect = AnswerChecks.Check(task.Check, semanticAnswer);
+                        taskResult.ResponseCompleted = true;
+                        var semanticAnswer = AnswerChecks.ToSemanticText(
+                            text, model.ProviderKind.Equals(ProviderModelKinds.Ollama, StringComparison.OrdinalIgnoreCase));
+                        if (string.IsNullOrWhiteSpace(semanticAnswer))
+                        {
+                            taskResult.Failure = ProviderBenchmarkTaskFailure.NoAnswer;
+                        }
+                        else if (task.ExpectedJson is { } expected)
+                        {
+                            var (formatValid, correct) = nutsAssessment.AssessAnswer(semanticAnswer, expected);
+                            taskResult.NutsResponseFormatValid = formatValid;
+                            taskResult.NutsAnswerCorrect = correct;
+                            taskResult.AnswerCorrect = correct;
+                        }
+                        else
+                        {
+                            taskResult.AnswerCorrect = AnswerChecks.Check(task.Check, semanticAnswer);
+                        }
+                        taskResult.QualityScore = taskResult.AnswerCorrect switch
+                        {
+                            true => 1d,
+                            false => 0d,
+                            null => ScoreQuality(semanticAnswer, task)
+                        };
+                        // Wall-clock throughput includes model-load and prompt-evaluation latency. Retain
+                        // it for comparable benchmark scoring; expose post-first-text throughput separately.
+                        taskResult.TokensPerSecond = EstimateTokens(text) / Math.Max(0.001d, stopwatch.Elapsed.TotalSeconds);
+                        var generationMilliseconds = Math.Max(1L, taskResult.TotalMilliseconds - lastAttemptStartedMilliseconds - taskResult.FirstProviderTextMilliseconds);
+                        taskResult.EstimatedGenerationTokensPerSecond = taskResult.FirstProviderTextMilliseconds > 0
+                            ? EstimateTokens(text) / (generationMilliseconds / 1000d)
+                            : 0d;
+                        taskResult.Succeeded = !string.IsNullOrWhiteSpace(semanticAnswer) &&
+                            !LooksLikeGenericCapabilityRefusal(text) &&
+                            taskResult.QualityScore >= 0.30d;
+                        if (!taskResult.Succeeded)
+                            taskResult.Failure = string.IsNullOrWhiteSpace(semanticAnswer) ? ProviderBenchmarkTaskFailure.NoAnswer :
+                                taskResult.NutsResponseFormatValid == false ? ProviderBenchmarkTaskFailure.InvalidResponseFormat :
+                                taskResult.AnswerCorrect == false ? ProviderBenchmarkTaskFailure.WrongAnswer :
+                                ProviderBenchmarkTaskFailure.ResponseCriteriaUnmet;
+                        var compact = text.Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal).Trim();
+                        taskResult.ResponsePreview = compact[..Math.Min(compact.Length, BenchmarkParameters.ResponsePreviewCharacters)];
+                        publish(taskResult.Succeeded
+                            ? $"- Task {taskIndex + 1}/{tasks.Count}: {task.Name} completed for {model.DisplayName} / {profile.Name} in {taskResult.TotalMilliseconds} ms · first provider text {taskResult.FirstProviderTextMilliseconds} ms · quality {taskResult.QualityScore:0.000} · wall-clock {taskResult.TokensPerSecond:0.00} estimated visible tokens/s."
+                            : $"- Task {taskIndex + 1}/{tasks.Count}: {task.Name} failed for {model.DisplayName} / {profile.Name} ({taskResult.Failure}).");
                     }
-                    taskResult.QualityScore = taskResult.AnswerCorrect switch
-                    {
-                        true => 1d,
-                        false => 0d,
-                        null => ScoreQuality(semanticAnswer, task)
-                    };
-                    // Wall-clock throughput includes model-load and prompt-evaluation latency. Retain
-                    // it for comparable benchmark scoring; expose post-first-text throughput separately.
-                    taskResult.TokensPerSecond = EstimateTokens(text) / Math.Max(0.001d, stopwatch.Elapsed.TotalSeconds);
-                    var generationMilliseconds = Math.Max(1L, taskResult.TotalMilliseconds - lastAttemptStartedMilliseconds - taskResult.FirstProviderTextMilliseconds);
-                    taskResult.EstimatedGenerationTokensPerSecond = taskResult.FirstProviderTextMilliseconds > 0
-                        ? EstimateTokens(text) / (generationMilliseconds / 1000d)
-                        : 0d;
-                    taskResult.Succeeded = !string.IsNullOrWhiteSpace(semanticAnswer) &&
-                        !LooksLikeGenericCapabilityRefusal(text) &&
-                        taskResult.QualityScore >= 0.30d;
-                    if (!taskResult.Succeeded)
-                        taskResult.Failure = string.IsNullOrWhiteSpace(semanticAnswer) ? ProviderBenchmarkTaskFailure.NoAnswer :
-                            taskResult.NutsResponseFormatValid == false ? ProviderBenchmarkTaskFailure.InvalidResponseFormat :
-                            taskResult.AnswerCorrect == false ? ProviderBenchmarkTaskFailure.WrongAnswer :
-                            ProviderBenchmarkTaskFailure.ResponseCriteriaUnmet;
-                    var compact = text.Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal).Trim();
-                    taskResult.ResponsePreview = compact[..Math.Min(compact.Length, BenchmarkParameters.ResponsePreviewCharacters)];
-                    publish(taskResult.Succeeded
-                        ? $"- Task {taskIndex + 1}/{tasks.Count}: {task.Name} completed for {model.DisplayName} / {profile.Name} in {taskResult.TotalMilliseconds} ms · first provider text {taskResult.FirstProviderTextMilliseconds} ms · quality {taskResult.QualityScore:0.000} · wall-clock {taskResult.TokensPerSecond:0.00} estimated visible tokens/s."
-                        : $"- Task {taskIndex + 1}/{tasks.Count}: {task.Name} failed for {model.DisplayName} / {profile.Name} ({taskResult.Failure}).");
                 }
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                taskResult.TotalMilliseconds = stopwatch.ElapsedMilliseconds;
-                taskResult.Failure = ProviderBenchmarkTaskFailure.Cancelled;
-                taskResult.Error = "The benchmark was cancelled during this task.";
-                throw;
-            }
-            catch (OperationCanceledException)
-            {
-                stopwatch.Stop();
-                taskResult.TotalMilliseconds = stopwatch.ElapsedMilliseconds;
-                taskResult.Failure = ProviderBenchmarkTaskFailure.TimedOut;
-                taskResult.Error = $"The call exceeded {maxSeconds} seconds.";
-                publish($"- Task {taskIndex + 1}/{tasks.Count}: {task.Name} timed out after {maxSeconds} seconds. Partial provider evidence remains inspectable.");
-            }
-            catch (Exception exception)
-            {
-                stopwatch.Stop();
-                taskResult.TotalMilliseconds = stopwatch.ElapsedMilliseconds;
-                // A gateway can remain reachable after its Ollama backend disappears.
-                // Keep the original error on this receipt and check before the next case.
-                if (profile.Host is { } interruptedHost &&
-                    exception is HttpIOException { HttpRequestError: HttpRequestError.ResponseEnded or HttpRequestError.ConnectionError }
-                        or HttpRequestException { StatusCode: HttpStatusCode.RequestTimeout or HttpStatusCode.BadGateway
-                            or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout })
-                    interruptedHost.NeedsCheck = true;
-                taskResult.Failure = exception switch
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
-                    HttpRequestException { StatusCode: not null } => ProviderBenchmarkTaskFailure.ProviderHttpFailure,
-                    HttpRequestException => ProviderBenchmarkTaskFailure.ProviderConnectionFailure,
-                    _ => ProviderBenchmarkTaskFailure.ProviderFailure
-                };
-                logger.LogDebug("Benchmark {BenchmarkRunId} task {TaskOrdinal}, model {ModelIdentity}, profile {ProfileName}, attempt {AttemptNumber}: {Failure} ({ExceptionType}).",
-                    runId, taskIndex + 1, model.StableId, profile.Name, taskResult.AttemptCount, taskResult.Failure, exception.GetType().Name);
-                taskResult.Error = "The provider call failed. Review LocalGPT logs for the provider-qualified model identity.";
-                publish($"- Task {taskIndex + 1}/{tasks.Count}: {task.Name} failed. Any provider stream received before failure remains attached as benchmark evidence.");
+                    taskResult.TotalMilliseconds = stopwatch.ElapsedMilliseconds;
+                    taskResult.Failure = ProviderBenchmarkTaskFailure.Cancelled;
+                    taskResult.Error = "The benchmark was cancelled during this task.";
+                    throw;
+                }
+                catch (OperationCanceledException)
+                {
+                    stopwatch.Stop();
+                    taskResult.TotalMilliseconds = stopwatch.ElapsedMilliseconds;
+                    taskResult.Failure = ProviderBenchmarkTaskFailure.TimedOut;
+                    taskResult.Error = $"The call exceeded {maxSeconds} seconds.";
+                    publish($"- Task {taskIndex + 1}/{tasks.Count}: {task.Name} timed out after {maxSeconds} seconds. Partial provider evidence remains inspectable.");
+                }
+                catch (Exception exception)
+                {
+                    stopwatch.Stop();
+                    taskResult.TotalMilliseconds = stopwatch.ElapsedMilliseconds;
+                    // A gateway can remain reachable after its Ollama backend disappears.
+                    // Keep the original error on this receipt and check before the next case.
+                    if (profile.Host is { } interruptedHost &&
+                        exception is HttpIOException { HttpRequestError: HttpRequestError.ResponseEnded or HttpRequestError.ConnectionError }
+                            or HttpRequestException { StatusCode: HttpStatusCode.RequestTimeout or HttpStatusCode.BadGateway
+                                or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout })
+                        interruptedHost.NeedsCheck = true;
+                    taskResult.Failure = exception switch
+                    {
+                        HttpRequestException { StatusCode: not null } => ProviderBenchmarkTaskFailure.ProviderHttpFailure,
+                        HttpRequestException => ProviderBenchmarkTaskFailure.ProviderConnectionFailure,
+                        _ => ProviderBenchmarkTaskFailure.ProviderFailure
+                    };
+                    logger.LogDebug("Benchmark {BenchmarkRunId} task {TaskOrdinal}, model {ModelIdentity}, profile {ProfileName}, attempt {AttemptNumber}: {Failure} ({ExceptionType}).",
+                        runId, taskIndex + 1, model.StableId, profile.Name, taskResult.AttemptCount, taskResult.Failure, exception.GetType().Name);
+                    taskResult.Error = "The provider call failed. Review LocalGPT logs for the provider-qualified model identity.";
+                    publish($"- Task {taskIndex + 1}/{tasks.Count}: {task.Name} failed. Any provider stream received before failure remains attached as benchmark evidence.");
+                }
+                finally
+                {
+                    RecordAttempt(taskResult.Failure, taskResult.AnswerCorrect);
+                    sealLiveSegment?.Invoke();
+                    // A timeout/failure/repetition stop can leave an unclosed thinking block in the partial stream. Keep
+                    // that evidence in ProviderTrace rather than relabelling it as a scored final answer.
+                    var fullProviderTrace = providerTrace.ToString();
+                    taskResult.ResponseText = LimitBenchmarkEvidence(text, BenchmarkParameters.MaximumResponseEvidenceCharacters, out var responseTruncated);
+                    taskResult.ResponseTextTruncated = responseTruncated;
+                    taskResult.ProviderTrace = LimitBenchmarkEvidence(fullProviderTrace, BenchmarkParameters.MaximumProviderTraceEvidenceCharacters, out var traceTruncated);
+                    taskResult.ProviderTraceTruncated = traceTruncated;
+                    taskResult.EvidenceArtifactId = await SaveTaskEvidenceAsync().ConfigureAwait(false);
+                }
+                if (profile.Host is { } activeHost &&
+                    taskResult.Failure is ProviderBenchmarkTaskFailure.ProviderConnectionFailure or ProviderBenchmarkTaskFailure.TimedOut)
+                    activeHost.NeedsCheck = true;
+                if (profile.IsContinuation && (string.IsNullOrEmpty(taskResult.EvidenceArtifactId) || IsOperationalFailure(taskResult.Failure)))
+                    break;
             }
-            finally
-            {
-                RecordAttempt(taskResult.Failure, taskResult.AnswerCorrect);
-                sealLiveSegment?.Invoke();
-                // A timeout/failure/repetition stop can leave an unclosed thinking block in the partial stream. Keep
-                // that evidence in ProviderTrace rather than relabelling it as a scored final answer.
-                var fullProviderTrace = providerTrace.ToString();
-                taskResult.ResponseText = LimitBenchmarkEvidence(text, BenchmarkParameters.MaximumResponseEvidenceCharacters, out var responseTruncated);
-                taskResult.ResponseTextTruncated = responseTruncated;
-                taskResult.ProviderTrace = LimitBenchmarkEvidence(fullProviderTrace, BenchmarkParameters.MaximumProviderTraceEvidenceCharacters, out var traceTruncated);
-                taskResult.ProviderTraceTruncated = traceTruncated;
-                taskResult.EvidenceArtifactId = await SaveTaskEvidenceAsync().ConfigureAwait(false);
-            }
-            if (profile.Host is { } activeHost &&
-                taskResult.Failure is ProviderBenchmarkTaskFailure.ProviderConnectionFailure or ProviderBenchmarkTaskFailure.TimedOut)
-                activeHost.NeedsCheck = true;
-            if (profile.IsContinuation && (string.IsNullOrEmpty(taskResult.EvidenceArtifactId) || IsOperationalFailure(taskResult.Failure)))
-                break;
-        }
 
-        var successful = result.Tasks.Where(task => task.Succeeded).ToList();
-        if (successful.Count > 0)
+            var successful = result.Tasks.Where(task => task.Succeeded).ToList();
+            if (successful.Count > 0)
+            {
+                result.AverageQualityScore = successful.Average(task => task.QualityScore);
+                result.AverageTokensPerSecond = successful.Average(task => task.TokensPerSecond);
+                result.AverageTotalMilliseconds = successful.Average(task => task.TotalMilliseconds);
+                var qualityComponent = result.AverageQualityScore * 75d;
+                var speedComponent = Math.Min(1d, result.AverageTokensPerSecond / 30d) * 25d;
+                // Do not reward a profile that solves one easy task while failing the rest.
+                // The all-subject suite must be completed for full credit, independent of model size.
+                result.Score = (qualityComponent + speedComponent) * (successful.Count / (double)result.Tasks.Count);
+            }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            result.AverageQualityScore = successful.Average(task => task.QualityScore);
-            result.AverageTokensPerSecond = successful.Average(task => task.TokensPerSecond);
-            result.AverageTotalMilliseconds = successful.Average(task => task.TotalMilliseconds);
-            var qualityComponent = result.AverageQualityScore * 75d;
-            var speedComponent = Math.Min(1d, result.AverageTokensPerSecond / 30d) * 25d;
-            // Do not reward a profile that solves one easy task while failing the rest.
-            // The all-subject suite must be completed for full credit, independent of model size.
-            result.Score = (qualityComponent + speedComponent) * (successful.Count / (double)result.Tasks.Count);
+            logger.LogError("ProviderModelBenchmarkService.RunProfileAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
@@ -549,69 +557,77 @@ namespace LocalGPT.Services
     internal bool TryReadIndependentReview(string answer, int minimumContext, int maximumContext,
         int minimumOutput, int maximumOutput, ProviderModelCouncilReview review)
     {
-        // Persist the failed contract check, never the untrusted field names, values or parser exception.
-        bool Reject(string reason)
-        {
-            review.Error = reason;
-            return false;
-        }
-
-        if (string.IsNullOrWhiteSpace(answer))
-            return Reject("The reviewer returned no visible final answer.");
-        if (answer.Length > 8_192)
-            return Reject("The review exceeded 8192 characters.");
-        if (answer.TrimStart().StartsWith("```", StringComparison.Ordinal))
-            return Reject("The review used a Markdown fence. The reviewer must return a bare JSON object.");
         try
         {
-            using var document = JsonDocument.Parse(answer, new JsonDocumentOptions { AllowDuplicateProperties = false });
-            if (document.RootElement.ValueKind != JsonValueKind.Object)
-                return Reject("The review must be a JSON object.");
-            var fields = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-            foreach (var property in document.RootElement.EnumerateObject())
+            // Persist the failed contract check, never the untrusted field names, values or parser exception.
+            bool Reject(string reason)
             {
-                if (!fields.TryAdd(property.Name, property.Value))
-                    return Reject("The review contains a duplicate field.");
-            }
-            if (fields.Count != 5)
-                return Reject("The review must contain exactly five fields.");
-            if (!TryReadScore("qualityScore", out var quality))
-                return Reject("The review needs a numeric qualityScore from 0 to 100.");
-            if (!TryReadScore("reliabilityScore", out var reliability))
-                return Reject("The review needs a numeric reliabilityScore from 0 to 100.");
-            if (!TryReadTokenCount("recommendedContextTokens", minimumContext, maximumContext, out var context))
-                return Reject($"The review needs integer recommendedContextTokens from {minimumContext} to {maximumContext}.");
-            if (!TryReadTokenCount("recommendedOutputTokens", minimumOutput, maximumOutput, out var output))
-                return Reject($"The review needs integer recommendedOutputTokens from {minimumOutput} to {maximumOutput}.");
-            if (!fields.TryGetValue("rationale", out var rationale) || rationale.ValueKind != JsonValueKind.String ||
-                rationale.GetString()?.Trim() is not { Length: > 0 and <= 1200 } explanation)
-                return Reject("The review needs a nonempty rationale of at most 1200 characters.");
-
-            review.Error = string.Empty;
-            review.QualityScore = quality;
-            review.ReliabilityScore = reliability;
-            review.RecommendedContextTokens = context;
-            review.RecommendedOutputTokens = output;
-            review.Rationale = explanation;
-            return true;
-
-            bool TryReadScore(string name, out double score)
-            {
-                score = 0;
-                return fields.TryGetValue(name, out var value) && value.ValueKind == JsonValueKind.Number &&
-                    value.TryGetDouble(out score) && double.IsFinite(score) && score is >= 0 and <= 100;
+                review.Error = reason;
+                return false;
             }
 
-            bool TryReadTokenCount(string name, int min, int max, out int tokens)
+            if (string.IsNullOrWhiteSpace(answer))
+                return Reject("The reviewer returned no visible final answer.");
+            if (answer.Length > 8_192)
+                return Reject("The review exceeded 8192 characters.");
+            if (answer.TrimStart().StartsWith("```", StringComparison.Ordinal))
+                return Reject("The review used a Markdown fence. The reviewer must return a bare JSON object.");
+            try
             {
-                tokens = 0;
-                return fields.TryGetValue(name, out var value) && value.ValueKind == JsonValueKind.Number &&
-                    value.TryGetInt32(out tokens) && tokens >= min && tokens <= max;
+                using var document = JsonDocument.Parse(answer, new JsonDocumentOptions { AllowDuplicateProperties = false });
+                if (document.RootElement.ValueKind != JsonValueKind.Object)
+                    return Reject("The review must be a JSON object.");
+                var fields = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+                foreach (var property in document.RootElement.EnumerateObject())
+                {
+                    if (!fields.TryAdd(property.Name, property.Value))
+                        return Reject("The review contains a duplicate field.");
+                }
+                if (fields.Count != 5)
+                    return Reject("The review must contain exactly five fields.");
+                if (!TryReadScore("qualityScore", out var quality))
+                    return Reject("The review needs a numeric qualityScore from 0 to 100.");
+                if (!TryReadScore("reliabilityScore", out var reliability))
+                    return Reject("The review needs a numeric reliabilityScore from 0 to 100.");
+                if (!TryReadTokenCount("recommendedContextTokens", minimumContext, maximumContext, out var context))
+                    return Reject($"The review needs integer recommendedContextTokens from {minimumContext} to {maximumContext}.");
+                if (!TryReadTokenCount("recommendedOutputTokens", minimumOutput, maximumOutput, out var output))
+                    return Reject($"The review needs integer recommendedOutputTokens from {minimumOutput} to {maximumOutput}.");
+                if (!fields.TryGetValue("rationale", out var rationale) || rationale.ValueKind != JsonValueKind.String ||
+                    rationale.GetString()?.Trim() is not { Length: > 0 and <= 1200 } explanation)
+                    return Reject("The review needs a nonempty rationale of at most 1200 characters.");
+
+                review.Error = string.Empty;
+                review.QualityScore = quality;
+                review.ReliabilityScore = reliability;
+                review.RecommendedContextTokens = context;
+                review.RecommendedOutputTokens = output;
+                review.Rationale = explanation;
+                return true;
+
+                bool TryReadScore(string name, out double score)
+                {
+                    score = 0;
+                    return fields.TryGetValue(name, out var value) && value.ValueKind == JsonValueKind.Number &&
+                        value.TryGetDouble(out score) && double.IsFinite(score) && score is >= 0 and <= 100;
+                }
+
+                bool TryReadTokenCount(string name, int min, int max, out int tokens)
+                {
+                    tokens = 0;
+                    return fields.TryGetValue(name, out var value) && value.ValueKind == JsonValueKind.Number &&
+                        value.TryGetInt32(out tokens) && tokens >= min && tokens <= max;
+                }
+            }
+            catch (JsonException)
+            {
+                return Reject("The review must contain one complete JSON object with unique fields.");
             }
         }
-        catch (JsonException)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            return Reject("The review must contain one complete JSON object with unique fields.");
+            logger.LogError("ProviderModelBenchmarkService.TryReadIndependentReview failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 

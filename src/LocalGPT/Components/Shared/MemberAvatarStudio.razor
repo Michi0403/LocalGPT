@@ -39,6 +39,7 @@
     <p role="status">@status</p>
 </details>
 @code {
+    /// <summary>Provides the members available for avatar design.</summary>
     [Parameter] public IReadOnlyList<MultiModelCouncilModelCandidate> Candidates { get; set; } = [];
     [Parameter] public string[] Assigned { get; set; } = [];
     [Parameter] public string Team { get; set; } = "";
@@ -50,11 +51,19 @@
     private string status="", currentTeam="";
     protected override void OnParametersSet()
     {
-        if (Team==currentTeam) return;
-        currentTeam=Team;
-        designs.Clear();
-        status="";
-        helper=null;
+        try
+        {
+            if (Team==currentTeam) return;
+            currentTeam=Team;
+            designs.Clear();
+            status="";
+            helper=null;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("MemberAvatarStudio.OnParametersSet failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
     private async Task ActAsync(MultiModelCouncilModelCandidate? member,bool save)
     {
@@ -91,5 +100,15 @@
         catch (Exception ex) { Logger.LogWarning("Avatar not available ({Type})",ex.GetType().Name); status="No valid design. Check models and storage or choose a teammate."; }
         finally { busy=false; }
     }
-    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+    public void Dispose() {
+        try
+        {
+            lifetime.Cancel(); lifetime.Dispose();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("MemberAvatarStudio.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

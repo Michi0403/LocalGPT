@@ -5,7 +5,7 @@ using LocalGPT.Interfaces;
 namespace LocalGPT.Services;
 
 /// <summary>Prepares a DX LoRA dataset and held-out call verification after human approval.</summary>
-public sealed class ModelTrainingDxPrepareFunction(IModelTrainingService training, IDxAiFunctionJsonService json) : IDxAiFunctionHandler
+public sealed class ModelTrainingDxPrepareFunction(ILogger<ModelTrainingDxPrepareFunction> diagnosticLogger, IModelTrainingService training, IDxAiFunctionJsonService json) : IDxAiFunctionHandler
 {
     /// <inheritdoc />
     public DxaichatFunctionInfo Descriptor { get; } = new(
@@ -31,17 +31,25 @@ public sealed class ModelTrainingDxPrepareFunction(IModelTrainingService trainin
     /// <inheritdoc />
     public async Task<DxAiFunctionInvocationResult> InvokeAsync(DxAiFunctionInvocationRequest request, CancellationToken cancellationToken = default)
     {
-        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
         try
         {
-            var modelKey = request.Parameters.GetProperty("modelKey").GetString()!;
-            var cases = request.Parameters.GetProperty("cases").Deserialize<ModelTrainingDxCase[]>(options) ?? [];
-            var prepared = await training.BuildDxDatasetAsync(modelKey, cases, cancellationToken).ConfigureAwait(false);
-            return json.Success(new { prepared.JobFolder, prepared.TrainSamples, prepared.EvalSamples });
+            var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+            try
+            {
+                var modelKey = request.Parameters.GetProperty("modelKey").GetString()!;
+                var cases = request.Parameters.GetProperty("cases").Deserialize<ModelTrainingDxCase[]>(options) ?? [];
+                var prepared = await training.BuildDxDatasetAsync(modelKey, cases, cancellationToken).ConfigureAwait(false);
+                return json.Success(new { prepared.JobFolder, prepared.TrainSamples, prepared.EvalSamples });
+            }
+            catch (InvalidOperationException exception)
+            {
+                return json.InvalidParameters(exception.Message);
+            }
         }
-        catch (InvalidOperationException exception)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            return json.InvalidParameters(exception.Message);
+            diagnosticLogger.LogError("ModelTrainingDxPrepareFunction.InvokeAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 }

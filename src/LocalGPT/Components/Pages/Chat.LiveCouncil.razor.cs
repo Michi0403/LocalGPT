@@ -51,24 +51,32 @@ namespace LocalGPT.Components.Pages
     /// <returns>UI update.</returns>
     private async Task SelectCouncilSessionAsync(string value)
     {
-        SelectedCouncilRunId = Guid.TryParse(value, out var runId) ? runId : null;
-        openedCouncilArchive = null;
-        openedBenchmarkAuditRunId = null;
-        openedCouncilEvidenceStep = null;
-        LoadCouncilRunConfiguration(SelectedCouncilRunId);
-        // Selecting a run IS a transcript selection: restore its exact chat and evidence
-        // without requiring a second button click, including completed runs.
-        if (SelectedCouncilRunId is not null)
-            await OpenSelectedCouncilHistoryAsync().ConfigureAwait(false);
-        else
+        try
         {
-            // An explicit user deselection is different from an uninitialized circuit.
-            // Detach only this browser's selection: the server-owned run is never canceled.
-            RejoinCouncilRunId = null;
-            AttachedLiveCouncilRunId = null;
-            attachedLiveCouncilSnapshot = null;
-            await InvokeAsync(() => JS.InvokeVoidAsync("localGptReconnect.clearCouncilRun").AsTask()).ConfigureAwait(false);
-            await InvokeAsync(StateHasChanged).ConfigureAwait(false);
+            SelectedCouncilRunId = Guid.TryParse(value, out var runId) ? runId : null;
+            openedCouncilArchive = null;
+            openedBenchmarkAuditRunId = null;
+            openedCouncilEvidenceStep = null;
+            LoadCouncilRunConfiguration(SelectedCouncilRunId);
+            // Selecting a run IS a transcript selection: restore its exact chat and evidence
+            // without requiring a second button click, including completed runs.
+            if (SelectedCouncilRunId is not null)
+                await OpenSelectedCouncilHistoryAsync().ConfigureAwait(false);
+            else
+            {
+                // An explicit user deselection is different from an uninitialized circuit.
+                // Detach only this browser's selection: the server-owned run is never canceled.
+                RejoinCouncilRunId = null;
+                AttachedLiveCouncilRunId = null;
+                attachedLiveCouncilSnapshot = null;
+                await InvokeAsync(() => JS.InvokeVoidAsync("localGptReconnect.clearCouncilRun").AsTask()).ConfigureAwait(false);
+                await InvokeAsync(StateHasChanged).ConfigureAwait(false);
+            }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("Chat.SelectCouncilSessionAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
@@ -76,40 +84,48 @@ namespace LocalGPT.Components.Pages
     /// <returns>UI update.</returns>
     private async Task OpenSelectedCouncilHistoryAsync()
     {
-        if (SelectedCouncilRunId is not Guid runId) return;
-        var liveSession = CouncilLiveSessions.GetSummary(runId);
-        var receipt = await LoadCouncilHistoryReceiptAsync(runId, includeBenchmark: liveSession?.IsRunning != true).ConfigureAwait(false);
-        if (isDisposed || SelectedCouncilRunId != runId)
-            return;
-        if (receipt is null && liveSession is null)
+        try
         {
-            Notifier.ShowWarning(toastName, "The selected run is no longer retained.", "Council history");
-            return;
-        }
-        openedCouncilArchive = receipt;
-        openedCouncilEvidenceStep = null;
-        RejoinCouncilRunId = runId;
-        // A live run may not have written its first durable spool checkpoint yet.
-        // Attach to its authoritative in-memory transcript regardless of that timing.
-        if (liveSession is not null)
-        {
-            var attached = await AttachToLiveCouncilSessionAsync(runId, reloadChatControl: true).ConfigureAwait(false);
-            if (RejoinCouncilRunId != runId)
+            if (SelectedCouncilRunId is not Guid runId) return;
+            var liveSession = CouncilLiveSessions.GetSummary(runId);
+            var receipt = await LoadCouncilHistoryReceiptAsync(runId, includeBenchmark: liveSession?.IsRunning != true).ConfigureAwait(false);
+            if (isDisposed || SelectedCouncilRunId != runId)
                 return;
-            if (!attached)
+            if (receipt is null && liveSession is null)
             {
-                Logger.LogWarning("Selected Council {RunId} has a live transcript but this circuit could not attach; retaining durable evidence.", runId);
-                if (receipt is not null)
-                    await RestoreCouncilChatFromSpoolAsync(runId, receipt).ConfigureAwait(false);
+                Notifier.ShowWarning(toastName, "The selected run is no longer retained.", "Council history");
+                return;
             }
+            openedCouncilArchive = receipt;
+            openedCouncilEvidenceStep = null;
+            RejoinCouncilRunId = runId;
+            // A live run may not have written its first durable spool checkpoint yet.
+            // Attach to its authoritative in-memory transcript regardless of that timing.
+            if (liveSession is not null)
+            {
+                var attached = await AttachToLiveCouncilSessionAsync(runId, reloadChatControl: true).ConfigureAwait(false);
+                if (RejoinCouncilRunId != runId)
+                    return;
+                if (!attached)
+                {
+                    Logger.LogWarning("Selected Council {RunId} has a live transcript but this circuit could not attach; retaining durable evidence.", runId);
+                    if (receipt is not null)
+                        await RestoreCouncilChatFromSpoolAsync(runId, receipt).ConfigureAwait(false);
+                }
+            }
+            else if (receipt is not null)
+            {
+                // Completed runs have no live attachment snapshot. Restoring only the evidence panel
+                // leaves DxAIChat empty after a full reload even though the Council spool survived.
+                await RestoreCouncilChatFromSpoolAsync(runId, receipt).ConfigureAwait(false);
+            }
+            await InvokeAsync(StateHasChanged).ConfigureAwait(false);
         }
-        else if (receipt is not null)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            // Completed runs have no live attachment snapshot. Restoring only the evidence panel
-            // leaves DxAIChat empty after a full reload even though the Council spool survived.
-            await RestoreCouncilChatFromSpoolAsync(runId, receipt).ConfigureAwait(false);
+            Logger.LogError("Chat.OpenSelectedCouncilHistoryAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
-        await InvokeAsync(StateHasChanged).ConfigureAwait(false);
     }
 
     private async Task<CouncilSpoolerSnapshot?> LoadCouncilHistoryReceiptAsync(Guid runId, bool includeBenchmark = true)
@@ -326,9 +342,19 @@ namespace LocalGPT.Components.Pages
     }
 
     /// <summary>Only an assistant message containing the exact run marker can identify a saved Council chat.</summary>
-    private bool HasCouncilRunMarker(ChatMemoryConversationSnapshot conversation, string marker) =>
-        conversation.Messages.Any(message => message.Role == ChatMessageRole.Assistant &&
+    private bool HasCouncilRunMarker(ChatMemoryConversationSnapshot conversation, string marker)
+    {
+        try
+        {
+            return conversation.Messages.Any(message => message.Role == ChatMessageRole.Assistant &&
             CouncilText.ContainsText(message.Text, marker, StringComparison.Ordinal));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("Chat.HasCouncilRunMarker failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Rebuilds the visible conversation of a recorded Council when no saved chat exists: the original request as the user message and
@@ -414,7 +440,15 @@ namespace LocalGPT.Components.Pages
     /// <param name="sortOrder">Step order.</param>
     private void ToggleCouncilEvidenceStep(int sortOrder)
     {
-        openedCouncilEvidenceStep = openedCouncilEvidenceStep == sortOrder ? null : sortOrder;
+        try
+        {
+            openedCouncilEvidenceStep = openedCouncilEvidenceStep == sortOrder ? null : sortOrder;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("Chat.ToggleCouncilEvidenceStep failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Short saved evidence preview.</summary>
@@ -422,8 +456,16 @@ namespace LocalGPT.Components.Pages
     /// <returns>Bounded display text.</returns>
     private string CouncilEvidencePreview(MultiModelCouncilStep step)
     {
-        var value = string.IsNullOrWhiteSpace(step.VisibleContent) ? step.Content : step.VisibleContent;
-        return value.Length <= 720 ? value : value[..720] + "… (expand to inspect evidence)";
+        try
+        {
+            var value = string.IsNullOrWhiteSpace(step.VisibleContent) ? step.Content : step.VisibleContent;
+            return value.Length <= 720 ? value : value[..720] + "… (expand to inspect evidence)";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("Chat.CouncilEvidencePreview failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     // DevExpress AIChat owns and may cache the message template. A popup placed outside the
@@ -610,71 +652,78 @@ namespace LocalGPT.Components.Pages
     /// <returns>A task that completes when the operation has finished.</returns>
     private async Task RejoinSelectedCouncilSessionAsync()
     {
-        Logger.LogDebug("Component method Chat.LiveCouncil.RejoinSelectedCouncilSessionAsync completed.");
-        var runId = SelectedCouncilRunId;
-        if (runId is not Guid selectedRunId)
+        try
         {
-            Notifier.ShowWarning(toastName, "Select a Council run to restore its transcript.", "Rejoin Council");
-            return;
-        }
-        if (CouncilLiveSessions.GetSummary(selectedRunId)?.IsRunning != true)
-        {
-            // A finished Council still has a durable spool transcript. Rejoin must not
-            // refuse it just because its server-side execution has ended.
-            await OpenSelectedCouncilHistoryAsync().ConfigureAwait(false);
-            return;
-        }
-        if (!CanAttachCouncilChat)
-            return;
-
-        RejoinCouncilRunId = selectedRunId;
-        // Rejoining the run already projected by this circuit must not force DxAIChat to rebind the
-        // complete transcript. The server-owned live-session projection already carries current state;
-        // retaining the attachment identity keeps rejoin bounded even after long Council/game streams.
-        var attached = false;
-        var retryDelays = new[] { 250, 700 };
-        for (var attempt = 0; attempt < retryDelays.Length + 1 && !attached; attempt++)
-        {
-            if (CouncilLiveSessions.GetSummary(selectedRunId)?.IsRunning != true)
-                break;
-            attached = await AttachToLiveCouncilSessionAsync(selectedRunId).ConfigureAwait(false);
-            if (!attached && attempt < retryDelays.Length && !componentLifetimeToken.IsCancellationRequested && !isDisposed)
+            Logger.LogDebug("Component method Chat.LiveCouncil.RejoinSelectedCouncilSessionAsync completed.");
+            var runId = SelectedCouncilRunId;
+            if (runId is not Guid selectedRunId)
             {
-                try
+                Notifier.ShowWarning(toastName, "Select a Council run to restore its transcript.", "Rejoin Council");
+                return;
+            }
+            if (CouncilLiveSessions.GetSummary(selectedRunId)?.IsRunning != true)
+            {
+                // A finished Council still has a durable spool transcript. Rejoin must not
+                // refuse it just because its server-side execution has ended.
+                await OpenSelectedCouncilHistoryAsync().ConfigureAwait(false);
+                return;
+            }
+            if (!CanAttachCouncilChat)
+                return;
+
+            RejoinCouncilRunId = selectedRunId;
+            // Rejoining the run already projected by this circuit must not force DxAIChat to rebind the
+            // complete transcript. The server-owned live-session projection already carries current state;
+            // retaining the attachment identity keeps rejoin bounded even after long Council/game streams.
+            var attached = false;
+            var retryDelays = new[] { 250, 700 };
+            for (var attempt = 0; attempt < retryDelays.Length + 1 && !attached; attempt++)
+            {
+                if (CouncilLiveSessions.GetSummary(selectedRunId)?.IsRunning != true)
+                    break;
+                attached = await AttachToLiveCouncilSessionAsync(selectedRunId).ConfigureAwait(false);
+                if (!attached && attempt < retryDelays.Length && !componentLifetimeToken.IsCancellationRequested && !isDisposed)
                 {
-                    await Task.Delay(retryDelays[attempt], componentLifetimeToken).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) when (componentLifetimeToken.IsCancellationRequested || isDisposed)
-                {
-                    return;
+                    try
+                    {
+                        await Task.Delay(retryDelays[attempt], componentLifetimeToken).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (componentLifetimeToken.IsCancellationRequested || isDisposed)
+                    {
+                        return;
+                    }
                 }
             }
-        }
-        if (RejoinCouncilRunId != selectedRunId)
-            return;
-        if (!attached)
-        {
-            // A failed live UI attachment must not strand the user at an empty chat.
-            // The last saved checkpoint can still be inspected without restarting Council.
-            var receipt = await LoadCouncilHistoryReceiptAsync(selectedRunId, includeBenchmark: CouncilLiveSessions.GetSummary(selectedRunId)?.IsRunning != true).ConfigureAwait(false);
             if (RejoinCouncilRunId != selectedRunId)
                 return;
-            openedCouncilArchive = receipt;
-            if (openedCouncilArchive is { } checkpoint)
-                await RestoreCouncilChatFromSpoolAsync(selectedRunId, checkpoint).ConfigureAwait(false);
-            var stillRunning = CouncilLiveSessions.GetSummary(selectedRunId)?.IsRunning == true;
-            await InvokeAsync(() =>
+            if (!attached)
             {
-                if (stillRunning)
-                    Notifier.ShowWarning(toastName, "The Council is still server-owned, but this browser circuit could not attach after bounded retries. Reconnect the UI and use Rejoin again; the server run was not stopped.", "Council rejoin interrupted");
-                else
-                    Notifier.ShowWarning(toastName, "The Council finished while this browser was rejoining. Refresh the transcript to inspect the completed run.", "Council rejoin finished");
-            }).ConfigureAwait(false);
-            return;
+                // A failed live UI attachment must not strand the user at an empty chat.
+                // The last saved checkpoint can still be inspected without restarting Council.
+                var receipt = await LoadCouncilHistoryReceiptAsync(selectedRunId, includeBenchmark: CouncilLiveSessions.GetSummary(selectedRunId)?.IsRunning != true).ConfigureAwait(false);
+                if (RejoinCouncilRunId != selectedRunId)
+                    return;
+                openedCouncilArchive = receipt;
+                if (openedCouncilArchive is { } checkpoint)
+                    await RestoreCouncilChatFromSpoolAsync(selectedRunId, checkpoint).ConfigureAwait(false);
+                var stillRunning = CouncilLiveSessions.GetSummary(selectedRunId)?.IsRunning == true;
+                await InvokeAsync(() =>
+                {
+                    if (stillRunning)
+                        Notifier.ShowWarning(toastName, "The Council is still server-owned, but this browser circuit could not attach after bounded retries. Reconnect the UI and use Rejoin again; the server run was not stopped.", "Council rejoin interrupted");
+                    else
+                        Notifier.ShowWarning(toastName, "The Council finished while this browser was rejoining. Refresh the transcript to inspect the completed run.", "Council rejoin finished");
+                }).ConfigureAwait(false);
+                return;
+            }
+            openedCouncilArchive = null;
+            await InvokeAsync(() => Notifier.ShowSuccess(toastName, $"Rejoined Council {ShortCouncilRunId(selectedRunId)} with live stop, message and transcript controls.", "Council rejoined")).ConfigureAwait(false);
         }
-        openedCouncilArchive = null;
-        await InvokeAsync(() => Notifier.ShowSuccess(toastName, $"Rejoined Council {ShortCouncilRunId(selectedRunId)} with live stop, message and transcript controls.", "Council rejoined")).ConfigureAwait(false);
-    
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("Chat.RejoinSelectedCouncilSessionAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -927,54 +976,61 @@ namespace LocalGPT.Components.Pages
     /// <param name="runId">Identifier of the run to use for this operation.</param>
     private void OnCouncilLiveSessionChanged(Guid runId)
     {
-        Logger.LogDebug("Component method Chat.LiveCouncil.OnCouncilLiveSessionChanged completed.");
-        if (isDisposed)
-            return;
-
-        var attachedToChangedRun = IsCouncilAttachmentRequested(runId);
-        if (!attachedToChangedRun || (ownsLiveCouncilStream && AttachedLiveCouncilRunId == runId))
-        {
-            ScheduleLiveCouncilListRefresh();
-            return;
-        }
-
-        if (Interlocked.Exchange(ref liveCouncilRefreshScheduled, 1) != 0)
-            return;
-
         try
         {
-            TaskRunner.Run(
-                nameof(Chat),
-                "RefreshAttachedLiveCouncilSession",
-                async cancellationToken =>
-                {
-                    try
+            Logger.LogDebug("Component method Chat.LiveCouncil.OnCouncilLiveSessionChanged completed.");
+            if (isDisposed)
+                return;
+
+            var attachedToChangedRun = IsCouncilAttachmentRequested(runId);
+            if (!attachedToChangedRun || (ownsLiveCouncilStream && AttachedLiveCouncilRunId == runId))
+            {
+                ScheduleLiveCouncilListRefresh();
+                return;
+            }
+
+            if (Interlocked.Exchange(ref liveCouncilRefreshScheduled, 1) != 0)
+                return;
+
+            try
+            {
+                TaskRunner.Run(
+                    nameof(Chat),
+                    "RefreshAttachedLiveCouncilSession",
+                    async cancellationToken =>
                     {
-                        await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(false);
-                        if (cancellationToken.IsCancellationRequested || isDisposed)
-                            return;
-                        await AttachToLiveCouncilSessionAsync(runId).ConfigureAwait(false);
-                    }
-                    finally
-                    {
-                        Interlocked.Exchange(ref liveCouncilRefreshScheduled, 0);
-                        ScheduleLiveCouncilListRefresh();
-                        if (!isDisposed && IsCouncilAttachmentRequested(runId)
-                            && CouncilLiveSessions.GetSummary(runId) is { } latest
-                            && latest.IsRunning
-                            && latest.UpdatedAtUtc > lastAttachedLiveCouncilUpdatedAtUtc)
+                        try
                         {
-                            OnCouncilLiveSessionChanged(runId);
+                            await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(false);
+                            if (cancellationToken.IsCancellationRequested || isDisposed)
+                                return;
+                            await AttachToLiveCouncilSessionAsync(runId).ConfigureAwait(false);
                         }
-                    }
-                },
-                componentLifetimeToken);
+                        finally
+                        {
+                            Interlocked.Exchange(ref liveCouncilRefreshScheduled, 0);
+                            ScheduleLiveCouncilListRefresh();
+                            if (!isDisposed && IsCouncilAttachmentRequested(runId)
+                                && CouncilLiveSessions.GetSummary(runId) is { } latest
+                                && latest.IsRunning
+                                && latest.UpdatedAtUtc > lastAttachedLiveCouncilUpdatedAtUtc)
+                            {
+                                OnCouncilLiveSessionChanged(runId);
+                            }
+                        }
+                    },
+                    componentLifetimeToken);
+            }
+            catch (ObjectDisposedException) when (isDisposed)
+            {
+                Interlocked.Exchange(ref liveCouncilRefreshScheduled, 0);
+            }
         }
-        catch (ObjectDisposedException) when (isDisposed)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            Interlocked.Exchange(ref liveCouncilRefreshScheduled, 0);
+            Logger.LogError("Chat.OnCouncilLiveSessionChanged failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
-    
     }
 
     /// <summary>
@@ -982,65 +1038,82 @@ namespace LocalGPT.Components.Pages
     /// </summary>
     private void ScheduleLiveCouncilListRefresh()
     {
-        Logger.LogDebug("Component method Chat.LiveCouncil.ScheduleLiveCouncilListRefresh completed.");
-        if (isDisposed || Interlocked.Exchange(ref liveCouncilListRefreshScheduled, 1) != 0)
-            return;
-
         try
         {
-            TaskRunner.Run(
-                nameof(Chat),
-                "RefreshLiveCouncilSessionList",
-                async cancellationToken =>
-                {
-                    try
+            Logger.LogDebug("Component method Chat.LiveCouncil.ScheduleLiveCouncilListRefresh completed.");
+            if (isDisposed || Interlocked.Exchange(ref liveCouncilListRefreshScheduled, 1) != 0)
+                return;
+
+            try
+            {
+                TaskRunner.Run(
+                    nameof(Chat),
+                    "RefreshLiveCouncilSessionList",
+                    async cancellationToken =>
                     {
-                        // Debounce nonessential session-picker renders during high-frequency Council streaming.
-                        await Task.Delay(1500, cancellationToken).ConfigureAwait(false);
-                        if (cancellationToken.IsCancellationRequested || componentLifetimeToken.IsCancellationRequested || isDisposed || !interactiveAttached)
-                            return;
                         try
                         {
-                            await InvokeAsync(() =>
+                            // Debounce nonessential session-picker renders during high-frequency Council streaming.
+                            await Task.Delay(1500, cancellationToken).ConfigureAwait(false);
+                            if (cancellationToken.IsCancellationRequested || componentLifetimeToken.IsCancellationRequested || isDisposed || !interactiveAttached)
+                                return;
+                            try
                             {
-                                // Dispatcher entry does not guarantee the owning circuit survived the delay.
-                                if (cancellationToken.IsCancellationRequested || isDisposed || !interactiveAttached)
-                                    return;
-                                var runningIds = RunningLiveCouncilSessions.Select(session => session.RunId).ToArray();
-                                if (lastRenderedLiveCouncilIds.SequenceEqual(runningIds))
-                                    return;
-                                lastRenderedLiveCouncilIds = runningIds;
-                                StateHasChanged();
-                            }).ConfigureAwait(false);
+                                await InvokeAsync(() =>
+                                {
+                                    // Dispatcher entry does not guarantee the owning circuit survived the delay.
+                                    if (cancellationToken.IsCancellationRequested || isDisposed || !interactiveAttached)
+                                        return;
+                                    var runningIds = RunningLiveCouncilSessions.Select(session => session.RunId).ToArray();
+                                    if (lastRenderedLiveCouncilIds.SequenceEqual(runningIds))
+                                        return;
+                                    lastRenderedLiveCouncilIds = runningIds;
+                                    StateHasChanged();
+                                }).ConfigureAwait(false);
+                            }
+                            catch (ObjectDisposedException exception)
+                            {
+                                // The DI circuit can be disposed by the renderer before this component's
+                                // synchronous Dispose callback updates isDisposed. This is a terminal
+                                // refresh race, not a reason to crash the entire Blazor tab.
+                                Logger.LogWarning(exception, "Skipped Council list refresh because the interactive renderer's service scope was disposed.");
+                            }
+                            catch (InvalidOperationException) when (isDisposed || cancellationToken.IsCancellationRequested)
+                            {
+                                Logger.LogDebug("Skipped Council list refresh after Chat renderer disconnection.");
+                            }
                         }
-                        catch (ObjectDisposedException exception)
+                        finally
                         {
-                            // The DI circuit can be disposed by the renderer before this component's
-                            // synchronous Dispose callback updates isDisposed. This is a terminal
-                            // refresh race, not a reason to crash the entire Blazor tab.
-                            Logger.LogWarning(exception, "Skipped Council list refresh because the interactive renderer's service scope was disposed.");
+                            Interlocked.Exchange(ref liveCouncilListRefreshScheduled, 0);
                         }
-                        catch (InvalidOperationException) when (isDisposed || cancellationToken.IsCancellationRequested)
-                        {
-                            Logger.LogDebug("Skipped Council list refresh after Chat renderer disconnection.");
-                        }
-                    }
-                    finally
-                    {
-                        Interlocked.Exchange(ref liveCouncilListRefreshScheduled, 0);
-                    }
-                },
-                componentLifetimeToken);
+                    },
+                    componentLifetimeToken);
+            }
+            catch (ObjectDisposedException) when (isDisposed)
+            {
+                Interlocked.Exchange(ref liveCouncilListRefreshScheduled, 0);
+            }
         }
-        catch (ObjectDisposedException) when (isDisposed)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            Interlocked.Exchange(ref liveCouncilListRefreshScheduled, 0);
+            Logger.LogError("Chat.ScheduleLiveCouncilListRefresh failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
-    
     }
 
-    private bool IsCouncilAttachmentRequested(Guid runId) =>
-        (RejoinCouncilRunId ?? AttachedLiveCouncilRunId) == runId;
+    private bool IsCouncilAttachmentRequested(Guid runId)
+    {
+        try
+        {
+            return (RejoinCouncilRunId ?? AttachedLiveCouncilRunId) == runId;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("Chat.IsCouncilAttachmentRequested failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private bool CanAttachCouncilChat => chatRuntimeStarted && DxAiChat is not null
         && ChatClientProvider?.AvailableChatClients.Any(session =>
@@ -1333,36 +1406,61 @@ namespace LocalGPT.Components.Pages
     [JSInvokable]
     public async Task<bool> StopActiveCouncilRunAsync()
     {
-        return ActiveLiveCouncilSession is { } session && await StopCouncilRunAsync(session.RunId).ConfigureAwait(false);
+        try
+        {
+            return ActiveLiveCouncilSession is { } session && await StopCouncilRunAsync(session.RunId).ConfigureAwait(false);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("Chat.StopActiveCouncilRunAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task<bool> StopCouncilRunAsync(Guid runId)
     {
-        Logger.LogDebug("Component method Chat.LiveCouncil.StopActiveCouncilRunAsync completed.");
-        if (ActiveLiveCouncilSession?.RunId != runId || isDisposed)
-            return false;
-
-        var cancelled = CouncilLiveSessions.Cancel(runId);
-        if (!cancelled)
-            return false;
-
-        ComponentActivity.RecordWarning(nameof(Chat), "StopCouncilRun", "The user explicitly stopped the active Council run.");
-        await InvokeAsync(StateHasChanged).ConfigureAwait(false);
         try
         {
-            await JS.InvokeVoidAsync("localGptChatUi.refreshCouncilComposer",
-                ActiveLiveCouncilSession?.RunId).ConfigureAwait(false);
+            Logger.LogDebug("Component method Chat.LiveCouncil.StopActiveCouncilRunAsync completed.");
+            if (ActiveLiveCouncilSession?.RunId != runId || isDisposed)
+                return false;
+
+            var cancelled = CouncilLiveSessions.Cancel(runId);
+            if (!cancelled)
+                return false;
+
+            ComponentActivity.RecordWarning(nameof(Chat), "StopCouncilRun", "The user explicitly stopped the active Council run.");
+            await InvokeAsync(StateHasChanged).ConfigureAwait(false);
+            try
+            {
+                await JS.InvokeVoidAsync("localGptChatUi.refreshCouncilComposer",
+                    ActiveLiveCouncilSession?.RunId).ConfigureAwait(false);
+            }
+            catch (JSDisconnectedException)
+            {
+                // The cancellation already reached the Council runtime; the browser circuit closed before UI acknowledgement.
+            }
+            return true;
         }
-        catch (JSDisconnectedException)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            // The cancellation already reached the Council runtime; the browser circuit closed before UI acknowledgement.
+            Logger.LogError("Chat.StopCouncilRunAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
-        return true;
-    
     }
 
-    private Task StopChecklistRunAsync(Guid runId) =>
-        ActiveLiveCouncilSession?.RunId == runId ? StopSelectedCouncilSessionAsync() : Task.CompletedTask;
+    private Task StopChecklistRunAsync(Guid runId)
+    {
+        try
+        {
+            return ActiveLiveCouncilSession?.RunId == runId ? StopSelectedCouncilSessionAsync() : Task.CompletedTask;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("Chat.StopChecklistRunAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Stops selected council session for <see cref="Chat"/>, keeping the operation consistent with the state and invariants of the surrounding chat workflow.
@@ -1544,23 +1642,30 @@ namespace LocalGPT.Components.Pages
     /// </summary>
     private void OnHumanCollaborationChanged()
     {
-        Logger.LogDebug("Component method Chat.LiveCouncil.OnHumanCollaborationChanged completed.");
-        if (isDisposed)
-            return;
-
         try
         {
-            TaskRunner.Run(
-                nameof(Chat),
-                "RefreshHumanCollaboration",
-                _ => RefreshHumanCollaborationAsync(),
-                componentLifetimeToken);
+            Logger.LogDebug("Component method Chat.LiveCouncil.OnHumanCollaborationChanged completed.");
+            if (isDisposed)
+                return;
+
+            try
+            {
+                TaskRunner.Run(
+                    nameof(Chat),
+                    "RefreshHumanCollaboration",
+                    _ => RefreshHumanCollaborationAsync(),
+                    componentLifetimeToken);
+            }
+            catch (ObjectDisposedException) when (isDisposed)
+            {
+                // A collaboration event raced with circuit disposal.
+            }
         }
-        catch (ObjectDisposedException) when (isDisposed)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            // A collaboration event raced with circuit disposal.
+            Logger.LogError("Chat.OnHumanCollaborationChanged failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
-    
     }
 
     /// <summary>

@@ -50,12 +50,33 @@ public sealed partial class DeferredDxAiInvocationService(ILocalGptVocabularySer
         string correlationId,
         Guid? councilRunId,
         CancellationToken cancellationToken = default,
-        bool localWebAssemblyOperator = false) => QueueCoreAsync(functionName, request, approvalRequestId,
+        bool localWebAssemblyOperator = false)
+    {
+        try
+        {
+            return QueueCoreAsync(functionName, request, approvalRequestId,
             correlationId, councilRunId, localWebAssemblyOperator, false, cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DeferredDxAiInvocationService.QueueAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     internal Task QueueFromWorkbenchAsync(string functionName, DxAiFunctionInvocationRequest request,
-        Guid approvalRequestId, string correlationId, CancellationToken cancellationToken) =>
-        QueueCoreAsync(functionName, request, approvalRequestId, correlationId, null, false, true, cancellationToken);
+        Guid approvalRequestId, string correlationId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return QueueCoreAsync(functionName, request, approvalRequestId, correlationId, null, false, true, cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DeferredDxAiInvocationService.QueueFromWorkbenchAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task QueueCoreAsync(string functionName, DxAiFunctionInvocationRequest request, Guid approvalRequestId,
         string correlationId, Guid? councilRunId, bool localWebAssemblyOperator, bool localWorkbenchOperator,

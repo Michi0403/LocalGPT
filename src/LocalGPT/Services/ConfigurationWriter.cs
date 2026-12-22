@@ -71,10 +71,18 @@ namespace LocalGPT.Services
             T? value,
             JsonSerializerOptions serializerOptions)
         {
-            if (value is null)
-                return;
+            try
+            {
+                if (value is null)
+                    return;
 
-            settings[sectionName] = JsonSerializer.SerializeToNode(value, serializerOptions);
+                settings[sectionName] = JsonSerializer.SerializeToNode(value, serializerOptions);
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                logger.LogError("ConfigurationWriter.SetSection failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
     }
 }

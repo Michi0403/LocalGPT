@@ -49,6 +49,7 @@
 }
 
 @code {
+    /// <summary>Resolves the controls used to arrange browser advisers.</summary>
     [Parameter, EditorRequired] public Func<IJSObjectReference?> Controls { get; set; } = default!;
     private sealed record Draft(string Revision, string Title, string[] Artists, string[] Tools, Avatar Avatar);
     private sealed class Avatar
@@ -67,42 +68,66 @@
 
     public async Task OpenAsync(string role)
     {
-        if (busy || Controls() is not { } controls) return;
         try
         {
-            draft = await controls.InvokeAsync<Draft?>("openDesign", role);
-            if (draft is null) return;
-            avatar = draft.Avatar;
-            artist = draft.Artists.FirstOrDefault();
-            status = brief = "";
+            if (busy || Controls() is not { } controls) return;
+            try
+            {
+                draft = await controls.InvokeAsync<Draft?>("openDesign", role);
+                if (draft is null) return;
+                avatar = draft.Avatar;
+                artist = draft.Artists.FirstOrDefault();
+                status = brief = "";
+            }
+            catch (JSException) { Notifier.ShowWarning("ComponentSafetyToasts", "Check the saved models and browser storage.", "Avatar"); }
+            finally { StateHasChanged(); }
         }
-        catch (JSException) { Notifier.ShowWarning("ComponentSafetyToasts", "Check the saved models and browser storage.", "Avatar"); }
-        finally { StateHasChanged(); }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TinyCouncilDesigner.OpenAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task GenerateAsync()
     {
-        if (busy || draft is not { } editor || Controls() is not { } controls) return;
-        busy = true;
         try
         {
-            var proposal = await controls.InvokeAsync<Avatar?>("proposeDesign", editor.Revision, editor.Artists.ToList().FindIndex(item => item == artist), brief ?? "");
-            if (draft != editor) return;
-            if (proposal is not null) avatar = proposal;
-            status = proposal is null ? "No usable design. Try a simpler brief or fill in the fields." : "Review the proposal before saving.";
+            if (busy || draft is not { } editor || Controls() is not { } controls) return;
+            busy = true;
+            try
+            {
+                var proposal = await controls.InvokeAsync<Avatar?>("proposeDesign", editor.Revision, editor.Artists.ToList().FindIndex(item => item == artist), brief ?? "");
+                if (draft != editor) return;
+                if (proposal is not null) avatar = proposal;
+                status = proposal is null ? "No usable design. Try a simpler brief or fill in the fields." : "Review the proposal before saving.";
+            }
+            catch (JSException) { status = "Designer unavailable. Check your team and reopen Avatar."; }
+            finally { busy = false; }
         }
-        catch (JSException) { status = "Designer unavailable. Check your team and reopen Avatar."; }
-        finally { busy = false; }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TinyCouncilDesigner.GenerateAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task SaveAsync()
     {
-        if (busy || draft is not { } editor || Controls() is not { } controls) return;
         try
         {
-            if (await controls.InvokeAsync<bool>("saveDesign", editor.Revision, avatar)) draft = null;
-            else status = "Choose a short name, crest, six-digit hex color and prop. Avoid angle brackets and pipes.";
+            if (busy || draft is not { } editor || Controls() is not { } controls) return;
+            try
+            {
+                if (await controls.InvokeAsync<bool>("saveDesign", editor.Revision, avatar)) draft = null;
+                else status = "Choose a short name, crest, six-digit hex color and prop. Avoid angle brackets and pipes.";
+            }
+            catch (JSException) { status = "Check your team and browser storage, then reopen Avatar."; }
         }
-        catch (JSException) { status = "Check your team and browser storage, then reopen Avatar."; }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("TinyCouncilDesigner.SaveAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

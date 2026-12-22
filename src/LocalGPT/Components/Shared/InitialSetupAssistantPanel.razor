@@ -388,8 +388,16 @@
     /// <summary>Show the next step only after a successful install and inventory refresh.</summary>
     private async Task RefreshAfterModelInstallAsync()
     {
-        await RefreshAsync().ConfigureAwait(false);
-        await InvokeAsync(() => CompanionNotifier.ShowAsync(CompanionEvent.ModelInstalled).AsTask());
+        try
+        {
+            await RefreshAsync().ConfigureAwait(false);
+            await InvokeAsync(() => CompanionNotifier.ShowAsync(CompanionEvent.ModelInstalled).AsTask());
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("InitialSetupAssistantPanel.RefreshAfterModelInstallAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Results retained by the Install route when changing between its vertically tabbed workbench sections.</summary>
@@ -471,8 +479,16 @@
 
     private void PrepareModelRoleSearch(string query)
     {
-        providerCatalogQuery = query;
-        modelRoleSearchStatus = TF("Search prepared for {0}. Choose Search official provider catalog to look it up.", query);
+        try
+        {
+            providerCatalogQuery = query;
+            modelRoleSearchStatus = TF("Search prepared for {0}. Choose Search official provider catalog to look it up.", query);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("InitialSetupAssistantPanel.PrepareModelRoleSearch failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
     /// <summary>Stores the current Ollama process status resolved by the existing lifecycle service.</summary>
     private OllamaProcessStatus ollamaStatus = new(false, false, null, Array.Empty<OllamaProcessInfo>(), string.Empty, "Ollama process status not checked yet.");
@@ -673,14 +689,22 @@
     /// Changing a host must not split one Ollama daemon into several saved hosts.</summary>
     private void SetHardwareGroupEndpoint(string previousHostKey, string endpoint)
     {
-        var normalized = (endpoint ?? string.Empty).Trim();
-        if (string.IsNullOrWhiteSpace(normalized)) return;
-        foreach (var device in hardware.Where(device =>
-            string.Equals(string.IsNullOrWhiteSpace(device.HostKey) ? device.Endpoint : device.HostKey,
-                previousHostKey, StringComparison.OrdinalIgnoreCase)))
+        try
         {
-            device.Endpoint = normalized;
-            device.HostKey = string.Empty; // Re-resolved by the existing physical-host save service.
+            var normalized = (endpoint ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(normalized)) return;
+            foreach (var device in hardware.Where(device =>
+                string.Equals(string.IsNullOrWhiteSpace(device.HostKey) ? device.Endpoint : device.HostKey,
+                    previousHostKey, StringComparison.OrdinalIgnoreCase)))
+            {
+                device.Endpoint = normalized;
+                device.HostKey = string.Empty; // Re-resolved by the existing physical-host save service.
+            }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("InitialSetupAssistantPanel.SetHardwareGroupEndpoint failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 

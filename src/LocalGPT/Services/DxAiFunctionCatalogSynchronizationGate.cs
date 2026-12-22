@@ -3,7 +3,7 @@ namespace LocalGPT.Services;
 /// <summary>
 /// Serializes DX function catalog synchronization and policy writes across all scoped catalog-service instances.
 /// </summary>
-public sealed class DxAiFunctionCatalogSynchronizationGate
+public sealed class DxAiFunctionCatalogSynchronizationGate(ILogger<DxAiFunctionCatalogSynchronizationGate> diagnosticLogger)
 {
     /// <summary>
     /// Stores the synchronization primitive that protects concurrent access to gate state owned by <see cref="DxAiFunctionCatalogSynchronizationGate"/>.
@@ -22,7 +22,7 @@ public sealed class DxAiFunctionCatalogSynchronizationGate
     }
     catch (Exception __serviceMethodException)
     {
-        System.Diagnostics.Trace.TraceError($"Service method DxAiFunctionCatalogSynchronizationGate.WaitAsync failed: {__serviceMethodException}");
+        diagnosticLogger.LogError("DxAiFunctionCatalogSynchronizationGate.WaitAsync failed ({FailureType}).", __serviceMethodException.GetType().Name);
         throw;
     }
 }
@@ -37,7 +37,7 @@ public sealed class DxAiFunctionCatalogSynchronizationGate
     }
     catch (Exception __serviceMethodException)
     {
-        System.Diagnostics.Trace.TraceError($"Service method DxAiFunctionCatalogSynchronizationGate.Release failed: {__serviceMethodException}");
+        diagnosticLogger.LogError("DxAiFunctionCatalogSynchronizationGate.Release failed ({FailureType}).", __serviceMethodException.GetType().Name);
         throw;
     }
 }

@@ -9,6 +9,8 @@ namespace LocalGPT.Services;
 /// </summary>
 public class ChatClientSession
 {
+    /// <summary>Reports failures without recording request or document contents.</summary>
+    private readonly ILogger diagnosticLogger;
     /// <summary>
     /// Gets or sets the name value that forms part of the chat client session state consumed or produced by the surrounding workflow.
     /// </summary>
@@ -53,8 +55,10 @@ public class ChatClientSession
     /// <param name="provider">Provider value supplied to the chat client session operation and used when producing its result.</param>
     /// <param name="modelName">Model name value supplied to the chat client session operation and used when producing its result.</param>
     /// <param name="endpoint">Endpoint value supplied to the chat client session operation and used when producing its result.</param>
-    public ChatClientSession(IChatClient client, string name, string? provider = null, string? modelName = null, string? endpoint = null)
+    /// <param name="diagnosticLogger">Logger supplied by the owning scope.</param>
+    public ChatClientSession(ILogger diagnosticLogger, IChatClient client, string name, string? provider = null, string? modelName = null, string? endpoint = null)
     {
+        this.diagnosticLogger = diagnosticLogger;
         Name = name;
         Provider = string.IsNullOrWhiteSpace(provider) ? InferProvider(name) : provider;
         ModelName = string.IsNullOrWhiteSpace(modelName) ? InferModel(name) : modelName;
@@ -75,7 +79,7 @@ public class ChatClientSession
     }
     catch (Exception __serviceMethodException)
     {
-        System.Diagnostics.Trace.TraceError($"Service method ChatClientSession.InferProvider failed: {__serviceMethodException}");
+        diagnosticLogger.LogError("ChatClientSession.InferProvider failed ({FailureType}).", __serviceMethodException.GetType().Name);
         throw;
     }
 }
@@ -94,7 +98,7 @@ public class ChatClientSession
     }
     catch (Exception __serviceMethodException)
     {
-        System.Diagnostics.Trace.TraceError($"Service method ChatClientSession.InferModel failed: {__serviceMethodException}");
+        diagnosticLogger.LogError("ChatClientSession.InferModel failed ({FailureType}).", __serviceMethodException.GetType().Name);
         throw;
     }
 }

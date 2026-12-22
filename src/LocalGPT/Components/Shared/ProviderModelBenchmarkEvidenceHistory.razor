@@ -204,33 +204,40 @@
     /// <returns>A task that completes when the operation has finished.</returns>
     private async Task RefreshAsync()
     {
-        Logger.LogDebug("Component method ProviderModelBenchmarkEvidenceHistory.RefreshAsync completed.");
-        isBusy = true;
-        statusText = string.Empty;
-        IReadOnlyList<ProviderModelBenchmarkStoredEvidence> refreshedEvidence = [];
-        var nextStatus = string.Empty;
         try
         {
-            refreshedEvidence = await BenchmarkService.GetStoredEvidenceAsync(30).ConfigureAwait(false);
-            if (refreshedEvidence.Count == 0)
-                nextStatus = "No durable benchmark audit archive has been written by this LocalGPT installation yet.";
-        }
-        catch (OperationCanceledException)
-        {
-            nextStatus = "Refreshing saved benchmark evidence was cancelled.";
-        }
-        catch
-        {
-            nextStatus = "Saved benchmark evidence could not be enumerated. Current in-memory benchmark evidence remains available.";
-        }
+            Logger.LogDebug("Component method ProviderModelBenchmarkEvidenceHistory.RefreshAsync completed.");
+            isBusy = true;
+            statusText = string.Empty;
+            IReadOnlyList<ProviderModelBenchmarkStoredEvidence> refreshedEvidence = [];
+            var nextStatus = string.Empty;
+            try
+            {
+                refreshedEvidence = await BenchmarkService.GetStoredEvidenceAsync(30).ConfigureAwait(false);
+                if (refreshedEvidence.Count == 0)
+                    nextStatus = "No durable benchmark audit archive has been written by this LocalGPT installation yet.";
+            }
+            catch (OperationCanceledException)
+            {
+                nextStatus = "Refreshing saved benchmark evidence was cancelled.";
+            }
+            catch
+            {
+                nextStatus = "Saved benchmark evidence could not be enumerated. Current in-memory benchmark evidence remains available.";
+            }
 
-        await InvokeAsync(() =>
+            await InvokeAsync(() =>
+            {
+                storedEvidence = refreshedEvidence;
+                statusText = nextStatus;
+                isBusy = false;
+            }).ConfigureAwait(false);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            storedEvidence = refreshedEvidence;
-            statusText = nextStatus;
-            isBusy = false;
-        }).ConfigureAwait(false);
-    
+            Logger.LogError("ProviderModelBenchmarkEvidenceHistory.RefreshAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -240,42 +247,49 @@
     /// <returns>A task that completes when the operation has finished.</returns>
     private async Task OnStoredRunChangedAsync(string? value)
     {
-        Logger.LogDebug("Component method ProviderModelBenchmarkEvidenceHistory.OnStoredRunChangedAsync completed.");
-        selectedRunValue = value ?? string.Empty;
-        loadedReport = null;
-        selectedTargetKey = string.Empty;
-        recoveredCaseOffset = 0;
-        statusText = string.Empty;
-        if (!Guid.TryParse(selectedRunValue, out var runId))
-            return;
-
-        isBusy = true;
-        ProviderModelBenchmarkReport? nextReport = null;
-        var nextStatus = string.Empty;
         try
         {
-            nextReport = await BenchmarkService.LoadStoredEvidenceAsync(runId).ConfigureAwait(false);
-            nextStatus = nextReport is null
-                ? "The selected benchmark archive is unavailable or invalid."
-                : $"Loaded durable benchmark evidence {ShortRunId(runId)}. Full task streams remain disk-backed until explicitly requested.";
-        }
-        catch (OperationCanceledException)
-        {
-            nextStatus = "Loading the saved benchmark archive was cancelled.";
-        }
-        catch
-        {
-            nextStatus = "The saved benchmark archive could not be loaded.";
-        }
+            Logger.LogDebug("Component method ProviderModelBenchmarkEvidenceHistory.OnStoredRunChangedAsync completed.");
+            selectedRunValue = value ?? string.Empty;
+            loadedReport = null;
+            selectedTargetKey = string.Empty;
+            recoveredCaseOffset = 0;
+            statusText = string.Empty;
+            if (!Guid.TryParse(selectedRunValue, out var runId))
+                return;
 
-        await InvokeAsync(() =>
+            isBusy = true;
+            ProviderModelBenchmarkReport? nextReport = null;
+            var nextStatus = string.Empty;
+            try
+            {
+                nextReport = await BenchmarkService.LoadStoredEvidenceAsync(runId).ConfigureAwait(false);
+                nextStatus = nextReport is null
+                    ? "The selected benchmark archive is unavailable or invalid."
+                    : $"Loaded durable benchmark evidence {ShortRunId(runId)}. Full task streams remain disk-backed until explicitly requested.";
+            }
+            catch (OperationCanceledException)
+            {
+                nextStatus = "Loading the saved benchmark archive was cancelled.";
+            }
+            catch
+            {
+                nextStatus = "The saved benchmark archive could not be loaded.";
+            }
+
+            await InvokeAsync(() =>
+            {
+                loadedReport = nextReport;
+                selectedTargetKey = nextReport?.Targets.FirstOrDefault()?.Model.SelectionKey ?? string.Empty;
+                statusText = nextStatus;
+                isBusy = false;
+            }).ConfigureAwait(false);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            loadedReport = nextReport;
-            selectedTargetKey = nextReport?.Targets.FirstOrDefault()?.Model.SelectionKey ?? string.Empty;
-            statusText = nextStatus;
-            isBusy = false;
-        }).ConfigureAwait(false);
-    
+            Logger.LogError("ProviderModelBenchmarkEvidenceHistory.OnStoredRunChangedAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Downloads the current durable evidence summary through the existing browser connection.</summary>

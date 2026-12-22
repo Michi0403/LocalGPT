@@ -56,13 +56,21 @@ public sealed class UploadFileProcessingCapabilityService(
     /// <inheritdoc />
     public string MediaFamily(IReadOnlyList<ProjectIngestionFileEvidence> files)
     {
-        if (files.Count == 0) return "";
-        var types = files.Select(file => Path.GetExtension(file.RelativePath).ToLowerInvariant()).Distinct().ToArray();
-        if (types.All(localImageExtensions.Contains)) return "image";
-        if (types.All(ext => ext == ".pdf")) return "pdf";
-        if (!types.All(publisherMediaCompatibilityExtensions.Contains)) return "";
-        return types.All(ext => ext is ".wav" or ".mp3" or ".m4a" or ".aac" or ".flac" or ".ogg" or ".oga" or ".opus")
-            ? "audio" : "video";
+        try
+        {
+            if (files.Count == 0) return "";
+            var types = files.Select(file => Path.GetExtension(file.RelativePath).ToLowerInvariant()).Distinct().ToArray();
+            if (types.All(localImageExtensions.Contains)) return "image";
+            if (types.All(ext => ext == ".pdf")) return "pdf";
+            if (!types.All(publisherMediaCompatibilityExtensions.Contains)) return "";
+            return types.All(ext => ext is ".wav" or ".mp3" or ".m4a" or ".aac" or ".flac" or ".ogg" or ".oga" or ".opus")
+                ? "audio" : "video";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("UploadFileProcessingCapabilityService.MediaFamily failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>

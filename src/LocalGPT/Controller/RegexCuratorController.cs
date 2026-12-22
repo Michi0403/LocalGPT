@@ -7,9 +7,10 @@ namespace LocalGPT.Controller;
 
 /// <summary>Exposes regex provenance/review state used by security-sensitive ingestion and classification.</summary>
 /// <param name="curator">Regex curator service dependency used by the regex curator workflow to provide the corresponding application capability.</param>
+/// <param name="diagnosticLogger">Receives operation failures without user or document content.</param>
 [ApiController]
 [Route("api/regex-curator")]
-public sealed class RegexCuratorController(IRegexCuratorService curator) : ControllerBase
+public sealed class RegexCuratorController(ILogger<RegexCuratorController> diagnosticLogger, IRegexCuratorService curator) : ControllerBase
 {
     /// <summary>
     /// Returns the list projection for the regex curator API surface, obtaining current application state from the controller's collaborators and translating it into the HTTP-facing result.
@@ -17,8 +18,18 @@ public sealed class RegexCuratorController(IRegexCuratorService curator) : Contr
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The HTTP-facing result produced for the caller.</returns>
     [HttpGet]
-    public async Task<ActionResult<IReadOnlyList<RegexCuratorEntry>>> List(CancellationToken cancellationToken) =>
-        Ok(await curator.ListAsync(cancellationToken).ConfigureAwait(false));
+    public async Task<ActionResult<IReadOnlyList<RegexCuratorEntry>>> List(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await curator.ListAsync(cancellationToken).ConfigureAwait(false));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("RegexCuratorController.List failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Returns the review projection for the regex curator API surface, obtaining current application state from the controller's collaborators and translating it into the HTTP-facing result.
@@ -28,8 +39,18 @@ public sealed class RegexCuratorController(IRegexCuratorService curator) : Contr
     /// <returns>The HTTP-facing result produced for the caller.</returns>
     [HttpPost("review")]
     [HumanApprovalRequired("regex.curator.review", "Review reusable regex", "Update provenance and independent review evidence for a reusable regex curator entry.", "Medium", "Regex curator", requiredBeforeCompletion: true)]
-    public async Task<ActionResult<RegexCuratorEntry>> Review([FromBody] RegexCuratorReviewRequest request, CancellationToken cancellationToken) =>
-        Ok(await curator.ReviewAsync(request, cancellationToken).ConfigureAwait(false));
+    public async Task<ActionResult<RegexCuratorEntry>> Review([FromBody] RegexCuratorReviewRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await curator.ReviewAsync(request, cancellationToken).ConfigureAwait(false));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("RegexCuratorController.Review failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Sets approval for the regex curator API operation, delegating application logic to the controller's services and returning the resulting HTTP-facing value.
@@ -47,6 +68,16 @@ public sealed class RegexCuratorController(IRegexCuratorService curator) : Contr
         "High",
         "Regex curator",
         requiredBeforeCompletion: true)]
-    public async Task<ActionResult<RegexCuratorEntry>> SetApproval(string name, [FromQuery] bool approved, [FromQuery] bool userConfirmed, CancellationToken cancellationToken) =>
-        Ok(await curator.SetUserApprovalAsync(name, approved, userConfirmed, cancellationToken).ConfigureAwait(false));
+    public async Task<ActionResult<RegexCuratorEntry>> SetApproval(string name, [FromQuery] bool approved, [FromQuery] bool userConfirmed, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await curator.SetUserApprovalAsync(name, approved, userConfirmed, cancellationToken).ConfigureAwait(false));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("RegexCuratorController.SetApproval failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

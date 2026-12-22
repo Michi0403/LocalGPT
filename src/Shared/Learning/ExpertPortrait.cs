@@ -3,6 +3,7 @@ using System.Text;
 namespace LocalGPT.Learning.Exchange;
 
 // Visual traits are cosmetic. Scores, permissions and tool choices never depend on a portrait.
+/// <summary>Derives the visual traits of a specialist from its card.</summary>
 internal sealed class ExpertPortrait(ExpertCard card)
 {
     private bool Has(string family)=>card.Members.Concat(card.Partners ?? []).Any(m=>m.Contains(family,StringComparison.OrdinalIgnoreCase));

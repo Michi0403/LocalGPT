@@ -585,6 +585,8 @@ public partial class GameStudio
         }
         catch (Exception exception)
         {
+            OperationalLoggerFactory.CreateLogger(nameof(GameStudio)).LogDebug("GameStudio.TestSceneRegexAsync handled an exception ({FailureType}).", exception.GetType().Name);
+
             Status = $"Regex preview failed: {exception.Message}";
         }
     }

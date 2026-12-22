@@ -159,47 +159,65 @@ namespace LocalGPT.Services
         internal string BuildCouncilPromptTranscript(
             IReadOnlyList<MultiModelCouncilStep> steps, int maximumCharacters, ILogger logger)
         {
-            if (steps.Count == 0 || maximumCharacters <= 0)
-                return string.Empty;
-
-            var fullLength = steps.Sum(step => (long)step.Phase.Length + step.ModelName.Length +
-                step.VisibleContent.Length + (step.Error?.Length ?? 0) + 32);
-            if (fullLength <= maximumCharacters)
-                return MultiModelCouncilServiceBuildTranscript(steps, logger);
-
-            var notice = "Prior Council evidence is excerpted for this route. Attribute only evidence shown; the full transcript is in the run record.";
-            var remaining = maximumCharacters - notice.Length - 2;
-            if (remaining < 128)
-                return string.Empty;
-
-            var recent = steps.OrderBy(step => !string.IsNullOrWhiteSpace(step.Error))
-                .ThenByDescending(step => step.SortOrder).ToList();
-            var diverse = recent.DistinctBy(step => step.ModelName, StringComparer.OrdinalIgnoreCase);
-            var prioritized = diverse.Concat(recent).DistinctBy(step => step.SortOrder).ToList();
-            var share = Math.Clamp(maximumCharacters / Math.Max(4, diverse.Count()), 240, maximumCharacters);
-            var excerpts = new List<(int Order, string Text)>();
-            foreach (var step in prioritized)
+            try
             {
-                var heading = $"### {step.Phase} - {step.ModelName}";
-                var available = Math.Min(remaining, share) - heading.Length - 4;
-                if (available < 64)
-                    continue;
+                if (steps.Count == 0 || maximumCharacters <= 0)
+                    return string.Empty;
 
-                var body = step.VisibleContent.Trim();
-                if (!string.IsNullOrWhiteSpace(step.Error))
-                    body = $"Error: {step.Error}\n{body}";
-                var excerpt = $"{heading}\n{TrimForPrompt(body, available - 4, logger, keepBothEnds: true, useLocalGptOmission: true)}";
-                excerpts.Add((step.SortOrder, excerpt));
-                remaining -= excerpt.Length + 2;
+                var fullLength = steps.Sum(step => (long)step.Phase.Length + step.ModelName.Length +
+                    step.VisibleContent.Length + (step.Error?.Length ?? 0) + 32);
+                if (fullLength <= maximumCharacters)
+                    return MultiModelCouncilServiceBuildTranscript(steps, logger);
+
+                var notice = "Prior Council evidence is excerpted for this route. Attribute only evidence shown; the full transcript is in the run record.";
+                var remaining = maximumCharacters - notice.Length - 2;
+                if (remaining < 128)
+                    return string.Empty;
+
+                var recent = steps.OrderBy(step => !string.IsNullOrWhiteSpace(step.Error))
+                    .ThenByDescending(step => step.SortOrder).ToList();
+                var diverse = recent.DistinctBy(step => step.ModelName, StringComparer.OrdinalIgnoreCase);
+                var prioritized = diverse.Concat(recent).DistinctBy(step => step.SortOrder).ToList();
+                var share = Math.Clamp(maximumCharacters / Math.Max(4, diverse.Count()), 240, maximumCharacters);
+                var excerpts = new List<(int Order, string Text)>();
+                foreach (var step in prioritized)
+                {
+                    var heading = $"### {step.Phase} - {step.ModelName}";
+                    var available = Math.Min(remaining, share) - heading.Length - 4;
+                    if (available < 64)
+                        continue;
+
+                    var body = step.VisibleContent.Trim();
+                    if (!string.IsNullOrWhiteSpace(step.Error))
+                        body = $"Error: {step.Error}\n{body}";
+                    var excerpt = $"{heading}\n{TrimForPrompt(body, available - 4, logger, keepBothEnds: true, useLocalGptOmission: true)}";
+                    excerpts.Add((step.SortOrder, excerpt));
+                    remaining -= excerpt.Length + 2;
+                }
+
+                return excerpts.Count == 0 ? string.Empty : notice + "\n\n" +
+                    string.Join("\n\n", excerpts.OrderBy(excerpt => excerpt.Order).Select(excerpt => excerpt.Text));
             }
-
-            return excerpts.Count == 0 ? string.Empty : notice + "\n\n" +
-                string.Join("\n\n", excerpts.OrderBy(excerpt => excerpt.Order).Select(excerpt => excerpt.Text));
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                serviceLogger.LogError("CouncilTextService.BuildCouncilPromptTranscript failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
 
-        internal int GetCouncilPromptEvidenceBudget(int contextTokens) =>
-            contextTokens <= 8192 ? Math.Max(0, contextTokens / 2) :
+        internal int GetCouncilPromptEvidenceBudget(int contextTokens)
+        {
+            try
+            {
+                return contextTokens <= 8192 ? Math.Max(0, contextTokens / 2) :
                 (int)Math.Min(160_000L, (long)contextTokens * 2);
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                serviceLogger.LogError("CouncilTextService.GetCouncilPromptEvidenceBudget failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
+        }
 
         /// <summary>
         /// Performs multi model council service create council system prompt as part of the council text service workflow, applying the service's runtime policy, state management, and diagnostics as required.
@@ -241,27 +259,35 @@ namespace LocalGPT.Services
         // individual request consumes context without helping the model answer its assigned task.
         internal string FormatCouncilPromptRoster(IReadOnlyList<string> members)
         {
-            const int maximumNamedMembers = 8;
-            const int maximumRosterCharacters = 512;
-            var preview = new List<string>(Math.Min(members.Count, maximumNamedMembers));
-            var length = 0;
-            foreach (var member in members)
+            try
             {
-                var separatorLength = preview.Count == 0 ? 0 : 2;
-                if (preview.Count == maximumNamedMembers || member.Length > maximumRosterCharacters - length - separatorLength)
-                    break;
+                const int maximumNamedMembers = 8;
+                const int maximumRosterCharacters = 512;
+                var preview = new List<string>(Math.Min(members.Count, maximumNamedMembers));
+                var length = 0;
+                foreach (var member in members)
+                {
+                    var separatorLength = preview.Count == 0 ? 0 : 2;
+                    if (preview.Count == maximumNamedMembers || member.Length > maximumRosterCharacters - length - separatorLength)
+                        break;
 
-                preview.Add(member);
-                length += member.Length + separatorLength;
+                    preview.Add(member);
+                    length += member.Length + separatorLength;
+                }
+
+                var names = string.Join(", ", preview);
+                if (preview.Count == members.Count)
+                    return names;
+
+                return preview.Count == 0
+                    ? $"{members.Count} member(s), see the Council transcript for the roster"
+                    : $"{names} (+{members.Count - preview.Count} more, see the Council transcript for the full roster)";
             }
-
-            var names = string.Join(", ", preview);
-            if (preview.Count == members.Count)
-                return names;
-
-            return preview.Count == 0
-                ? $"{members.Count} member(s), see the Council transcript for the roster"
-                : $"{names} (+{members.Count - preview.Count} more, see the Council transcript for the full roster)";
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                serviceLogger.LogError("CouncilTextService.FormatCouncilPromptRoster failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
 
         /// <summary>

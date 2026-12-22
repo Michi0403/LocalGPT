@@ -160,6 +160,8 @@
         }
         catch (Exception exception)
         {
+            OperationalLoggerFactory.CreateLogger(nameof(LiveCouncilLaneBoard)).LogError("LiveCouncilLaneBoard.OnInitialized failed ({FailureType}).", exception.GetType().Name);
+
             CouncilLiveSessions.Changed -= OnCouncilLiveSessionChanged;
             throw new InvalidOperationException("Initializing the live Council lane board failed.", exception);
         }
@@ -186,6 +188,8 @@
         }
         catch (Exception exception)
         {
+            OperationalLoggerFactory.CreateLogger(nameof(LiveCouncilLaneBoard)).LogError("LiveCouncilLaneBoard.OnParametersSet failed ({FailureType}).", exception.GetType().Name);
+
             throw new InvalidOperationException("Rebinding the live Council lane board failed.", exception);
         }
     }
@@ -428,20 +432,28 @@
     /// <summary>Unsubscribes from Council changes and cancels any pending refresh.</summary>
     public void Dispose()
     {
-        Logger.LogDebug("Component method LiveCouncilLaneBoard.Dispose completed.");
         try
         {
-            if (disposed)
-                return;
-            disposed = true;
-            CouncilLiveSessions.Changed -= OnCouncilLiveSessionChanged;
-            refreshCancellation.Cancel();
-            refreshCancellation.Dispose();
-            GC.SuppressFinalize(this);
+            Logger.LogDebug("Component method LiveCouncilLaneBoard.Dispose completed.");
+            try
+            {
+                if (disposed)
+                    return;
+                disposed = true;
+                CouncilLiveSessions.Changed -= OnCouncilLiveSessionChanged;
+                refreshCancellation.Cancel();
+                refreshCancellation.Dispose();
+                GC.SuppressFinalize(this);
+            }
+            catch (ObjectDisposedException)
+            {
+                // Disposal is idempotent even if the browser circuit tears down concurrently.
+            }
         }
-        catch (ObjectDisposedException)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            // Disposal is idempotent even if the browser circuit tears down concurrently.
+            Logger.LogError("LiveCouncilLaneBoard.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 }

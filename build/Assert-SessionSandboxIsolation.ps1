@@ -42,10 +42,10 @@ if ($windowsStart -lt 0 -or $unixStart -le $windowsStart) {
 }
 $windowsSource = $platformSource.Substring($windowsStart, $unixStart - $windowsStart)
 $unixSource = $platformSource.Substring($unixStart)
-if (-not [regex]::IsMatch($windowsSource, 'GetNativeExecutableName\(string baseName\) => baseName \+ "\.exe"')) {
+if (-not [regex]::IsMatch($windowsSource, 'GetNativeExecutableName\(string baseName\)\s*\{\s*try\s*\{\s*return baseName \+ "\.exe"')) {
     throw 'Session sandbox platform contract: WindowsPlatformRuntimeService must resolve hluk.exe.'
 }
-if (-not [regex]::IsMatch($unixSource, 'GetNativeExecutableName\(string baseName\) => baseName;')) {
+if (-not [regex]::IsMatch($unixSource, 'GetNativeExecutableName\(string baseName\)\s*\{\s*try\s*\{\s*return baseName;')) {
     throw 'Session sandbox platform contract: UnixPlatformRuntimeService must resolve hluk without a Windows extension.'
 }
 Assert-SourceContains 'src/LocalGPT/LocalGPT.csproj' 'ProvisionLocalGptHyperlightGuestsForBuild' 'first build provisions guests'

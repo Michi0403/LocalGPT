@@ -48,10 +48,18 @@ public sealed class DxAiFunctionRegistry(
 {
     internal async Task<bool> CanOfferMcpAsync(CancellationToken token)
     {
-        if (mcpAccess is null || !handlersByName.Value.TryGetValue("mcp.client.tools", out var handler) ||
-            handler is not McpClientTools tools) return false;
-        var allowed = await mcpAccess.ResolveAsync(mcpAccess.Capture(), token);
-        return tools.HasServers(allowed);
+        try
+        {
+            if (mcpAccess is null || !handlersByName.Value.TryGetValue("mcp.client.tools", out var handler) ||
+                handler is not McpClientTools tools) return false;
+            var allowed = await mcpAccess.ResolveAsync(mcpAccess.Capture(), token);
+            return tools.HasServers(allowed);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DxAiFunctionRegistry.CanOfferMcpAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     // Keep the scoped registry itself on normal constructor injection. Handler construction is delayed until
@@ -109,14 +117,46 @@ public sealed class DxAiFunctionRegistry(
     public Task<DxAiFunctionInvocationResult> InvokeAsync(
         string functionName,
         DxAiFunctionInvocationRequest request,
-        CancellationToken cancellationToken = default) => InvokeAuditedAsync(functionName, request, false, cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return InvokeAuditedAsync(functionName, request, false, cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DxAiFunctionRegistry.InvokeAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     internal Task<DxAiFunctionInvocationResult> InvokeWebAssemblyFromOperatorAsync(string functionName,
-        DxAiFunctionInvocationRequest request, CancellationToken cancellationToken) => InvokeAuditedAsync(functionName, request, true, cancellationToken);
+        DxAiFunctionInvocationRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return InvokeAuditedAsync(functionName, request, true, cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DxAiFunctionRegistry.InvokeWebAssemblyFromOperatorAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     internal Task<DxAiFunctionInvocationResult> InvokeFromOperatorWorkbenchAsync(string functionName,
-        DxAiFunctionInvocationRequest request, CancellationToken cancellationToken) =>
-        InvokeAuditedAsync(functionName, request, false, cancellationToken, localWorkbenchOperator: true);
+        DxAiFunctionInvocationRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return InvokeAuditedAsync(functionName, request, false, cancellationToken, localWorkbenchOperator: true);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DxAiFunctionRegistry.InvokeFromOperatorWorkbenchAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task<DxAiFunctionInvocationResult> InvokeAuditedAsync(string functionName,
         DxAiFunctionInvocationRequest request, bool localWebAssemblyOperator, CancellationToken cancellationToken,
@@ -129,7 +169,14 @@ public sealed class DxAiFunctionRegistry(
                 cancellationToken).ConfigureAwait(false);
             result.HandlerDispatched ??= false;
             if (!request.PreviewOnly)
+            {
+                if (request.ModelGeneratedArguments && result.Status == "InvalidParameters")
+                    result.InputFeedback = ["InvalidParameters"];
+                if (request.NativeCouncilParticipant is { } participant)
+                    foreach (var code in result.InputFeedback)
+                        participant.InputFeedback.TryAdd(code, 0);
                 await audit.RecordAsync(result, request, context, CancellationToken.None).ConfigureAwait(false);
+            }
             return result;
         }
         catch (Exception exception)
@@ -280,6 +327,24 @@ public sealed class DxAiFunctionRegistry(
         var schemaHash = descriptor.ParameterSchemaSha256;
         var parameterValidationError = ValidateInvocationParameters(
             descriptor.Name, descriptor.ParameterSchemaJson, request.Parameters, "parameters");
+        string[] corrections = [];
+        if (parameterValidationError.Length != 0 &&
+            request is { ModelGeneratedArguments: true, AutomaticInvocation: true, PreviewOnly: false,
+                UserConfirmed: false, ConfirmationSummaryHash: null, ExpectedPreviewFingerprint: null,
+                DeferredMcpScope: null, CouncilReviewHandoff: false, AuthenticatedSpecialist: false } &&
+            !requiresHumanConfirmation && !localWebAssemblyOperator && !localWorkbenchOperator &&
+            descriptor is { IsReadOnly: true, RequiresHumanConfirmation: false, SupportsAutomaticInvocation: true } &&
+            runtimeSource == "Handler" && handler is not null && remote is null &&
+            handler is not (McpClientTools or McpClientCall or IDxAiFunctionPayloadSchema) &&
+            new ModelInputNurse(logger).Propose(descriptor.ParameterSchemaJson, request.Parameters) is { } candidate &&
+            ValidateInvocationParameters(descriptor.Name, descriptor.ParameterSchemaJson, candidate.Value, "parameters").Length == 0)
+        {
+            request = request.WithValidatedArguments(candidate.Value);
+            corrections = candidate.Codes;
+            parameterValidationError = string.Empty;
+            logger.LogWarning("Model input corrected before a single read of {FunctionName} ({CorrectionCodes}).",
+                descriptor.Name, string.Join(", ", corrections));
+        }
         // The inbox and deferred invocation are separate writes. Never create a card the queue cannot store.
         if (string.IsNullOrEmpty(parameterValidationError) && requiresHumanConfirmation &&
             (request.AutomaticInvocation || descriptor.SupportsDeferredApprovalRequest) &&
@@ -294,10 +359,10 @@ public sealed class DxAiFunctionRegistry(
             parameterValidationError = ValidateInvocationParameters(
                 descriptor.Name, advertised.Schema, advertised.Payload, advertised.Path);
         }
-        var remotePlan = handler is McpClientCall mcp
+        var remotePlan = parameterValidationError.Length != 0 ? null : handler is McpClientCall mcp
             ? mcp.PrepareScoped(request.Parameters, mcpAccess!, request.McpScope!)
             : remote?.PrepareRemote(request.Parameters);
-        if (remote is not null && remotePlan is null)
+        if (parameterValidationError.Length == 0 && remote is not null && remotePlan is null)
             parameterValidationError = remote.InvalidPlan;
         if (!string.IsNullOrWhiteSpace(parameterValidationError))
         {
@@ -475,6 +540,7 @@ public sealed class DxAiFunctionRegistry(
             result.FunctionName = functionName;
             result.OperationId = operationId;
             result.HandlerDispatched = true;
+            result.InputFeedback = corrections;
             result.DescriptorReadOnly = descriptor.IsReadOnly;
             result.SchemaHash = schemaHash;
             publisherMediaDelivery.Record(ambientContext.Current.CouncilRunId, result);
@@ -490,9 +556,9 @@ public sealed class DxAiFunctionRegistry(
             logger.LogInformation(exception, "DXAIFunction {FunctionName} was cancelled.", functionName);
             throw;
         }
-        catch (JsonException ex)
+        catch (JsonException)
         {
-            logger.LogWarning(ex, "DXAIFunction {FunctionName} received invalid JSON parameters; parameter content was omitted from logs.", functionName);
+            logger.LogWarning("DXAIFunction {FunctionName} received invalid JSON parameters; parameter content was omitted from logs.", functionName);
             return new DxAiFunctionInvocationResult
             {
                 FunctionName = functionName,
@@ -515,6 +581,7 @@ public sealed class DxAiFunctionRegistry(
                 DescriptorReadOnly = descriptor.IsReadOnly,
                 SchemaHash = schemaHash,
                 Status = "Failed",
+                InputFeedback = corrections,
                 Error = "The function failed. Review LocalGPT application logs using the operation ID."
             };
         }
@@ -919,7 +986,11 @@ public sealed class DxAiFunctionRegistry(
         }
     }
 
-    private bool MatchesSchemaType(JsonElement value, string? type) => type switch
+    private bool MatchesSchemaType(JsonElement value, string? type)
+    {
+        try
+        {
+            return type switch
     {
         "object" => value.ValueKind == JsonValueKind.Object,
         "array" => value.ValueKind == JsonValueKind.Array,
@@ -930,27 +1001,42 @@ public sealed class DxAiFunctionRegistry(
         "null" => value.ValueKind == JsonValueKind.Null,
         _ => true
     };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DxAiFunctionRegistry.MatchesSchemaType failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private JsonElement ResolveLocalSchemaReference(JsonElement root, JsonElement reference)
     {
-        var pointer = reference.ValueKind == JsonValueKind.String ? reference.GetString() : null;
-        if (pointer == "#")
-            return root;
-        if (pointer is null || !pointer.StartsWith("#/", StringComparison.Ordinal))
-            throw new JsonException("Only local JSON Pointer references are supported in parameter schemas.");
-
-        var target = root;
-        foreach (var segment in Uri.UnescapeDataString(pointer[2..]).Split('/'))
+        try
         {
-            var property = segment.Replace("~1", "/", StringComparison.Ordinal).Replace("~0", "~", StringComparison.Ordinal);
-            if (target.ValueKind != JsonValueKind.Object || !target.TryGetProperty(property, out var propertySchema))
-                throw new JsonException("The parameter schema reference does not resolve to a local schema.");
-            target = propertySchema;
-        }
+            var pointer = reference.ValueKind == JsonValueKind.String ? reference.GetString() : null;
+            if (pointer == "#")
+                return root;
+            if (pointer is null || !pointer.StartsWith("#/", StringComparison.Ordinal))
+                throw new JsonException("Only local JSON Pointer references are supported in parameter schemas.");
 
-        if (target.ValueKind != JsonValueKind.Object)
-            throw new JsonException("The parameter schema reference must resolve to a schema object.");
-        return target;
+            var target = root;
+            foreach (var segment in Uri.UnescapeDataString(pointer[2..]).Split('/'))
+            {
+                var property = segment.Replace("~1", "/", StringComparison.Ordinal).Replace("~0", "~", StringComparison.Ordinal);
+                if (target.ValueKind != JsonValueKind.Object || !target.TryGetProperty(property, out var propertySchema))
+                    throw new JsonException("The parameter schema reference does not resolve to a local schema.");
+                target = propertySchema;
+            }
+
+            if (target.ValueKind != JsonValueKind.Object)
+                throw new JsonException("The parameter schema reference must resolve to a schema object.");
+            return target;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DxAiFunctionRegistry.ResolveLocalSchemaReference failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Builds a stable fingerprint for one exact registered DXFunction invocation.</summary>
@@ -2382,7 +2468,7 @@ public sealed class RequestHumanCollaborationFunction(ILocalGptVocabularyService
 }
 
 /// <summary>Expose only question states for the ambient Council. Neither model input nor a conversation id selects a run.</summary>
-public sealed class CouncilChecklistStatusFunction(
+public sealed class CouncilChecklistStatusFunction(ILogger<CouncilChecklistStatusFunction> diagnosticLogger,
     IAmbientLocalGptContext context, IDbContextFactory<LocalGptMemoryDbContext> factory) : IDxAiFunctionHandler
 {
     public DxaichatFunctionInfo Descriptor { get; } = new(
@@ -2397,14 +2483,22 @@ public sealed class CouncilChecklistStatusFunction(
     public async Task<DxAiFunctionInvocationResult> InvokeAsync(DxAiFunctionInvocationRequest request,
         CancellationToken cancellationToken = default)
     {
-        if (context.Current.CouncilRunId is not Guid run || run == Guid.Empty)
-            return new() { Succeeded = false, Status = "NoCouncil", Error = "Join a Council to inspect its checklist." };
-        await using var db = await factory.CreateDbContextAsync(cancellationToken);
-        var questions = await db.HumanCollaborationRequests.AsNoTracking()
-            .Where(item => item.CouncilRunId == run && item.OperationKey == "human.collaboration.request")
-            .OrderByDescending(item => item.RequestedAtUtc).ThenBy(item => item.Id).Take(100)
-            .Select(item => new { item.Id, item.RequestedCouncilRound, item.GateMode, item.Status, Answered = item.DecidedAtUtc != null })
-            .ToArrayAsync(cancellationToken);
-        return new() { Succeeded = true, Status = "Read", Value = questions };
+        try
+        {
+            if (context.Current.CouncilRunId is not Guid run || run == Guid.Empty)
+                return new() { Succeeded = false, Status = "NoCouncil", Error = "Join a Council to inspect its checklist." };
+            await using var db = await factory.CreateDbContextAsync(cancellationToken);
+            var questions = await db.HumanCollaborationRequests.AsNoTracking()
+                .Where(item => item.CouncilRunId == run && item.OperationKey == "human.collaboration.request")
+                .OrderByDescending(item => item.RequestedAtUtc).ThenBy(item => item.Id).Take(100)
+                .Select(item => new { item.Id, item.RequestedCouncilRound, item.GateMode, item.Status, Answered = item.DecidedAtUtc != null })
+                .ToArrayAsync(cancellationToken);
+            return new() { Succeeded = true, Status = "Read", Value = questions };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("CouncilChecklistStatusFunction.InvokeAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

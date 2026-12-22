@@ -361,30 +361,56 @@ namespace LocalGPT.Components.Pages
     /// <summary>Presentation-only model choice. The provider-qualified identity remains the persisted selection key.</summary>
     public sealed record CouncilRoleModelOption(string SelectionKey, string DisplayName);
 
-    private IReadOnlyList<CouncilRoleModelOption> ProviderModelOptions(IEnumerable<MultiModelCouncilModelCandidate> candidates) =>
-        candidates.OrderBy(candidate => candidate.ModelName, StringComparer.OrdinalIgnoreCase)
+    private IReadOnlyList<CouncilRoleModelOption> ProviderModelOptions(IEnumerable<MultiModelCouncilModelCandidate> candidates)
+    {
+        try
+        {
+            return candidates.OrderBy(candidate => candidate.ModelName, StringComparer.OrdinalIgnoreCase)
             .Select(candidate => new CouncilRoleModelOption(candidate.SelectionKey,
                 $"{candidate.ModelName} ({(candidate.IsInstalled ? "reachable" : candidate.IsConfigured ? "configured" : "discovered")})"))
             .ToArray();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilTeams.ProviderModelOptions failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private IReadOnlyList<string> SelectedProviderModelKeys(
         OrganicCouncilRoleDefinition role, IEnumerable<MultiModelCouncilModelCandidate> candidates)
     {
-        var keys = candidates.Select(candidate => candidate.SelectionKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return role.AssignedModelKeys.Where(keys.Contains).ToArray();
+        try
+        {
+            var keys = candidates.Select(candidate => candidate.SelectionKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            return role.AssignedModelKeys.Where(keys.Contains).ToArray();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilTeams.SelectedProviderModelKeys failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Update only the selected provider group; keep saved identities from other providers and unavailable models.</summary>
     private void SetProviderRoleModels(int roleIndex, IReadOnlyList<string> hostKeys, IEnumerable<string> selectedKeys)
     {
-        if (roleIndex < 0 || roleIndex >= _editor.Roles.Count) return;
-        var role = _editor.Roles[roleIndex];
-        var eligible = hostKeys.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var otherHosts = role.AssignedModelKeys.Where(key => !eligible.Contains(key));
-        role.AssignedModelKeys = otherHosts.Concat(selectedKeys.Where(eligible.Contains))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(key => key, StringComparer.OrdinalIgnoreCase).ToList();
-        _confirmed = false;
+        try
+        {
+            if (roleIndex < 0 || roleIndex >= _editor.Roles.Count) return;
+            var role = _editor.Roles[roleIndex];
+            var eligible = hostKeys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var otherHosts = role.AssignedModelKeys.Where(key => !eligible.Contains(key));
+            role.AssignedModelKeys = otherHosts.Concat(selectedKeys.Where(eligible.Contains))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(key => key, StringComparer.OrdinalIgnoreCase).ToList();
+            _confirmed = false;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilTeams.SetProviderRoleModels failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Sets a provider-bound role to an exact invocation count without removing the more general minimum/maximum range controls.</summary>
@@ -1142,7 +1168,18 @@ namespace LocalGPT.Components.Pages
     /// <typeparam name="T">Type used for t values handled by <see cref="CouncilTeams"/>.</typeparam>
     /// <param name="value">Value value supplied to the council teams operation and used when producing its result.</param>
     /// <returns>The string produced by the operation.</returns>
-    private string Serialize<T>(T value) => System.Text.Json.JsonSerializer.Serialize(value, JsonOptions);
+    private string Serialize<T>(T value)
+    {
+        try
+        {
+            return System.Text.Json.JsonSerializer.Serialize(value, JsonOptions);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilTeams.Serialize failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Performs deserialize for <see cref="CouncilTeams"/>, keeping the operation consistent with the state and invariants of the surrounding council teams workflow.
@@ -1150,8 +1187,18 @@ namespace LocalGPT.Components.Pages
     /// <typeparam name="T">Type used for t values handled by <see cref="CouncilTeams"/>.</typeparam>
     /// <param name="json">Json value supplied to the council teams operation and used when producing its result.</param>
     /// <returns>The t produced by the operation.</returns>
-    private T Deserialize<T>(string json) =>
-        System.Text.Json.JsonSerializer.Deserialize<T>(json, JsonOptions) ?? throw new System.Text.Json.JsonException("The JSON value is empty.");
+    private T Deserialize<T>(string json)
+    {
+        try
+        {
+            return System.Text.Json.JsonSerializer.Deserialize<T>(json, JsonOptions) ?? throw new System.Text.Json.JsonException("The JSON value is empty.");
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilTeams.Deserialize failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     
     }

@@ -22,27 +22,55 @@ namespace LocalGPT.Services
         /// <summary>Reads only bounded, unambiguous options reported by the selected model.</summary>
         internal OllamaThinkingChoice[] ReadThinkingValues(JsonElement show)
         {
-            if (!show.TryGetProperty("thinking", out var info) || info.ValueKind != JsonValueKind.Object ||
-                !info.TryGetProperty("values", out var values) || values.ValueKind != JsonValueKind.Array ||
-                values.GetArrayLength() is 0 or > 16) return [];
-            var choices = new List<OllamaThinkingChoice>();
-            foreach (var item in values.EnumerateArray())
+            try
             {
-                if (item.ValueKind is JsonValueKind.False or JsonValueKind.True)
-                    choices.Add(new(item.GetBoolean(), null));
-                else if (item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 and <= 48 } level &&
-                    level.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.'))
-                    choices.Add(new(null, level));
+                if (!show.TryGetProperty("thinking", out var info) || info.ValueKind != JsonValueKind.Object ||
+                    !info.TryGetProperty("values", out var values) || values.ValueKind != JsonValueKind.Array ||
+                    values.GetArrayLength() is 0 or > 16) return [];
+                var choices = new List<OllamaThinkingChoice>();
+                foreach (var item in values.EnumerateArray())
+                {
+                    if (item.ValueKind is JsonValueKind.False or JsonValueKind.True)
+                        choices.Add(new(item.GetBoolean(), null));
+                    else if (item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 and <= 48 } level &&
+                        level.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.'))
+                        choices.Add(new(null, level));
+                }
+                return choices.Any(option => option.Enabled != false) ? choices.Distinct().ToArray() : [];
             }
-            return choices.Any(option => option.Enabled != false) ? choices.Distinct().ToArray() : [];
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                serviceLogger.LogError("CouncilRuntimeService.ReadThinkingValues failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
 
-        private string ModelDetailsKey(Uri endpoint, string modelName) =>
-            $"{endpoint.AbsoluteUri.TrimEnd('/')}|{modelName.Trim()}";
+        private string ModelDetailsKey(Uri endpoint, string modelName)
+        {
+            try
+            {
+                return $"{endpoint.AbsoluteUri.TrimEnd('/')}|{modelName.Trim()}";
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                serviceLogger.LogError("CouncilRuntimeService.ModelDetailsKey failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
+        }
 
-        internal OllamaModelDetails? GetCachedOllamaModelDetails(Uri endpoint, string modelName) =>
-            ollamaModelDetails.TryGetValue(ModelDetailsKey(endpoint, modelName), out var cached) &&
+        internal OllamaModelDetails? GetCachedOllamaModelDetails(Uri endpoint, string modelName)
+        {
+            try
+            {
+                return ollamaModelDetails.TryGetValue(ModelDetailsKey(endpoint, modelName), out var cached) &&
             cached.Expires > DateTimeOffset.UtcNow ? cached.Details : null;
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                serviceLogger.LogError("CouncilRuntimeService.GetCachedOllamaModelDetails failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
+        }
 
         /// <summary>
         /// Returns the advertised context length Ollama reports for a model through <c>/api/show</c> (<c>model_info</c> key ending in the
@@ -57,8 +85,18 @@ namespace LocalGPT.Services
             HttpClient http,
             string modelName,
             ILogger logger,
-            CancellationToken cancellationToken) =>
-            (await ResolveOllamaModelDetailsAsync(http, modelName, logger, cancellationToken).ConfigureAwait(false))?.MaximumContextTokens;
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                return (await ResolveOllamaModelDetailsAsync(http, modelName, logger, cancellationToken).ConfigureAwait(false))?.MaximumContextTokens;
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                serviceLogger.LogError("CouncilRuntimeService.OllamaThinkingChatClientResolveModelMaximumContextAsync failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
+        }
 
         internal async Task<OllamaModelDetails?> ResolveOllamaModelDetailsAsync(
             HttpClient http, string modelName, ILogger logger, CancellationToken cancellationToken)
@@ -129,16 +167,24 @@ namespace LocalGPT.Services
 
         internal string[] ReadOllamaCapabilities(JsonElement model)
         {
-            if (model.ValueKind != JsonValueKind.Object ||
-                !model.TryGetProperty("capabilities", out var values) || values.ValueKind != JsonValueKind.Array)
-                return [];
+            try
+            {
+                if (model.ValueKind != JsonValueKind.Object ||
+                    !model.TryGetProperty("capabilities", out var values) || values.ValueKind != JsonValueKind.Array)
+                    return [];
 
-            return values.EnumerateArray()
-                .Where(value => value.ValueKind == JsonValueKind.String)
-                .Select(value => value.GetString()!)
-                .Where(value => !string.IsNullOrWhiteSpace(value))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToArray();
+                return values.EnumerateArray()
+                    .Where(value => value.ValueKind == JsonValueKind.String)
+                    .Select(value => value.GetString()!)
+                    .Where(value => !string.IsNullOrWhiteSpace(value))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                serviceLogger.LogError("CouncilRuntimeService.ReadOllamaCapabilities failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
     }
 }

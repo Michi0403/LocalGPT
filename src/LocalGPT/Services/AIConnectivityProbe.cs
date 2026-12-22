@@ -159,16 +159,24 @@ public sealed class AiConnectivityProbe(ILogger<AiConnectivityProbe> logger,
     /// <returns>The bool ok string message produced by the operation.</returns>
     public Task<(bool ok, string message)> TryStartLocalAsync(ChatGPTLocalCoreOptions options, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
 
-        if (!options.AutoStartServer)
-            return Task.FromResult((false, "Local server auto-start is disabled in configuration."));
+            if (!options.AutoStartServer)
+                return Task.FromResult((false, "Local server auto-start is disabled in configuration."));
 
-        logger.LogWarning(
-            "Local server auto-start was requested for endpoint host {EndpointHost}, but unrestricted shell launch is disabled. Start the provider manually or add a bounded launcher service.",
-            GetEndpointHost(options.Endpoint));
-        return Task.FromResult((false,
-            "Automatic shell launch is disabled. Start the local provider manually; unrestricted StartCommand execution is no longer permitted."));
+            logger.LogWarning(
+                "Local server auto-start was requested for endpoint host {EndpointHost}, but unrestricted shell launch is disabled. Start the provider manually or add a bounded launcher service.",
+                GetEndpointHost(options.Endpoint));
+            return Task.FromResult((false,
+                "Automatic shell launch is disabled. Start the local provider manually; unrestricted StartCommand execution is no longer permitted."));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("AiConnectivityProbe.TryStartLocalAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>

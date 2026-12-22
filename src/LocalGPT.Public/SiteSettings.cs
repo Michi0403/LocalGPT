@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace LocalGPT.PublicSite;
 
+/// <summary>Reads deployment configuration for the public site.</summary>
 internal sealed record SiteSettings(bool MirrorReleases = false, string? Operator = null,
     string[]? Address = null, string[]? AdditionalDetails = null, bool RefreshCouncilResults = false,
     bool MirrorBrowserModels = false)

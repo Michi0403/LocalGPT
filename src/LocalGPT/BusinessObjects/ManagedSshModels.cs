@@ -1,5 +1,6 @@
 namespace LocalGPT.BusinessObjects;
 
+/// <summary>Identifies an operation permitted by a managed SSH profile.</summary>
 internal enum SshOperation { Status, ReloadNginx, SelectSite, List, Upload, Download }
 
 internal sealed record SshProfile(string Alias, string Host, int Port, string UserName, string PrivateKeyPath,

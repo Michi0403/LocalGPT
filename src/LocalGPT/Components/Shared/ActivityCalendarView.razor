@@ -22,6 +22,7 @@
 </div>
 
 @code {
+    /// <summary>Supplies the entries shown on the Council calendar.</summary>
     [Parameter] public IReadOnlyList<ActivityEntry> Entries { get; set; } = [];
     [Parameter] public EventCallback<Guid> OnSelected { get; set; }
     [Parameter] public DateTime FocusDate { get; set; }
@@ -55,6 +56,16 @@
         catch (Exception ex) { Logger.LogWarning("Calendar view unavailable ({Reason}).", ex.GetType().Name); }
     }
 
-    private Task SelectAppointment(DxSchedulerAppointmentItem? item) =>
-        Guid.TryParse(item?.Id?.ToString(), out var id) ? OnSelected.InvokeAsync(id) : Task.CompletedTask;
+    private Task SelectAppointment(DxSchedulerAppointmentItem? item)
+    {
+        try
+        {
+            return Guid.TryParse(item?.Id?.ToString(), out var id) ? OnSelected.InvokeAsync(id) : Task.CompletedTask;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ActivityCalendarView.SelectAppointment failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

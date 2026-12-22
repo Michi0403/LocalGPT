@@ -453,10 +453,20 @@ namespace LocalGPT.Services
         }
 
         /// <summary>Classify this turn independently of overall task delivery.</summary>
-        private CouncilTaskState ParticipantOutcome(MultiModelCouncilStep step) =>
-            IsRoundSkippedStep(step) ? CouncilTaskState.Skipped :
+        private CouncilTaskState ParticipantOutcome(MultiModelCouncilStep step)
+        {
+            try
+            {
+                return IsRoundSkippedStep(step) ? CouncilTaskState.Skipped :
             IsUsableConfiguredRoundStep(step) ? CouncilTaskState.Succeeded :
             string.IsNullOrWhiteSpace(step.Error) ? CouncilTaskState.Unverified : CouncilTaskState.Failed;
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                logger.LogError("MultiModelCouncilService.ParticipantOutcome failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
+        }
 
         /// <summary>Returns whether one Council step contains usable visible model work for round-completion accounting.</summary>
         /// <param name="step">Step value supplied to the multi model council operation and used when producing its result.</param>
@@ -593,9 +603,17 @@ namespace LocalGPT.Services
             AiHelpAttemptReport report,
             CancellationToken cancellationToken)
         {
-            using var scope = ambientContext.PushCouncil(
-                result.RunId, round, phase, executionIdentity: result.ExecutionIdentity());
-            return await aiHelpEscalator.ReportAttemptAsync(report, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                using var scope = ambientContext.PushCouncil(
+                    result.RunId, round, phase, executionIdentity: result.ExecutionIdentity());
+                return await aiHelpEscalator.ReportAttemptAsync(report, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                logger.LogError("MultiModelCouncilService.ReportCouncilHelpAsync failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
 
         /// <summary>Identifies the base configured phase and its automatic member-recovery child phases.</summary>

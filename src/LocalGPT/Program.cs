@@ -191,7 +191,7 @@ namespace LocalGPT
             System.Threading.Volatile.Write(ref runtimeOneWireDiscoveryPort, ResolveConfiguredPort(args, builder.Configuration, "--onewire-discovery-port", "LOCALGPT_ONEWIRE_DISCOVERY_PORT", $"{OneWireOptions.SectionName}:DiscoveryPort", DefaultOneWireDiscoveryPort, allowDynamic: false, logger));
             ConfigureLogging(builder, logger);
             logger.LogInformation("Configured logging.");
-            RegisterApplicationBoundaries(builder.Services);
+            RegisterApplicationBoundaries(builder.Services, loggerFactory);
             ConfigureOptionsAndServices(builder, logger);
             logger.LogInformation("Configured options and services.");
             ConfigureSignalR(builder.Services, logger);
@@ -230,7 +230,7 @@ namespace LocalGPT
             return app;
         }
 
-        private static void RegisterApplicationBoundaries(IServiceCollection services)
+        private static void RegisterApplicationBoundaries(IServiceCollection services, ILoggerFactory startupLoggerFactory)
         {
             services.AddSingleton<ISupervisedTaskRunner, SupervisedTaskRunner>();
 
@@ -243,6 +243,8 @@ namespace LocalGPT
             services.AddSingleton<IHumanCollaborationService, HumanCollaborationService>();
             services.AddSingleton<IDeferredDxAiInvocationService, DeferredDxAiInvocationService>();
 
+            // The database provider needs the readiness signal before application logging can start.
+            services.AddSingleton(startupLoggerFactory.CreateLogger<DatabaseLoggerReadiness>());
             services.AddSingleton<IDatabaseLoggerReadiness, DatabaseLoggerReadiness>();
             services.AddSingleton<IDatabaseMigrationCompatibilityService, DatabaseMigrationCompatibilityService>();
             services.AddScoped<IChatMemoryMessageMapper, ChatMemoryMessageMapper>();

@@ -61,15 +61,23 @@ public sealed partial class DxAiFunctionCatalogService
     private (SystemVariable Variable, DxAiFunctionCatalogEntry Entry) SelectCanonicalCatalogRow(
         IEnumerable<(SystemVariable Variable, DxAiFunctionCatalogEntry Entry)> rows)
     {
-        return rows
-            .OrderBy(item => item.Entry.IsSystemSeed ? 1 : 0)
-            .ThenBy(item => string.Equals(
-                item.Variable.Name,
-                BuildStorageName(item.Entry.CatalogKey),
-                StringComparison.OrdinalIgnoreCase) ? 0 : 1)
-            .ThenByDescending(item => item.Variable.LastUpdated)
-            .ThenBy(item => item.Variable.Id)
-            .First();
+        try
+        {
+            return rows
+                .OrderBy(item => item.Entry.IsSystemSeed ? 1 : 0)
+                .ThenBy(item => string.Equals(
+                    item.Variable.Name,
+                    BuildStorageName(item.Entry.CatalogKey),
+                    StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .ThenByDescending(item => item.Variable.LastUpdated)
+                .ThenBy(item => item.Variable.Id)
+                .First();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DxAiFunctionCatalogService.SelectCanonicalCatalogRow failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
 

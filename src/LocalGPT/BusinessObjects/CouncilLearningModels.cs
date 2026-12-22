@@ -1,7 +1,11 @@
 namespace LocalGPT.BusinessObjects;
 
 /// <summary>Runtime-only attribution from the resolved route and role of one participant request.</summary>
-internal sealed record CouncilNativeToolParticipant(Guid RunId, string Role, string RouteKey, string ModelRevision);
+internal sealed record CouncilNativeToolParticipant(Guid RunId, string Role, string RouteKey, string ModelRevision)
+{
+    // Bounded by the fixed set of input codes. Never stores model arguments.
+    internal System.Collections.Concurrent.ConcurrentDictionary<string, byte> InputFeedback { get; } = new();
+}
 
 /// <summary>Coordinator-observed evidence from an ordinary Council. Raw request and response text stay in the originating run.</summary>
 public sealed class CouncilLearningEvidence

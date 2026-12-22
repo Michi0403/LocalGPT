@@ -71,6 +71,7 @@
 </details>
 
 @code {
+    /// <summary>Disables conversation practice while the caller owns the workflow.</summary>
     [Parameter] public bool Disabled { get; set; }
     [Parameter] public EventCallback<NutsBenchmarkScenario> OpenScenario { get; set; }
     private readonly Dictionary<int, ConversationPractice.Answer> first = [];
@@ -81,34 +82,91 @@
     private bool reviewed;
     private ConversationExercise Current => Practice.Exercises[index];
     private (string, string)[] Choices => [("A", Current.A), ("B", Current.B), ("C", Current.C)];
-    private string Label(ConversationIssue value) => Practice.Findings.Single(f => f.Issue == value).Label;
-    private string Pressed(bool value) => value ? "true" : "false";
+    private string Label(ConversationIssue value)
+    {
+        try
+        {
+            return Practice.Findings.Single(f => f.Issue == value).Label;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ConversationPracticePanel.Label failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
+    private string Pressed(bool value)
+    {
+        try
+        {
+            return value ? "true" : "false";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ConversationPracticePanel.Pressed failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private void Pick(ConversationIssue? finding, string? choice)
     {
-        if (Disabled) return;
-        issue = finding;
-        reply = choice;
-        reviewed = false;
+        try
+        {
+            if (Disabled) return;
+            issue = finding;
+            reply = choice;
+            reviewed = false;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ConversationPracticePanel.Pick failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void Move(int step)
     {
-        if (Disabled || index + step < 0 || index + step >= Practice.Exercises.Count) return;
-        index += step;
-        reviewed = latest.TryGetValue(index, out var saved);
-        issue = saved?.Issue;
-        reply = saved?.Reply;
+        try
+        {
+            if (Disabled || index + step < 0 || index + step >= Practice.Exercises.Count) return;
+            index += step;
+            reviewed = latest.TryGetValue(index, out var saved);
+            issue = saved?.Issue;
+            reply = saved?.Reply;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ConversationPracticePanel.Move failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void Review()
     {
-        if (Disabled || reviewed || issue is not { } selected || reply == null) return;
-        var answer = new ConversationPractice.Answer(selected, reply);
-        first.TryAdd(index, answer);
-        latest[index] = answer;
-        reviewed = true;
+        try
+        {
+            if (Disabled || reviewed || issue is not { } selected || reply == null) return;
+            var answer = new ConversationPractice.Answer(selected, reply);
+            first.TryAdd(index, answer);
+            latest[index] = answer;
+            reviewed = true;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ConversationPracticePanel.Review failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private Task OpenAsync(bool followUp) => Disabled ? Task.CompletedTask : OpenScenario.InvokeAsync(Practice.Comparison(followUp));
+    private Task OpenAsync(bool followUp)
+    {
+        try
+        {
+            return Disabled ? Task.CompletedTask : OpenScenario.InvokeAsync(Practice.Comparison(followUp));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ConversationPracticePanel.OpenAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

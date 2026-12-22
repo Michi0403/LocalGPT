@@ -250,7 +250,18 @@ namespace LocalGPT.Components.Pages
     /// <summary>Returns the user-selected popup height, retaining a useful short terminal preview in compact mode.</summary>
     private string AsciiPopupHeight => asciiPopupSize switch { 0 => "82dvh", 2 => "100dvh", _ => "94dvh" };
     /// <summary>Applies a bounded ASCII popup size without stopping the underlying Council/game session.</summary>
-    private void SetAsciiPopupSize(int value) => asciiPopupSize = Math.Clamp(value, 0, 2);
+    private void SetAsciiPopupSize(int value)
+    {
+        try
+        {
+            asciiPopupSize = Math.Clamp(value, 0, 2);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("Chat.SetAsciiPopupSize failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     /// <summary>Tracks whether the terminal has reported an owned active game for this chat/Council context.</summary>
     bool asciiGameAvailable;
     /// <summary>Stores whether contextual/random ASCII fun is enabled for the current chat.</summary>
@@ -487,23 +498,31 @@ namespace LocalGPT.Components.Pages
     /// <returns>A value indicating whether the requested condition or operation succeeded.</returns>
     bool IsSelectionEndpointStillConfigured(string selectionKey)
     {
-        var identity = new ProviderModelIdentity();
-        if (!identity.TryParseSelectionKey(selectionKey, out var reference))
-            return false;
-        var requestedEndpoint = reference.ProviderKind.Equals(ProviderModelKinds.OpenAICompatible, StringComparison.OrdinalIgnoreCase)
-            || reference.ProviderKind.Equals(ProviderModelKinds.OpenAI, StringComparison.OrdinalIgnoreCase)
-            ? identity.NormalizeOpenAiCompatibleEndpoint(reference.Endpoint)
-            : identity.NormalizeEndpoint(reference.Endpoint);
-        return OllamaCandidates.Any(candidate =>
+        try
         {
-            if (!candidate.IsConfigured || !candidate.ProviderKind.Equals(reference.ProviderKind, StringComparison.OrdinalIgnoreCase))
+            var identity = new ProviderModelIdentity();
+            if (!identity.TryParseSelectionKey(selectionKey, out var reference))
                 return false;
-            var candidateEndpoint = candidate.ProviderKind.Equals(ProviderModelKinds.OpenAICompatible, StringComparison.OrdinalIgnoreCase)
-                || candidate.ProviderKind.Equals(ProviderModelKinds.OpenAI, StringComparison.OrdinalIgnoreCase)
-                ? identity.NormalizeOpenAiCompatibleEndpoint(candidate.Endpoint)
-                : identity.NormalizeEndpoint(candidate.Endpoint);
-            return candidateEndpoint.Equals(requestedEndpoint, StringComparison.OrdinalIgnoreCase);
-        });
+            var requestedEndpoint = reference.ProviderKind.Equals(ProviderModelKinds.OpenAICompatible, StringComparison.OrdinalIgnoreCase)
+                || reference.ProviderKind.Equals(ProviderModelKinds.OpenAI, StringComparison.OrdinalIgnoreCase)
+                ? identity.NormalizeOpenAiCompatibleEndpoint(reference.Endpoint)
+                : identity.NormalizeEndpoint(reference.Endpoint);
+            return OllamaCandidates.Any(candidate =>
+            {
+                if (!candidate.IsConfigured || !candidate.ProviderKind.Equals(reference.ProviderKind, StringComparison.OrdinalIgnoreCase))
+                    return false;
+                var candidateEndpoint = candidate.ProviderKind.Equals(ProviderModelKinds.OpenAICompatible, StringComparison.OrdinalIgnoreCase)
+                    || candidate.ProviderKind.Equals(ProviderModelKinds.OpenAI, StringComparison.OrdinalIgnoreCase)
+                    ? identity.NormalizeOpenAiCompatibleEndpoint(candidate.Endpoint)
+                    : identity.NormalizeEndpoint(candidate.Endpoint);
+                return candidateEndpoint.Equals(requestedEndpoint, StringComparison.OrdinalIgnoreCase);
+            });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("Chat.IsSelectionEndpointStillConfigured failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -787,9 +806,17 @@ namespace LocalGPT.Components.Pages
 
     private Guid EnsureMcpConversation()
     {
-        ActiveConversationId ??= Guid.NewGuid();
-        SessionContext.SetConversation(ActiveConversationId);
-        return ActiveConversationId.Value;
+        try
+        {
+            ActiveConversationId ??= Guid.NewGuid();
+            SessionContext.SetConversation(ActiveConversationId);
+            return ActiveConversationId.Value;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("Chat.EnsureMcpConversation failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
     /// <summary>
     /// Gets or sets the selected feedback sort order value that forms part of the chat state consumed or produced by the surrounding workflow.

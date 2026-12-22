@@ -28,4 +28,10 @@
     <Content Include="../LocalGPT/wwwroot/apple-touch-icon.png" Link="wwwroot/icon.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Update="catalog.json;publisherstudio.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <Target Name="WriteSiteBuildModules" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Exec Command="&quot;$(RepositoryPowerShell)&quot; $(RepositoryPowerShellArguments) -File &quot;$(MSBuildProjectDirectory)/../../build/Write-PublicSiteModules.ps1&quot; -Destination &quot;$(TargetDir)wwwroot/taco-model&quot;" />
+  </Target>
+  <Target Name="WriteSitePublishModules" AfterTargets="Publish">
+    <Exec Command="&quot;$(RepositoryPowerShell)&quot; $(RepositoryPowerShellArguments) -File &quot;$(MSBuildProjectDirectory)/../../build/Write-PublicSiteModules.ps1&quot; -Destination &quot;$(PublishDir)/wwwroot/taco-model&quot;" />
+  </Target>
 </Project>

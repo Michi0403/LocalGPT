@@ -39,6 +39,7 @@
 </div>
 
 @code {
+    /// <summary>Tracks whether the scheduled activity panel is open.</summary>
     private bool open;
     private IReadOnlyList<ActivityEntry> entries = [];
     private readonly CancellationTokenSource lifetime = new();
@@ -48,31 +49,63 @@
 
     private async Task DismissPreviewAsync(Guid id)
     {
-        if (!lifetime.IsCancellationRequested && previews.Dismiss(id))
-            await AnnouncePreviewAsync();
+        try
+        {
+            if (!lifetime.IsCancellationRequested && previews.Dismiss(id))
+                await AnnouncePreviewAsync();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ScheduledActivitiesPanel.DismissPreviewAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task AnnouncePreviewAsync()
     {
-        if (previews.NextAnnouncement() is not { } entry) return;
         try
         {
-            await Companion.ShowMeetingAsync(entry.Item.Id, entry.Result?.Conversation, entry.CouncilSessionId,
-                entry.Error || entry.Caution, lifetime.Token);
+            if (previews.NextAnnouncement() is not { } entry) return;
+            try
+            {
+                await Companion.ShowMeetingAsync(entry.Item.Id, entry.Result?.Conversation, entry.CouncilSessionId,
+                    entry.Error || entry.Caution, lifetime.Token);
+            }
+            catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         }
-        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ScheduledActivitiesPanel.AnnouncePreviewAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     protected override async Task OnInitializedAsync()
     {
-        Schedule.Changed += OnChange;
-        await RefreshAsync();
+        try
+        {
+            Schedule.Changed += OnChange;
+            await RefreshAsync();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ScheduledActivitiesPanel.OnInitializedAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void OnChange()
     {
-        if (!lifetime.IsCancellationRequested)
-            Tasks.Run(nameof(ScheduledActivitiesPanel), nameof(RefreshAsync), _ => InvokeAsync(RefreshAsync), lifetime.Token);
+        try
+        {
+            if (!lifetime.IsCancellationRequested)
+                Tasks.Run(nameof(ScheduledActivitiesPanel), nameof(RefreshAsync), _ => InvokeAsync(RefreshAsync), lifetime.Token);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ScheduledActivitiesPanel.OnChange failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task RefreshAsync()
@@ -99,8 +132,16 @@
 
     public void Dispose()
     {
-        Schedule.Changed -= OnChange;
-        lifetime.Cancel();
-        lifetime.Dispose();
+        try
+        {
+            Schedule.Changed -= OnChange;
+            lifetime.Cancel();
+            lifetime.Dispose();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("ScheduledActivitiesPanel.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

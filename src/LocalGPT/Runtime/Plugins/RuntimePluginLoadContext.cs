@@ -7,6 +7,8 @@ namespace LocalGPT.Runtime.Plugins;
 /// <summary>Isolated load context for one trusted compiled runtime plugin.</summary>
 internal sealed class RuntimePluginLoadContext : AssemblyLoadContext
 {
+    /// <summary>Reports failures without recording request or document contents.</summary>
+    private readonly ILogger diagnosticLogger;
     /// <summary>
     /// Stores the assembly dependency resolver dependency used by <see cref="RuntimePluginLoadContext"/> to delegate that application responsibility to its owning collaborator.
     /// </summary>
@@ -18,8 +20,10 @@ internal sealed class RuntimePluginLoadContext : AssemblyLoadContext
 
     /// <summary>Creates a collectible plugin load context for the supplied entry assembly.</summary>
     /// <param name="pluginPath">Absolute plugin entry assembly path.</param>
-    public RuntimePluginLoadContext(string pluginPath) : base(isCollectible: true)
+    /// <param name="diagnosticLogger">Logger supplied by the owning scope.</param>
+    public RuntimePluginLoadContext(ILogger diagnosticLogger, string pluginPath) : base(isCollectible: true)
     {
+        this.diagnosticLogger = diagnosticLogger;
         resolver = new AssemblyDependencyResolver(pluginPath);
     }
 
@@ -28,14 +32,22 @@ internal sealed class RuntimePluginLoadContext : AssemblyLoadContext
     /// <returns>The resolved assembly, or <see langword="null"/> to fall back to the default load context.</returns>
     protected override Assembly? Load(AssemblyName assemblyName)
     {
-        if (string.Equals(assemblyName.Name, ContractAssemblyName, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(assemblyName.Name, typeof(IHostedService).Assembly.GetName().Name, StringComparison.OrdinalIgnoreCase))
-            return null;
-        var path = resolver.ResolveAssemblyToPath(assemblyName);
-        if (string.IsNullOrWhiteSpace(path))
-            return null;
-        using var stream = File.OpenRead(path);
-        return LoadFromStream(stream);
+        try
+        {
+            if (string.Equals(assemblyName.Name, ContractAssemblyName, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(assemblyName.Name, typeof(IHostedService).Assembly.GetName().Name, StringComparison.OrdinalIgnoreCase))
+                return null;
+            var path = resolver.ResolveAssemblyToPath(assemblyName);
+            if (string.IsNullOrWhiteSpace(path))
+                return null;
+            using var stream = File.OpenRead(path);
+            return LoadFromStream(stream);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("RuntimePluginLoadContext.Load failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -45,7 +57,15 @@ internal sealed class RuntimePluginLoadContext : AssemblyLoadContext
     /// <returns>A native library handle, or zero when the default resolver should continue.</returns>
     protected override nint LoadUnmanagedDll(string unmanagedDllName)
     {
-        var path = resolver.ResolveUnmanagedDllToPath(unmanagedDllName);
-        return string.IsNullOrWhiteSpace(path) ? nint.Zero : LoadUnmanagedDllFromPath(path);
+        try
+        {
+            var path = resolver.ResolveUnmanagedDllToPath(unmanagedDllName);
+            return string.IsNullOrWhiteSpace(path) ? nint.Zero : LoadUnmanagedDllFromPath(path);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("RuntimePluginLoadContext.LoadUnmanagedDll failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

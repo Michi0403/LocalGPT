@@ -3,7 +3,7 @@ using LocalGPT.Interfaces;
 namespace LocalGPT.Services;
 
 /// <summary>Windows runtime-secret protection implementation. The containing user profile/application ACL remains authoritative.</summary>
-public sealed class WindowsRuntimeSecretFileProtectionService : IRuntimeSecretFileProtectionService
+public sealed class WindowsRuntimeSecretFileProtectionService(ILogger<WindowsRuntimeSecretFileProtectionService> diagnosticLogger) : IRuntimeSecretFileProtectionService
 {
     /// <summary>
     /// Performs restrict to current user as part of the windows runtime secret file protection service workflow, applying the service's runtime policy, state management, and diagnostics as required.
@@ -18,7 +18,7 @@ public sealed class WindowsRuntimeSecretFileProtectionService : IRuntimeSecretFi
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(WindowsRuntimeSecretFileProtectionService), nameof(RestrictToCurrentUser), exception);
+            diagnosticLogger.LogError("WindowsRuntimeSecretFileProtectionService.RestrictToCurrentUser failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }

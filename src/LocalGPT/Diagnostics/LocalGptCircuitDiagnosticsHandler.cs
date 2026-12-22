@@ -21,9 +21,17 @@ public sealed class LocalGptCircuitDiagnosticsHandler(
     /// <returns>A task that completes when the operation has finished.</returns>
     public override Task OnCircuitOpenedAsync(Circuit circuit, CancellationToken cancellationToken)
     {
-        logger.LogInformation("Blazor circuit {CircuitId} opened.", circuit.Id);
-        componentActivity.RecordInformation(nameof(LocalGptCircuitDiagnosticsHandler), "CircuitOpened", "A Blazor interactive circuit opened.");
-        return Task.CompletedTask;
+        try
+        {
+            logger.LogInformation("Blazor circuit {CircuitId} opened.", circuit.Id);
+            componentActivity.RecordInformation(nameof(LocalGptCircuitDiagnosticsHandler), "CircuitOpened", "A Blazor interactive circuit opened.");
+            return Task.CompletedTask;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptCircuitDiagnosticsHandler.OnCircuitOpenedAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -34,9 +42,17 @@ public sealed class LocalGptCircuitDiagnosticsHandler(
     /// <returns>A task that completes when the operation has finished.</returns>
     public override Task OnConnectionUpAsync(Circuit circuit, CancellationToken cancellationToken)
     {
-        logger.LogInformation("Blazor circuit {CircuitId} connection is up.", circuit.Id);
-        componentActivity.RecordInformation(nameof(LocalGptCircuitDiagnosticsHandler), "ConnectionUp", "A Blazor interactive connection became available.");
-        return Task.CompletedTask;
+        try
+        {
+            logger.LogInformation("Blazor circuit {CircuitId} connection is up.", circuit.Id);
+            componentActivity.RecordInformation(nameof(LocalGptCircuitDiagnosticsHandler), "ConnectionUp", "A Blazor interactive connection became available.");
+            return Task.CompletedTask;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptCircuitDiagnosticsHandler.OnConnectionUpAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -47,9 +63,17 @@ public sealed class LocalGptCircuitDiagnosticsHandler(
     /// <returns>A task that completes when the operation has finished.</returns>
     public override Task OnConnectionDownAsync(Circuit circuit, CancellationToken cancellationToken)
     {
-        logger.LogWarning("Blazor circuit {CircuitId} connection went down.", circuit.Id);
-        componentActivity.RecordWarning(nameof(LocalGptCircuitDiagnosticsHandler), "ConnectionDown", "A Blazor interactive connection was interrupted.");
-        return Task.CompletedTask;
+        try
+        {
+            logger.LogWarning("Blazor circuit {CircuitId} connection went down.", circuit.Id);
+            componentActivity.RecordWarning(nameof(LocalGptCircuitDiagnosticsHandler), "ConnectionDown", "A Blazor interactive connection was interrupted.");
+            return Task.CompletedTask;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptCircuitDiagnosticsHandler.OnConnectionDownAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -60,8 +84,16 @@ public sealed class LocalGptCircuitDiagnosticsHandler(
     /// <returns>A task that completes when the operation has finished.</returns>
     public override Task OnCircuitClosedAsync(Circuit circuit, CancellationToken cancellationToken)
     {
-        logger.LogInformation("Blazor circuit {CircuitId} closed.", circuit.Id);
-        componentActivity.RecordInformation(nameof(LocalGptCircuitDiagnosticsHandler), "CircuitClosed", "A Blazor interactive circuit closed.");
-        return Task.CompletedTask;
+        try
+        {
+            logger.LogInformation("Blazor circuit {CircuitId} closed.", circuit.Id);
+            componentActivity.RecordInformation(nameof(LocalGptCircuitDiagnosticsHandler), "CircuitClosed", "A Blazor interactive circuit closed.");
+            return Task.CompletedTask;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("LocalGptCircuitDiagnosticsHandler.OnCircuitClosedAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

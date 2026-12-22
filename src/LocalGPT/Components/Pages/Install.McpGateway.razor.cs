@@ -32,10 +32,18 @@ namespace LocalGPT.Components.Pages
 
         private void ChooseSpecialist(string? selected)
         {
-            var tag = specialistTags.FirstOrDefault(item => item.Name == selected);
-            if (tag == null) return;
-            McpGatewayModel.SpecialistModel = tag.Name;
-            McpGatewayModel.SpecialistDigest = tag.Digest;
+            try
+            {
+                var tag = specialistTags.FirstOrDefault(item => item.Name == selected);
+                if (tag == null) return;
+                McpGatewayModel.SpecialistModel = tag.Name;
+                McpGatewayModel.SpecialistDigest = tag.Digest;
+            }
+            catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+            {
+                Logger.LogError("Install.ChooseSpecialist failed ({FailureType}).", operationFailure.GetType().Name);
+                throw;
+            }
         }
         /// <summary>
         /// Gets the mcp cache scopes collection maintained or exposed by this install instance for downstream processing.

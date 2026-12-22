@@ -94,7 +94,7 @@ public sealed partial class OneWireRuntimeSecurityService
         }
         catch (Exception exception)
         {
-            System.Diagnostics.Trace.TraceError("Service method {0}.{1} failed: {2}", nameof(OneWireRuntimeSecurityService), nameof(TryRestrictSecretPermissions), exception);
+            logger.LogError("OneWireRuntimeSecurityService.TryRestrictSecretPermissions failed ({FailureType}).", exception.GetType().Name);
             throw;
         }
     }

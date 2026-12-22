@@ -216,20 +216,28 @@ public sealed class ChatContentRenderer(
     /// <summary>Leaves speculative artifact names readable without presenting them as downloads.</summary>
     private string RemoveMissingCouncilArtifactTarget(Match link)
     {
-        var path = WebUtility.HtmlDecode(link.Groups[1].Value);
-        if (Uri.TryCreate(path, UriKind.Absolute, out var url) && url.IsLoopback &&
-            (url.Scheme == Uri.UriSchemeHttp || url.Scheme == Uri.UriSchemeHttps))
-            path = url.AbsolutePath;
+        try
+        {
+            var path = WebUtility.HtmlDecode(link.Groups[1].Value);
+            if (Uri.TryCreate(path, UriKind.Absolute, out var url) && url.IsLoopback &&
+                (url.Scheme == Uri.UriSchemeHttp || url.Scheme == Uri.UriSchemeHttps))
+                path = url.AbsolutePath;
 
-        if (!path.StartsWith(CouncilArtifactPathPrefix, StringComparison.OrdinalIgnoreCase))
+            if (!path.StartsWith(CouncilArtifactPathPrefix, StringComparison.OrdinalIgnoreCase))
+                return link.Value;
+
+            var fileName = Uri.UnescapeDataString(path[CouncilArtifactPathPrefix.Length..]);
+            if (fileName.Length == 0 || fileName.AsSpan().IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                !File.Exists(Path.Combine(artifacts.ArtifactRoot, fileName)))
+                return "<a";
+
             return link.Value;
-
-        var fileName = Uri.UnescapeDataString(path[CouncilArtifactPathPrefix.Length..]);
-        if (fileName.Length == 0 || fileName.AsSpan().IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
-            !File.Exists(Path.Combine(artifacts.ArtifactRoot, fileName)))
-            return "<a";
-
-        return link.Value;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ChatContentRenderer.RemoveMissingCouncilArtifactTarget failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -241,38 +249,46 @@ public sealed class ChatContentRenderer(
     /// </summary>
     private string RenderCouncilTranscriptPanels(string text)
     {
-        var boundaries = CouncilPanelBoundaryRegex.Matches(text);
-        if (boundaries.Count == 0)
-            return Markdown.ToHtml(text, markdownPipeline).Trim();
-
-        var rendered = new StringBuilder(text.Length);
-        var start = 0;
-        var insideCouncilPanel = false;
-        foreach (Match boundary in boundaries)
+        try
         {
-            if (boundary.Index > start)
-                AppendRenderedCouncilFragment(rendered, text[start..boundary.Index], insideCouncilPanel);
+            var boundaries = CouncilPanelBoundaryRegex.Matches(text);
+            if (boundaries.Count == 0)
+                return Markdown.ToHtml(text, markdownPipeline).Trim();
 
-            if (boundary.Value.StartsWith("<!--", StringComparison.Ordinal))
+            var rendered = new StringBuilder(text.Length);
+            var start = 0;
+            var insideCouncilPanel = false;
+            foreach (Match boundary in boundaries)
             {
-                // The matching participant's final </details> belongs to the preceding fragment.
-                // Close any reasoning/tool panel left unfinished before rendering later steps.
-                insideCouncilPanel = false;
-                start = boundary.Index + boundary.Length;
+                if (boundary.Index > start)
+                    AppendRenderedCouncilFragment(rendered, text[start..boundary.Index], insideCouncilPanel);
+
+                if (boundary.Value.StartsWith("<!--", StringComparison.Ordinal))
+                {
+                    // The matching participant's final </details> belongs to the preceding fragment.
+                    // Close any reasoning/tool panel left unfinished before rendering later steps.
+                    insideCouncilPanel = false;
+                    start = boundary.Index + boundary.Length;
+                }
+                else
+                {
+                    // Another stream can arrive after cancellation/recovery without an earlier
+                    // completion marker. The previous fragment was closed before starting this one.
+                    insideCouncilPanel = true;
+                    start = boundary.Index;
+                }
             }
-            else
-            {
-                // Another stream can arrive after cancellation/recovery without an earlier
-                // completion marker. The previous fragment was closed before starting this one.
-                insideCouncilPanel = true;
-                start = boundary.Index;
-            }
+
+            if (start < text.Length)
+                AppendRenderedCouncilFragment(rendered, text[start..], insideCouncilPanel);
+
+            return rendered.ToString().Trim();
         }
-
-        if (start < text.Length)
-            AppendRenderedCouncilFragment(rendered, text[start..], insideCouncilPanel);
-
-        return rendered.ToString().Trim();
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ChatContentRenderer.RenderCouncilTranscriptPanels failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -282,28 +298,36 @@ public sealed class ChatContentRenderer(
     /// </summary>
     private void AppendRenderedCouncilFragment(StringBuilder target, string fragment, bool isCouncilPanel)
     {
-        if (string.IsNullOrWhiteSpace(fragment))
-            return;
-
-        var html = Markdown.ToHtml(fragment, markdownPipeline).Trim();
-        if (html.Length == 0)
-            return;
-
-        target.AppendLine(html);
-        if (!isCouncilPanel)
-            return;
-
-        var openElements = 0;
-        foreach (Match tag in RenderedDetailsTagRegex.Matches(html))
+        try
         {
-            if (tag.Value.StartsWith("</", StringComparison.Ordinal))
-                openElements = Math.Max(0, openElements - 1);
-            else
-                openElements++;
-        }
+            if (string.IsNullOrWhiteSpace(fragment))
+                return;
 
-        for (var index = 0; index < openElements; index++)
-            target.AppendLine("</details>");
+            var html = Markdown.ToHtml(fragment, markdownPipeline).Trim();
+            if (html.Length == 0)
+                return;
+
+            target.AppendLine(html);
+            if (!isCouncilPanel)
+                return;
+
+            var openElements = 0;
+            foreach (Match tag in RenderedDetailsTagRegex.Matches(html))
+            {
+                if (tag.Value.StartsWith("</", StringComparison.Ordinal))
+                    openElements = Math.Max(0, openElements - 1);
+                else
+                    openElements++;
+            }
+
+            for (var index = 0; index < openElements; index++)
+                target.AppendLine("</details>");
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ChatContentRenderer.AppendRenderedCouncilFragment failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>

@@ -128,6 +128,7 @@
 </div>
 
 @code {
+    /// <summary>Lists the learning states that can be reviewed.</summary>
     private readonly string[] states = ["Open", "All", "Reviewed", "Dismissed", "Snoozed"];
     private readonly (string State, string Label)[] actions =
         [("Reviewed", "Mark reviewed"), ("Dismissed", "Dismiss"), ("Snoozed", "Remind me later"), ("Open", "Reopen")];
@@ -145,9 +146,24 @@
     private int? reconciled;
     private IReadOnlyList<CouncilLearningCandidate> visible => Candidates.Filter(candidates, state, filter);
 
-    private string T(string source) => Localization.GetText(source);
+    private string T(string source)
+    {
+        try
+        {
+            return Localization.GetText(source);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilLearningCandidates.T failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private RenderFragment ReceiptDigests(CouncilLearningEvidence receipt, bool relatedObservation) => @<text>
+    private RenderFragment ReceiptDigests(CouncilLearningEvidence receipt, bool relatedObservation)
+    {
+        try
+        {
+            return @<text>
         @if (receipt.EvidenceKind == "NativeParameterValidation")
         {
             <br />@T("Operation ID SHA-256") <code>@receipt.SourceSha256</code>
@@ -162,18 +178,41 @@
             }
         }
     </text>;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilLearningCandidates.ReceiptDigests failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
-        Candidates.Changed += OnEvidenceChanged;
-        await ReconcileAsync();
+        try
+        {
+            Candidates.Changed += OnEvidenceChanged;
+            await ReconcileAsync();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilLearningCandidates.OnInitializedAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void OnEvidenceChanged()
     {
-        if (!lifetime.IsCancellationRequested)
-            TaskRunner.Run(nameof(CouncilLearningCandidates), nameof(OnEvidenceChanged),
-                _ => InvokeAsync(async () => { await RefreshAsync(); StateHasChanged(); }), lifetime.Token);
+        try
+        {
+            if (!lifetime.IsCancellationRequested)
+                TaskRunner.Run(nameof(CouncilLearningCandidates), nameof(OnEvidenceChanged),
+                    _ => InvokeAsync(async () => { await RefreshAsync(); StateHasChanged(); }), lifetime.Token);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilLearningCandidates.OnEvidenceChanged failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task RefreshAsync()
@@ -243,9 +282,17 @@
 
     public void Dispose()
     {
-        Candidates.Changed -= OnEvidenceChanged;
-        lifetime.Cancel();
-        reminderTimer?.Dispose();
-        lifetime.Dispose();
+        try
+        {
+            Candidates.Changed -= OnEvidenceChanged;
+            lifetime.Cancel();
+            reminderTimer?.Dispose();
+            lifetime.Dispose();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilLearningCandidates.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

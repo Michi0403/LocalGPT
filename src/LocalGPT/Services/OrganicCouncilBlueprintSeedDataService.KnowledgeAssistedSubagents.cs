@@ -12,6 +12,8 @@ public sealed partial class OrganicCouncilBlueprintSeedDataService
 {
     private OrganicCouncilTeamDefinition CreateKnowledgeAssistedSubagentCodingTeam()
     {
+        try
+        {
         var prepare = ResilientStep(
             "subagent-evidence", "Retrieve bounded knowledge and establish evidence", 10,
             "Preparation", "Knowledge guide", """
@@ -168,5 +170,11 @@ Verification result: {{PreviousStep}}
                 "Generated files, builds, approval and ZIP delivery require the existing registered function receipts; user verbal consent is not substituted for persisted approval."
             ]
         };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OrganicCouncilBlueprintSeedDataService.CreateKnowledgeAssistedSubagentCodingTeam failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

@@ -1,3 +1,5 @@
+@using Microsoft.Extensions.Logging
+@inject ILogger<ExpertIndex> diagnosticLogger
 @namespace LocalGPT.PublicSite.Components.Training
 @using DevExpress.Blazor
 @using LocalGPT.Learning.Exchange
@@ -50,6 +52,18 @@
         No automatic uploads. A signature checks the file. It cannot certify the model’s performance.</p>
 </section>
 @code {
+    /// <summary>Holds the reviewed specialist cards displayed in the index.</summary>
     private ExpertCard[] cards=[];
-    protected override void OnInitialized()=>cards=Exchange.Index();
+    protected override void OnInitialized()
+    {
+        try
+        {
+            cards=Exchange.Index();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("ExpertIndex.OnInitialized failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

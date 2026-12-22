@@ -167,6 +167,7 @@ public sealed class CouncilDxFunctionOrchestrator(ILocalGptVocabularyService voc
                                 ? JsonSerializer.SerializeToElement(new { })
                                 : call.Parameters.Clone(),
                             UserConfirmed = false,
+                            ModelGeneratedArguments = true,
                             AutomaticInvocation = true,
                             RequestedBy = $"Council:{sourceStep.ModelName}",
                             ConversationId = result.MemoryConversationId,
@@ -174,6 +175,15 @@ public sealed class CouncilDxFunctionOrchestrator(ILocalGptVocabularyService voc
                             ProjectVersionId = result.ProjectRevisionId
                         },
                         cancellationToken).ConfigureAwait(false);
+
+                    if (invocation.InputFeedback.Length > 0)
+                    {
+                        sourceStep.InputFeedback = sourceStep.InputFeedback.Union(invocation.InputFeedback).ToArray();
+                        result.Warnings.Add($"LocalGPT Nurse · {sourceStep.ModelName} · {functionName} · {string.Join(", ", invocation.InputFeedback)}");
+                        if (invocation.HandlerDispatched == false || invocation.InputFeedback.Any(code => code is "QuotedInteger" or "QuotedBoolean"))
+                            await learningCandidates.ObserveToolAsync(result, sourceStep, "council.dx-call.parameters",
+                                rawJson, false, cancellationToken).ConfigureAwait(false);
+                    }
 
                     // Preserve complete cursor metadata separately from display-sized JSON;
                     // presentation truncation must not discard registered source-read evidence.

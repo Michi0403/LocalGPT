@@ -52,29 +52,37 @@ public sealed class DxAiFunctionsController(
         [FromBody] DxAiFunctionTextRecoveryRequest request,
         CancellationToken cancellationToken)
     {
-        var result = recovery.Recover(request.Content, request.AutomaticInvocation);
-        if (!result.Recognized || !request.InvokeRecognizedCalls)
-            return Results.Ok(result);
-
-        foreach (var call in result.Calls)
+        try
         {
-            var invocation = await functionClient.CallAsync(
-                call.FunctionName,
-                new DxAiFunctionInvocationRequest
-                {
-                    Parameters = call.Arguments,
-                    AutomaticInvocation = request.AutomaticInvocation,
-                    UserConfirmed = false,
-                    RequestedBy = request.RequestedBy,
-                    ConversationId = request.ConversationId,
-                    ProjectId = request.ProjectId,
-                    ProjectVersionId = request.ProjectVersionId,
-                    ApplicationVersion = request.ApplicationVersion
-                },
-                cancellationToken).ConfigureAwait(false);
-            result.Invocations.Add(invocation);
+            var result = recovery.Recover(request.Content, request.AutomaticInvocation);
+            if (!result.Recognized || !request.InvokeRecognizedCalls)
+                return Results.Ok(result);
+
+            foreach (var call in result.Calls)
+            {
+                var invocation = await functionClient.CallAsync(
+                    call.FunctionName,
+                    new DxAiFunctionInvocationRequest
+                    {
+                        Parameters = call.Arguments,
+                        AutomaticInvocation = request.AutomaticInvocation,
+                        UserConfirmed = false,
+                        RequestedBy = request.RequestedBy,
+                        ConversationId = request.ConversationId,
+                        ProjectId = request.ProjectId,
+                        ProjectVersionId = request.ProjectVersionId,
+                        ApplicationVersion = request.ApplicationVersion
+                    },
+                    cancellationToken).ConfigureAwait(false);
+                result.Invocations.Add(invocation);
+            }
+            return Results.Ok(result);
         }
-        return Results.Ok(result);
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DxAiFunctionsController.RecoverFunctionText failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -84,8 +92,18 @@ public sealed class DxAiFunctionsController(
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The HTTP-facing result produced for the caller.</returns>
     [HttpPost("deferred/{approvalRequestId:guid}/execute")]
-    public async Task<IResult> ExecuteApprovedDeferred(Guid approvalRequestId, CancellationToken cancellationToken) =>
-        Results.Ok(await deferredInvocations.ExecuteApprovedForApprovalRequestAsync(approvalRequestId, cancellationToken: cancellationToken).ConfigureAwait(false));
+    public async Task<IResult> ExecuteApprovedDeferred(Guid approvalRequestId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Results.Ok(await deferredInvocations.ExecuteApprovedForApprovalRequestAsync(approvalRequestId, cancellationToken: cancellationToken).ConfigureAwait(false));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DxAiFunctionsController.ExecuteApprovedDeferred failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Invokes function for the DevExpress AI functions API operation, delegating application logic to the controller's services and returning the resulting HTTP-facing value.
@@ -144,21 +162,29 @@ public sealed class DxAiFunctionsController(
         [FromBody] DxAiFunctionInvocationRequest request,
         CancellationToken cancellationToken)
     {
-        var result = await functionClient.CallAsync(functionName, request, cancellationToken).ConfigureAwait(false);
-        var statusCode = result.Status switch
+        try
         {
-            "NotFound" => StatusCodes.Status404NotFound,
-            "HumanConfirmationRequired" => StatusCodes.Status409Conflict,
-            "HumanApprovalPending" => StatusCodes.Status202Accepted,
-            "HumanApprovalDeclined" => StatusCodes.Status403Forbidden,
-            "AutomaticInvocationDenied" => StatusCodes.Status403Forbidden,
-            "InvalidParameters" => StatusCodes.Status400BadRequest,
-            "StalePreview" => StatusCodes.Status409Conflict,
-            "DiscoveryOnly" => StatusCodes.Status405MethodNotAllowed,
-            "Failed" => StatusCodes.Status500InternalServerError,
-            "Cancelled" => StatusCodes.Status409Conflict,
-            _ => result.Succeeded ? StatusCodes.Status200OK : StatusCodes.Status400BadRequest
-        };
-        return Results.Json(result, statusCode: statusCode);
+            var result = await functionClient.CallAsync(functionName, request, cancellationToken).ConfigureAwait(false);
+            var statusCode = result.Status switch
+            {
+                "NotFound" => StatusCodes.Status404NotFound,
+                "HumanConfirmationRequired" => StatusCodes.Status409Conflict,
+                "HumanApprovalPending" => StatusCodes.Status202Accepted,
+                "HumanApprovalDeclined" => StatusCodes.Status403Forbidden,
+                "AutomaticInvocationDenied" => StatusCodes.Status403Forbidden,
+                "InvalidParameters" => StatusCodes.Status400BadRequest,
+                "StalePreview" => StatusCodes.Status409Conflict,
+                "DiscoveryOnly" => StatusCodes.Status405MethodNotAllowed,
+                "Failed" => StatusCodes.Status500InternalServerError,
+                "Cancelled" => StatusCodes.Status409Conflict,
+                _ => result.Succeeded ? StatusCodes.Status200OK : StatusCodes.Status400BadRequest
+            };
+            return Results.Json(result, statusCode: statusCode);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("DxAiFunctionsController.InvokeFunction failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

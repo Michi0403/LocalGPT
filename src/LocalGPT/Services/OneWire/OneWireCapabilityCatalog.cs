@@ -47,32 +47,72 @@ public sealed class OneWireCapabilityCatalog(ILocalGptVocabularyService vocabula
     /// </summary>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The collection produced by the operation.</returns>
-    Task<IReadOnlyList<OneWireCapabilityDescriptor>> IOneWireCapabilityProvider.GetCapabilitiesAsync(CancellationToken cancellationToken) =>
-        GetLocalCapabilitiesAsync(cancellationToken);
+    Task<IReadOnlyList<OneWireCapabilityDescriptor>> IOneWireCapabilityProvider.GetCapabilitiesAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return GetLocalCapabilitiesAsync(cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OneWireCapabilityCatalog.GetCapabilitiesAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Retrieves skills in the one wire capability directory so callers observe a consistent, authoritative runtime view.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The collection produced by the operation.</returns>
-    Task<IReadOnlyList<OneWireSkillDescriptor>> IOneWireCapabilityProvider.GetSkillsAsync(CancellationToken cancellationToken) =>
-        GetLocalSkillsAsync(cancellationToken);
+    Task<IReadOnlyList<OneWireSkillDescriptor>> IOneWireCapabilityProvider.GetSkillsAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return GetLocalSkillsAsync(cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OneWireCapabilityCatalog.GetSkillsAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Retrieves UI features in the one wire capability directory so callers observe a consistent, authoritative runtime view.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The collection produced by the operation.</returns>
-    Task<IReadOnlyList<OneWireUiFeatureDescriptor>> IOneWireCapabilityProvider.GetUiFeaturesAsync(CancellationToken cancellationToken) =>
-        GetLocalUiFeaturesAsync(cancellationToken);
+    Task<IReadOnlyList<OneWireUiFeatureDescriptor>> IOneWireCapabilityProvider.GetUiFeaturesAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return GetLocalUiFeaturesAsync(cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OneWireCapabilityCatalog.GetUiFeaturesAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Retrieves hardware in the one wire capability directory so callers observe a consistent, authoritative runtime view.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The collection produced by the operation.</returns>
-    Task<IReadOnlyList<OneWireHardwareDescriptor>> IOneWireCapabilityProvider.GetHardwareAsync(CancellationToken cancellationToken) =>
-        GetLocalHardwareAsync(cancellationToken);
+    Task<IReadOnlyList<OneWireHardwareDescriptor>> IOneWireCapabilityProvider.GetHardwareAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return GetLocalHardwareAsync(cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OneWireCapabilityCatalog.GetHardwareAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Retrieves local capabilities for peer in the one wire capability directory so callers observe a consistent, authoritative runtime view.

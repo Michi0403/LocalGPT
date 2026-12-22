@@ -664,25 +664,33 @@ public sealed class ProviderModelRuntimeService(
 
     public async Task InspectSelectedModelCapabilitiesAsync(IEnumerable<ProviderModelReference> models, CancellationToken cancellationToken)
     {
-        var routes = models
-            .Where(model => model is not null && model.IsReachable &&
-                model.ProviderKind.Equals(ProviderModelKinds.Ollama, StringComparison.OrdinalIgnoreCase))
-            .GroupBy(model => model.SelectionKey, StringComparer.OrdinalIgnoreCase);
-        await Parallel.ForEachAsync(routes,
-            new ParallelOptions { CancellationToken = cancellationToken, MaxDegreeOfParallelism = 8 },
-            async (route, token) =>
-            {
-                var first = route.First();
-                using var http = new HttpClient { BaseAddress = new Uri(NormalizeOllamaEndpoint(first.Endpoint)) };
-                var details = await councilRuntime.ResolveOllamaModelDetailsAsync(http, first.ModelName, logger, token).ConfigureAwait(false);
-                foreach (var model in route)
+        try
+        {
+            var routes = models
+                .Where(model => model is not null && model.IsReachable &&
+                    model.ProviderKind.Equals(ProviderModelKinds.Ollama, StringComparison.OrdinalIgnoreCase))
+                .GroupBy(model => model.SelectionKey, StringComparer.OrdinalIgnoreCase);
+            await Parallel.ForEachAsync(routes,
+                new ParallelOptions { CancellationToken = cancellationToken, MaxDegreeOfParallelism = 8 },
+                async (route, token) =>
                 {
-                    model.ThinkingChoices = details?.Efforts ?? [];
-                    if (details?.SupportsCompletion is not bool supportsChat) continue;
-                    model.Capabilities = details.Capabilities;
-                    model.SupportsBenchmark = supportsChat;
-                }
-            }).ConfigureAwait(false);
+                    var first = route.First();
+                    using var http = new HttpClient { BaseAddress = new Uri(NormalizeOllamaEndpoint(first.Endpoint)) };
+                    var details = await councilRuntime.ResolveOllamaModelDetailsAsync(http, first.ModelName, logger, token).ConfigureAwait(false);
+                    foreach (var model in route)
+                    {
+                        model.ThinkingChoices = details?.Efforts ?? [];
+                        if (details?.SupportsCompletion is not bool supportsChat) continue;
+                        model.Capabilities = details.Capabilities;
+                        model.SupportsBenchmark = supportsChat;
+                    }
+                }).ConfigureAwait(false);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ProviderModelRuntimeService.InspectSelectedModelCapabilitiesAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -700,7 +708,7 @@ public sealed class ProviderModelRuntimeService(
             var toolPolicy = functionPolicy.ResolveSessionFunctions();
             var client = CreateChatClient(model, RuntimeParameters.DefaultSessionKeepAlive, RuntimeParameters.DefaultSessionContextTokens, TimeSpan.FromMinutes(RuntimeParameters.DefaultSessionTimeoutMinutes), null,
                 enableAutomaticTools: toolPolicy.Enabled, automaticFunctionAllowList: toolPolicy.AutomaticFunctionAllowList);
-            return Task.FromResult(new ChatClientSession(
+            return Task.FromResult(new ChatClientSession(logger,
                 client,
                 model.SelectionKey,
                 model.ProviderName,
@@ -720,11 +728,19 @@ public sealed class ProviderModelRuntimeService(
 
     private T ConfigureClient<T>(T options, CouncilContextDelivery? delivery) where T : ClientPipelineOptions
     {
-        options.ClientLoggingOptions = CreateLoggingOptions();
-        // The SDK can retry inside a single streaming call. Recheck each transport attempt.
-        if (delivery?.RecheckConsentAsync != null)
-            options.AddPolicy(new CouncilConsentPolicy(delivery), PipelinePosition.BeforeTransport);
-        return options;
+        try
+        {
+            options.ClientLoggingOptions = CreateLoggingOptions();
+            // The SDK can retry inside a single streaming call. Recheck each transport attempt.
+            if (delivery?.RecheckConsentAsync != null)
+                options.AddPolicy(new CouncilConsentPolicy(delivery), PipelinePosition.BeforeTransport);
+            return options;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("ProviderModelRuntimeService.ConfigureClient failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private sealed class CouncilConsentPolicy(CouncilContextDelivery delivery) : PipelinePolicy

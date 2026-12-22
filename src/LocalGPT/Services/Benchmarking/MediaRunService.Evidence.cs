@@ -3,14 +3,25 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LocalGPT.Services.Benchmarking;
 
+/// <summary>Associates measurements with a media run.</summary>
 public sealed partial class MediaRunService
 {
     internal sealed record Measurement(string Operation, string Device, string Settings, DateTime At, double Seconds,
         bool Completed, bool MemoryLimit, bool AdapterVerified, bool Imported);
 
-    internal bool Compatible(TaskKind kind, LocalAiModelInstallation model) =>
-        model.Capabilities.Contains(kind.Capability) || kind.Capability == LocalAiCapability.SpeechSynthesis &&
+    internal bool Compatible(TaskKind kind, LocalAiModelInstallation model)
+    {
+        try
+        {
+            return model.Capabilities.Contains(kind.Capability) || kind.Capability == LocalAiCapability.SpeechSynthesis &&
         model.Capabilities.Contains(LocalAiCapability.AudioGeneration);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("MediaRunService.Compatible failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     // Restrict the projection to one installation. Never show prompts, source paths or transcript text on a model card.
     internal async Task<Measurement[]> MeasurementsAsync(LocalAiModelInstallation model, CancellationToken token)

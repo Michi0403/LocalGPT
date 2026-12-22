@@ -1,0 +1,83 @@
+[CmdletBinding(SupportsShouldProcess)]
+param(
+    [ValidateSet('LocalGPT','PublisherStudio')][string]$Product,
+    [switch]$Update,
+    [string]$Codename,
+    [string]$Announcement,
+    [string]$Change,
+    [switch]$VerifyLive
+)
+
+# Public metadata only. A draft can never replace a download already in use.
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+if ($Update -and (!$Product -or !$Codename.Trim() -or !$Announcement.Trim() -or !$Change.Trim() -or $VerifyLive)) {
+    throw 'Update one product at a time with reviewed release copy. Verify the live site after deployment.'
+}
+$root = Join-Path $PSScriptRoot '../src/LocalGPT.Public'
+$hostUrl = 'https://localgptbymichi0403.legendarymichi.eu'
+foreach ($name in @('LocalGPT','PublisherStudio')) {
+    if ($Product -and $Product -ne $name) { continue }
+    $publisher = $name -eq 'PublisherStudio'
+    $repo = if ($publisher) { 'BlazorPublisher' } else { 'LocalGPT' }
+    $file = if ($publisher) { 'publisherstudio.json' } else { 'catalog.json' }
+    $path = Join-Path $root $file
+    $catalog = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
+    $release = Invoke-RestMethod -Uri "https://api.github.com/repos/Michi0403/$repo/releases/latest" -TimeoutSec 40
+    $tag = $release.tag_name
+    $format = if ($publisher) { '^v([0-9]+)([0-9])([0-9])$' } else { '^v([0-9]+)\.([0-9])\.([0-9])$' }
+    if ($release.draft -or $release.prerelease -or $tag -cnotmatch $format) { throw "No stable release for $repo." }
+    $version = "$($Matches[1]).$($Matches[2]).$($Matches[3])"
+    $old = $catalog.changes[0].version
+    if ([version]$version -lt [version]$old) { throw "Review possible rollback of $repo." }
+    if ($old -ne $version -and !$Update) { throw "$repo catalog advertises $old while GitHub offers $version." }
+    if (!$catalog.downloads.Count) { throw "Empty download list for $repo." }
+    foreach ($entry in $catalog.downloads) {
+        $assetName = $entry.name.Replace("-$old-", "-$version-")
+        $asset = @($release.assets | Where-Object name -CEQ $assetName)
+        $url = "https://github.com/Michi0403/$repo/releases/download/$tag/$assetName"
+        if ($asset.Count -ne 1 -or $asset[0].state -cne 'uploaded' -or $asset[0].size -le 0 -or
+            $asset[0].browser_download_url -cne $url -or $asset[0].digest -cnotmatch '^sha256:([a-f0-9]{64})$') {
+            throw "Check the GitHub asset $assetName before updating $file."
+        }
+        $digest = $Matches[1]
+        if ($old -eq $version) {
+            if ($entry.sha256 -cne $digest -or $entry.bytes -ne $asset[0].size -or $entry.mirror -cne $url -or
+                !$entry.label.Contains($version)) { throw "Review the changed or mismatched asset $assetName." }
+        } else {
+            $entry.name = $assetName
+            $entry.label = $entry.label.Replace($old,$version)
+            $entry.sha256 = $digest
+            $entry.bytes = $asset[0].size
+            $entry.mirror = $url
+        }
+    }
+    if ($Update -and $old -ne $version -and $PSCmdlet.ShouldProcess($path, "Promote $tag from the public GitHub release")) {
+        $date = ([datetimeoffset]$release.published_at).UtcDateTime.ToString('yyyy-MM-dd')
+        $catalog.news = @([ordered]@{date=$date;title="$name $version · $Codename";text=$Announcement}) + $catalog.news
+        $catalog.changes = @([ordered]@{version=$version;codename=$Codename;text=$Change}) + $catalog.changes
+        if ($catalog.news.Count -gt 100 -or $catalog.changes.Count -gt 100 -or $Codename.Length -gt 64) {
+            throw 'Review catalog history and release copy before updating.'
+        }
+        $json = $catalog | ConvertTo-Json -Depth 10
+        [IO.File]::WriteAllText($path,$json+[Environment]::NewLine,[Text.UTF8Encoding]::new($false))
+    }
+    if ($VerifyLive) {
+        $route = if ($publisher) { '/publisherstudio' } else { '/' }
+        $html = (Invoke-WebRequest -UseBasicParsing -Uri ($hostUrl+$route) -MaximumRedirection 0 -TimeoutSec 40).Content
+        if (!$html.Contains("$name $version")) { throw "Live $name page is behind $tag." }
+        foreach ($item in $catalog.downloads) {
+            if (!$html.Contains($item.sha256)) { throw "Missing live digest for $($item.name)." }
+        }
+        if (!$publisher) {
+            if (!$html.Contains('id="peanut-setup"') -or !$html.Contains('/taco-model/peanut-panel.js?')) { throw 'Peanut setup panel is missing.' }
+            foreach ($module in 'peanut-panel.js','peanut-plan.js','expert-mixture.js','model-worker.js','meowreal-llama.js') {
+                $response = Invoke-WebRequest -UseBasicParsing -Uri "$hostUrl/taco-model/$module" -MaximumRedirection 0 -TimeoutSec 40
+                if ($response.Headers['Content-Type'] -notmatch 'javascript' -or !$response.RawContentLength) {
+                    throw "Peanut module unavailable or served incorrectly: $module"
+                }
+            }
+        }
+    }
+    Write-Output "$name $tag · $($catalog.downloads.Count) GitHub asset identities verified."
+}

@@ -5,6 +5,7 @@ using Microsoft.Net.Http.Headers;
 
 namespace LocalGPT.PublicSite;
 
+/// <summary>Serves verified Council results alongside the bundled snapshot.</summary>
 internal sealed class CouncilFeed(CouncilSnapshot bundled, SiteSettings settings, ILogger<CouncilFeed> logger)
     : BackgroundService
 {
@@ -28,9 +29,17 @@ internal sealed class CouncilFeed(CouncilSnapshot bundled, SiteSettings settings
 
     internal IResult Latest(HttpResponse response)
     {
-        var entry = current;
-        response.Headers.CacheControl = "no-cache";
-        return Results.Bytes(entry.Json, "application/json", entityTag: entry.Tag);
+        try
+        {
+            var entry = current;
+            response.Headers.CacheControl = "no-cache";
+            return Results.Bytes(entry.Json, "application/json", entityTag: entry.Tag);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("CouncilFeed.Latest failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -83,21 +92,47 @@ internal sealed class CouncilFeed(CouncilSnapshot bundled, SiteSettings settings
 
     private bool Accept(byte[] bytes)
     {
-        var next = CouncilSnapshot.Read(bytes);
-        if (!next.Advances(current.Data)) return false;
-        current = new(next);
-        return true;
+        try
+        {
+            var next = CouncilSnapshot.Read(bytes);
+            if (!next.Advances(current.Data)) return false;
+            current = new(next);
+            return true;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("CouncilFeed.Accept failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private FileInfo CacheFile()
     {
-        cache.Create();
-        var file = new FileInfo(Path.Combine(cache.FullName, "council-results.json"));
-        if (new DirectoryInfo(cache.FullName).LinkTarget is not null || file.LinkTarget is not null)
-            throw new InvalidDataException("Invalid results cache path.");
-        return file;
+        try
+        {
+            cache.Create();
+            var file = new FileInfo(Path.Combine(cache.FullName, "council-results.json"));
+            if (new DirectoryInfo(cache.FullName).LinkTarget is not null || file.LinkTarget is not null)
+                throw new InvalidDataException("Invalid results cache path.");
+            return file;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("CouncilFeed.CacheFile failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private static bool Unavailable(Exception ex) =>
-        ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException;
+    private bool Unavailable(Exception ex)
+    {
+        try
+        {
+            return ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("CouncilFeed.Unavailable failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

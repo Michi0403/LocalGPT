@@ -12,23 +12,31 @@ public partial class IsolatedCompilerWorkbench : IDisposable
 
     private void StageCheck(bool mismatch)
     {
-        var addend = mismatch ? 3 : 4;
-        sandboxSource = selectedSandboxLanguage switch
+        try
         {
-            "hyperlight-python" => $"print(11 + {addend})",
-            "hyperlight-csharp" => $"System.Console.WriteLine(11 + {addend});",
-            "hyperlight-node" or "hyperlight-quickjs" => $"console.log(11 + {addend});",
-            "hyperlight-java" => $"System.out.println(11 + {addend});",
-            "hyperlight-php" => $"<?php echo 11 + {addend};",
-            "hyperlight-powershell" => $"Write-Output (11 + {addend})",
-            "hyperlight-bash" => $"echo $((11 + {addend}))",
-            _ => string.Empty
-        };
-        sandboxCodeDomDerived = false;
-        staged = preview = null;
-        expectedSandboxOutput = "15";
-        checkSandboxOutput = true;
-        sandboxFeedback = "Review the example before running. No code has been executed.";
+            var addend = mismatch ? 3 : 4;
+            sandboxSource = selectedSandboxLanguage switch
+            {
+                "hyperlight-python" => $"print(11 + {addend})",
+                "hyperlight-csharp" => $"System.Console.WriteLine(11 + {addend});",
+                "hyperlight-node" or "hyperlight-quickjs" => $"console.log(11 + {addend});",
+                "hyperlight-java" => $"System.out.println(11 + {addend});",
+                "hyperlight-php" => $"<?php echo 11 + {addend};",
+                "hyperlight-powershell" => $"Write-Output (11 + {addend})",
+                "hyperlight-bash" => $"echo $((11 + {addend}))",
+                _ => string.Empty
+            };
+            sandboxCodeDomDerived = false;
+            staged = preview = null;
+            expectedSandboxOutput = "15";
+            checkSandboxOutput = true;
+            sandboxFeedback = "Review the example before running. No code has been executed.";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("IsolatedCompilerWorkbench.StageCheck failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Enables the browser compiler on cross-origin isolated pages.</summary>
@@ -80,7 +88,18 @@ public partial class IsolatedCompilerWorkbench : IDisposable
 
     private IEnumerable<MultiModelCouncilModelCandidate> EligibleAuthors => (GuestAuthors ?? [])
         .Where(author => author.IsInstalled && !string.IsNullOrWhiteSpace(author.RevisionDigest) && author.ToReference().CanParticipateInChat);
-    private string AuthorId(MultiModelCouncilModelCandidate author) => author.SelectionKey + "|" + author.RevisionDigest;
+    private string AuthorId(MultiModelCouncilModelCandidate author)
+    {
+        try
+        {
+            return author.SelectionKey + "|" + author.RevisionDigest;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("IsolatedCompilerWorkbench.AuthorId failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     private IReadOnlyList<LocalGptSelectionOption<string>> GuestAuthorOptions => EligibleAuthors.Select(author =>
         new LocalGptSelectionOption<string>(AuthorId(author), author.SelectionKey)).ToArray();
     private bool CanRequestRevision => revisionCancellation is null && !string.IsNullOrWhiteSpace(revisionTask)
@@ -89,8 +108,16 @@ public partial class IsolatedCompilerWorkbench : IDisposable
 
     private void ClearPreview()
     {
-        preview = null;
-        previewOriginal = string.Empty;
+        try
+        {
+            preview = null;
+            previewOriginal = string.Empty;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("IsolatedCompilerWorkbench.ClearPreview failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task RequestRevisionAsync(SessionSandboxRunSnapshot original)
@@ -128,23 +155,41 @@ public partial class IsolatedCompilerWorkbench : IDisposable
         finally { revisionCancellation = null; }
     }
 
-    private bool StillEligible(SessionSandboxRunSnapshot original) =>
-        original.SessionId == EffectiveSandboxSessionId && original.ConversationId == ConversationId &&
+    private bool StillEligible(SessionSandboxRunSnapshot original)
+    {
+        try
+        {
+            return original.SessionId == EffectiveSandboxSessionId && original.ConversationId == ConversationId &&
         original.ProjectId == ProjectId && original.LanguageKey == selectedSandboxLanguage &&
         SessionSandboxRuns.Any(run => run.RunId == original.RunId && run.RepairGuidance is not null);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("IsolatedCompilerWorkbench.StillEligible failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private void UseRevision(SessionSandboxRunSnapshot original)
     {
-        if (preview is null || preview.Evidence.OriginalRunId != original.RunId || sandboxSource != previewOriginal || !StillEligible(original))
+        try
         {
-            sandboxFeedback = "The original source or check changed. Request a fresh draft.";
-            return;
+            if (preview is null || preview.Evidence.OriginalRunId != original.RunId || sandboxSource != previewOriginal || !StillEligible(original))
+            {
+                sandboxFeedback = "The original source or check changed. Request a fresh draft.";
+                return;
+            }
+            staged = preview;
+            preview = null;
+            sandboxSource = staged.Source;
+            sandboxCodeDomDerived = false;
+            sandboxFeedback = "Draft copied. Review the editor, then run the revision against the saved check. Edited drafts count as manual source.";
         }
-        staged = preview;
-        preview = null;
-        sandboxSource = staged.Source;
-        sandboxCodeDomDerived = false;
-        sandboxFeedback = "Draft copied. Review the editor, then run the revision against the saved check. Edited drafts count as manual source.";
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("IsolatedCompilerWorkbench.UseRevision failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Stages a runnable C# CodeDOM test for human review; this does not start a sandbox.</summary>
@@ -249,7 +294,18 @@ public partial class IsolatedCompilerWorkbench : IDisposable
         return Task.CompletedTask;
     }
 
-    private Task StartSandboxExecutionAsync() => SubmitSandboxSourceAsync(null);
+    private Task StartSandboxExecutionAsync()
+    {
+        try
+        {
+            return SubmitSandboxSourceAsync(null);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("IsolatedCompilerWorkbench.StartSandboxExecutionAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private Task SubmitSandboxSourceAsync(Guid? repairOfRunId)
     {
@@ -285,40 +341,83 @@ public partial class IsolatedCompilerWorkbench : IDisposable
 
     private Task StopSandboxExecutionAsync(Guid runId)
     {
-        sandboxFeedback = SandboxRuns.Stop(runId)
-            ? "Stop requested. The execution provider will terminate its micro-VM process tree."
-            : "That sandbox already finished or is no longer available.";
-        return Task.CompletedTask;
+        try
+        {
+            sandboxFeedback = SandboxRuns.Stop(runId)
+                ? "Stop requested. The execution provider will terminate its micro-VM process tree."
+                : "That sandbox already finished or is no longer available.";
+            return Task.CompletedTask;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("IsolatedCompilerWorkbench.StopSandboxExecutionAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private Task RefreshSandboxExecutionAsync() => InvokeAsync(StateHasChanged);
+    private Task RefreshSandboxExecutionAsync()
+    {
+        try
+        {
+            return InvokeAsync(StateHasChanged);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("IsolatedCompilerWorkbench.RefreshSandboxExecutionAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <inheritdoc />
     protected override void OnAfterRender(bool firstRender)
     {
-        if (firstRender)
-            SandboxRuns.Changed += OnSandboxExecutionChanged;
+        try
+        {
+            if (firstRender)
+                SandboxRuns.Changed += OnSandboxExecutionChanged;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("IsolatedCompilerWorkbench.OnAfterRender failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <inheritdoc />
     public void Dispose()
     {
-        isDisposed = true;
-        repairLifetime.Cancel();
-        repairLifetime.Dispose();
-        SandboxRuns.Changed -= OnSandboxExecutionChanged;
+        try
+        {
+            isDisposed = true;
+            repairLifetime.Cancel();
+            repairLifetime.Dispose();
+            SandboxRuns.Changed -= OnSandboxExecutionChanged;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("IsolatedCompilerWorkbench.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private void OnSandboxExecutionChanged()
     {
-        if (isDisposed)
-            return;
+        try
+        {
+            if (isDisposed)
+                return;
 
-        TaskRunner.Run(nameof(IsolatedCompilerWorkbench), nameof(OnSandboxExecutionChanged), cancellationToken =>
-            InvokeAsync(() =>
-            {
-                if (!cancellationToken.IsCancellationRequested && !isDisposed)
-                    StateHasChanged();
-            }));
+            TaskRunner.Run(nameof(IsolatedCompilerWorkbench), nameof(OnSandboxExecutionChanged), cancellationToken =>
+                InvokeAsync(() =>
+                {
+                    if (!cancellationToken.IsCancellationRequested && !isDisposed)
+                        StateHasChanged();
+                }));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("IsolatedCompilerWorkbench.OnSandboxExecutionChanged failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }

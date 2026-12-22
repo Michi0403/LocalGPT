@@ -54,6 +54,7 @@
 }
 
 @code {
+    /// <summary>Filters media runs to the active conversation.</summary>
     [Parameter] public Guid? ConversationId { get; set; }
     private enum View { Chat, All, Benchmarks }
     private View view;
@@ -65,31 +66,85 @@
     private GalleryEditor? gallery;
     private void AddSlide(MediaRun entry)
     {
-        gallery?.Add(entry);
-        notice = "Selection updated. Edit the PublisherStudio gallery above the results.";
+        try
+        {
+            gallery?.Add(entry);
+            notice = "Selection updated. Edit the PublisherStudio gallery above the results.";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("MediaRuns.AddSlide failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private ButtonRenderStyleMode Mode(View item) => item == view ? ButtonRenderStyleMode.Contained : ButtonRenderStyleMode.Outline;
+    private ButtonRenderStyleMode Mode(View item)
+    {
+        try
+        {
+            return item == view ? ButtonRenderStyleMode.Contained : ButtonRenderStyleMode.Outline;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("MediaRuns.Mode failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     private async Task OpenAsync()
     {
-        visible = true;
-        await SelectAsync(ConversationId.HasValue ? View.Chat : View.All);
+        try
+        {
+            visible = true;
+            await SelectAsync(ConversationId.HasValue ? View.Chat : View.All);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("MediaRuns.OpenAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
     private async Task SelectAsync(View choice)
     {
-        if (busy) return;
-        view = choice;
-        offset = 0;
-        rows = [];
-        await RefreshAsync();
+        try
+        {
+            if (busy) return;
+            view = choice;
+            offset = 0;
+            rows = [];
+            await RefreshAsync();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("MediaRuns.SelectAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
     private async Task PageAsync(int delta)
     {
-        if (busy) return;
-        offset = Math.Max(0, offset + delta);
-        await RefreshAsync();
+        try
+        {
+            if (busy) return;
+            offset = Math.Max(0, offset + delta);
+            await RefreshAsync();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("MediaRuns.PageAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
-    private Task RequestedAsync() => SelectAsync(ConversationId.HasValue ? View.Chat : View.All);
+    private Task RequestedAsync()
+    {
+        try
+        {
+            return SelectAsync(ConversationId.HasValue ? View.Chat : View.All);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("MediaRuns.RequestedAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
     private async Task RefreshAsync()
     {
         if (busy) return;
@@ -111,5 +166,15 @@
         }
         finally { busy = false; }
     }
-    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+    public void Dispose() {
+        try
+        {
+            lifetime.Cancel(); lifetime.Dispose();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("MediaRuns.Dispose failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

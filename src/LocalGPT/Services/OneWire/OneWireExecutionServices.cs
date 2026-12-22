@@ -346,16 +346,24 @@ public sealed class OneWireOperationExecutor(
     /// <returns>Request with only the memory permissions explicitly present on the wire.</returns>
     private OneWireCouncilRequest ReadCouncilRequest(OneWireEnvelope envelope)
     {
-        if (envelope.Properties is null || !envelope.Properties.TryGetValue("CouncilRequest", out var element))
-            throw new InvalidDataException("The 1-Wire message is missing CouncilRequest.");
-        var request = element.Deserialize<OneWireCouncilRequest>(codec.JsonOptions)
-            ?? throw new InvalidDataException("The 1-Wire CouncilRequest payload is empty.");
-        bool ExplicitlyEnabled(string name) => element.EnumerateObject()
-            .Where(field => string.Equals(field.Name, name, StringComparison.OrdinalIgnoreCase))
-            .Select(field => field.Value.ValueKind).SequenceEqual([JsonValueKind.True]);
-        request.IncludeMemory = ExplicitlyEnabled(nameof(request.IncludeMemory));
-        request.SaveToMemory = ExplicitlyEnabled(nameof(request.SaveToMemory));
-        return request;
+        try
+        {
+            if (envelope.Properties is null || !envelope.Properties.TryGetValue("CouncilRequest", out var element))
+                throw new InvalidDataException("The 1-Wire message is missing CouncilRequest.");
+            var request = element.Deserialize<OneWireCouncilRequest>(codec.JsonOptions)
+                ?? throw new InvalidDataException("The 1-Wire CouncilRequest payload is empty.");
+            bool ExplicitlyEnabled(string name) => element.EnumerateObject()
+                .Where(field => string.Equals(field.Name, name, StringComparison.OrdinalIgnoreCase))
+                .Select(field => field.Value.ValueKind).SequenceEqual([JsonValueKind.True]);
+            request.IncludeMemory = ExplicitlyEnabled(nameof(request.IncludeMemory));
+            request.SaveToMemory = ExplicitlyEnabled(nameof(request.SaveToMemory));
+            return request;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OneWireOperationExecutor.ReadCouncilRequest failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 }
 
@@ -839,17 +847,25 @@ public sealed class OneWireMessageDispatcher(
     /// <returns>A value indicating whether the requested condition or operation succeeded.</returns>
     private bool TryRead<T>(OneWireEnvelope envelope, string propertyName, out T? value)
     {
-        value = default;
-        if (envelope.Properties is null || !envelope.Properties.TryGetValue(propertyName, out var element))
-            return false;
         try
         {
-            value = element.Deserialize<T>(codec.JsonOptions);
-            return true;
+            value = default;
+            if (envelope.Properties is null || !envelope.Properties.TryGetValue(propertyName, out var element))
+                return false;
+            try
+            {
+                value = element.Deserialize<T>(codec.JsonOptions);
+                return true;
+            }
+            catch (JsonException)
+            {
+                return false;
+            }
         }
-        catch (JsonException)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            return false;
+            logger.LogError("OneWireMessageDispatcher.TryRead failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
@@ -1032,92 +1048,100 @@ public sealed class OneWireCouncilApprovalProcessorHostedService(
     /// <returns>A task that completes when the operation has finished.</returns>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
-        while (!stoppingToken.IsCancellationRequested)
+        try
         {
-            foreach (var pending in pendingCouncils.GetSnapshot())
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+            while (!stoppingToken.IsCancellationRequested)
             {
-                if (stoppingToken.IsCancellationRequested)
-                    break;
-                try
+                foreach (var pending in pendingCouncils.GetSnapshot())
                 {
-                    if (pending.Envelope.ExpiresUtc is { } expires && expires <= DateTimeOffset.UtcNow)
+                    if (stoppingToken.IsCancellationRequested)
+                        break;
+                    try
                     {
-                        if (pendingCouncils.Remove(pending.Envelope.CorrelationId, out _))
-                            await SendErrorAsync(pending.Envelope, "The pending 1-Wire request expired before approval.", stoppingToken).ConfigureAwait(false);
-                        continue;
-                    }
-                    if (pending.LastCheckedUtc > DateTimeOffset.UtcNow - TimeSpan.FromMilliseconds(750))
-                        continue;
-                    pendingCouncils.MarkChecked(pending.Envelope.CorrelationId);
+                        if (pending.Envelope.ExpiresUtc is { } expires && expires <= DateTimeOffset.UtcNow)
+                        {
+                            if (pendingCouncils.Remove(pending.Envelope.CorrelationId, out _))
+                                await SendErrorAsync(pending.Envelope, "The pending 1-Wire request expired before approval.", stoppingToken).ConfigureAwait(false);
+                            continue;
+                        }
+                        if (pending.LastCheckedUtc > DateTimeOffset.UtcNow - TimeSpan.FromMilliseconds(750))
+                            continue;
+                        pendingCouncils.MarkChecked(pending.Envelope.CorrelationId);
 
-                    var gate = await humanCollaboration.AuthorizeOrEnqueueAsync(
-                        targetApprovalPolicy.Create(pending.Envelope),
-                        directHumanConfirmation: false,
-                        stoppingToken).ConfigureAwait(false);
-                    if (gate.IsDeclined)
-                    {
-                        pendingCouncils.Remove(pending.Envelope.CorrelationId, out _);
-                        await SendErrorAsync(
-                            pending.Envelope,
-                            string.IsNullOrWhiteSpace(gate.DecisionReason) ? gate.Message : gate.DecisionReason,
+                        var gate = await humanCollaboration.AuthorizeOrEnqueueAsync(
+                            targetApprovalPolicy.Create(pending.Envelope),
+                            directHumanConfirmation: false,
                             stoppingToken).ConfigureAwait(false);
-                        continue;
-                    }
-                    if (!gate.IsAuthorized)
-                        continue;
+                        if (gate.IsDeclined)
+                        {
+                            pendingCouncils.Remove(pending.Envelope.CorrelationId, out _);
+                            await SendErrorAsync(
+                                pending.Envelope,
+                                string.IsNullOrWhiteSpace(gate.DecisionReason) ? gate.Message : gate.DecisionReason,
+                                stoppingToken).ConfigureAwait(false);
+                            continue;
+                        }
+                        if (!gate.IsAuthorized)
+                            continue;
 
-                    if (!pendingCouncils.Remove(pending.Envelope.CorrelationId, out _))
-                        continue;
+                        if (!pendingCouncils.Remove(pending.Envelope.CorrelationId, out _))
+                            continue;
 
-                    if (pending.Envelope.MessageType == OneWireMessageType.Hello)
-                    {
-                        peers.SetConnected(pending.Envelope.SourcePeerId, true);
+                        if (pending.Envelope.MessageType == OneWireMessageType.Hello)
+                        {
+                            peers.SetConnected(pending.Envelope.SourcePeerId, true);
+                            await connections.SendAsync(
+                                pending.Envelope.SourcePeerId,
+                                CreateReply(pending.Envelope, OneWireMessageType.HelloAck, new Dictionary<string, object?>
+                                {
+                                    ["Peer"] = dispatcher.GetLocalAdvertisement(),
+                                    ["Security"] = await security.GetPublicDescriptorAsync(stoppingToken).ConfigureAwait(false),
+                                    ["LinkedByLocalFrontend"] = true,
+                                    ["CapabilityDirectoryTransport"] = "tcp-request"
+                                }),
+                                stoppingToken).ConfigureAwait(false);
+                            logger.LogInformation(
+                                "LocalGPT frontend approved organic link {CorrelationId} for {PeerId}.",
+                                pending.Envelope.CorrelationId, pending.Envelope.SourcePeerId);
+                            continue;
+                        }
+
+                        dispatcher.ApplyHumanResponse(pending.Envelope, gate.UserResponse);
+                        var item = spooler.Enqueue(pending.Envelope);
                         await connections.SendAsync(
                             pending.Envelope.SourcePeerId,
-                            CreateReply(pending.Envelope, OneWireMessageType.HelloAck, new Dictionary<string, object?>
-                            {
-                                ["Peer"] = dispatcher.GetLocalAdvertisement(),
-                                ["Security"] = await security.GetPublicDescriptorAsync(stoppingToken).ConfigureAwait(false),
-                                ["LinkedByLocalFrontend"] = true,
-                                ["CapabilityDirectoryTransport"] = "tcp-request"
-                            }),
+                            CreateReply(pending.Envelope, OneWireMessageType.WorkAccepted, new Dictionary<string, object?> { ["WorkItem"] = item }),
                             stoppingToken).ConfigureAwait(false);
                         logger.LogInformation(
-                            "LocalGPT frontend approved organic link {CorrelationId} for {PeerId}.",
-                            pending.Envelope.CorrelationId, pending.Envelope.SourcePeerId);
-                        continue;
+                            "Resumed approved organic request {CorrelationId} from {PeerId} as work item {WorkItemId}.",
+                            pending.Envelope.CorrelationId, pending.Envelope.SourcePeerId, item.Id);
                     }
-
-                    dispatcher.ApplyHumanResponse(pending.Envelope, gate.UserResponse);
-                    var item = spooler.Enqueue(pending.Envelope);
-                    await connections.SendAsync(
-                        pending.Envelope.SourcePeerId,
-                        CreateReply(pending.Envelope, OneWireMessageType.WorkAccepted, new Dictionary<string, object?> { ["WorkItem"] = item }),
-                        stoppingToken).ConfigureAwait(false);
-                    logger.LogInformation(
-                        "Resumed approved organic request {CorrelationId} from {PeerId} as work item {WorkItemId}.",
-                        pending.Envelope.CorrelationId, pending.Envelope.SourcePeerId, item.Id);
+                    catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                    {
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        logger.LogError(ex, "Could not resume pending organic request {CorrelationId}.", pending.Envelope.CorrelationId);
+                    }
+                }
+                try
+                {
+                    if (stoppingToken.IsCancellationRequested
+                        || !await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
+                        return;
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {
-                    break;
-                }
-                catch (Exception ex)
-                {
-                    logger.LogError(ex, "Could not resume pending organic request {CorrelationId}.", pending.Envelope.CorrelationId);
-                }
-            }
-            try
-            {
-                if (stoppingToken.IsCancellationRequested
-                    || !await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
                     return;
+                }
             }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-            {
-                return;
-            }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OneWireCouncilApprovalProcessorHostedService.ExecuteAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
@@ -1207,25 +1231,33 @@ public sealed class OneWireWorkProcessorHostedService(
     /// <returns>A task that completes when the operation has finished.</returns>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        while (!stoppingToken.IsCancellationRequested)
+        try
         {
-            OneWireWorkItem item;
-            try { item = await spooler.DequeueAsync(stoppingToken).ConfigureAwait(false); }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-            spooler.MarkRunning(item.Id);
-            try
+            while (!stoppingToken.IsCancellationRequested)
             {
-                var result = await executor.ExecuteAsync(item, stoppingToken).ConfigureAwait(false);
-                spooler.Complete(item.Id, result);
-                await SendResultAsync(item, OneWireWorkStatus.Completed, result, string.Empty, stoppingToken).ConfigureAwait(false);
+                OneWireWorkItem item;
+                try { item = await spooler.DequeueAsync(stoppingToken).ConfigureAwait(false); }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+                spooler.MarkRunning(item.Id);
+                try
+                {
+                    var result = await executor.ExecuteAsync(item, stoppingToken).ConfigureAwait(false);
+                    spooler.Complete(item.Id, result);
+                    await SendResultAsync(item, OneWireWorkStatus.Completed, result, string.Empty, stoppingToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+                catch (Exception ex)
+                {
+                    logger.LogError(ex, "1-Wire work item {WorkItemId} failed.", item.Id);
+                    spooler.Fail(item.Id, ex.Message);
+                    await SendResultAsync(item, OneWireWorkStatus.Failed, string.Empty, ex.Message, stoppingToken).ConfigureAwait(false);
+                }
             }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "1-Wire work item {WorkItemId} failed.", item.Id);
-                spooler.Fail(item.Id, ex.Message);
-                await SendResultAsync(item, OneWireWorkStatus.Failed, string.Empty, ex.Message, stoppingToken).ConfigureAwait(false);
-            }
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OneWireWorkProcessorHostedService.ExecuteAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 

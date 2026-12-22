@@ -91,6 +91,7 @@
 </details>
 
 @code {
+    /// <summary>Receives the scene used to display the creature collection.</summary>
     [Parameter] public GameSceneDocument? Scene { get; set; }
     [Parameter] public bool Editable { get; set; }
     [Parameter] public EventCallback Changed { get; set; }
@@ -112,8 +113,19 @@
     private GameSceneArtworkMode mode = GameSceneArtworkMode.AuthoredPixel;
     private bool busy;
 
-    private string Data<T>(T value) => "data:application/json;base64," +
+    private string Data<T>(T value)
+    {
+        try
+        {
+            return "data:application/json;base64," +
         Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(value, json));
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilCreatureLibrary.Data failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task RunAsync(Func<Task> action)
     {
@@ -130,10 +142,25 @@
         finally { busy = false; }
     }
 
-    private Task<IJSObjectReference> ModuleAsync() => JS.InvokeAsync<IJSObjectReference>("import",
+    private Task<IJSObjectReference> ModuleAsync()
+    {
+        try
+        {
+            return JS.InvokeAsync<IJSObjectReference>("import",
         Versions.AddFileVersionToPath("", "/taco-model/team.mjs")).AsTask();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilCreatureLibrary.ModuleAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private Task LoadAsync() => RunAsync(async () =>
+    private Task LoadAsync()
+    {
+        try
+        {
+            return RunAsync(async () =>
     {
         await using var module = await ModuleAsync();
         var saved = await module.InvokeAsync<CouncilCreature[]>("savedCreatures");
@@ -142,8 +169,19 @@
         Preview();
         if (selected is null) message = "Save an avatar on a role in Council fusion, then choose Show my creatures.";
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilCreatureLibrary.LoadAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private Task ImportAsync(InputFileChangeEventArgs args) => RunAsync(async () =>
+    private Task ImportAsync(InputFileChangeEventArgs args)
+    {
+        try
+        {
+            return RunAsync(async () =>
     {
         await using var stream = args.File.OpenReadStream(4096);
         var creature = await JsonSerializer.DeserializeAsync<CouncilCreature>(stream, json);
@@ -153,6 +191,13 @@
         Preview();
         message = "File opened for preview only. Saved teams are unchanged.";
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilCreatureLibrary.ImportAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private void Preview()
     {
@@ -173,7 +218,11 @@
         }
     }
 
-    private Task PlaceAsync() => RunAsync(async () =>
+    private Task PlaceAsync()
+    {
+        try
+        {
+            return RunAsync(async () =>
     {
         if (!Editable || Scene is null || selected is null || sample is null || !Changed.HasDelegate) return;
         try { Creatures.Place(Scene, selected, pose, x, y); }
@@ -181,12 +230,30 @@
         await Changed.InvokeAsync();
         message = "Placed in preview. Save the scene to keep it.";
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilCreatureLibrary.PlaceAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private Task SaveStripAsync() => RunAsync(async () =>
+    private Task SaveStripAsync()
+    {
+        try
+        {
+            return RunAsync(async () =>
     {
         if (sample is null) return;
         await using var module = await ModuleAsync();
         await module.InvokeVoidAsync("saveCreatureStrip", sample.Sprites);
         message = "PNG requested · two 16 × 12 frames, left to right.";
     });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            Logger.LogError("CouncilCreatureLibrary.SaveStripAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 }

@@ -46,37 +46,65 @@ public sealed partial class GoalExecutionService
     internal bool HasApprovalGatedDeliveryRequirements(IReadOnlyList<string> capabilities,
         IReadOnlyList<string> functions, IReadOnlyDictionary<string, List<string>> deliveryMap)
     {
-        if (functions.Count > 0)
-            return false;
-
-        var hasDelivery = false;
-        foreach (var capability in capabilities)
+        try
         {
-            if (deliveryMap.TryGetValue(capability, out var mappedFunctions) &&
-                mappedFunctions.Any(name => !string.IsNullOrWhiteSpace(name)))
-            {
-                hasDelivery = true;
-                continue;
-            }
+            if (functions.Count > 0)
+                return false;
 
-            if (!IsPublisherContext(capability)) return false;
+            var hasDelivery = false;
+            foreach (var capability in capabilities)
+            {
+                if (deliveryMap.TryGetValue(capability, out var mappedFunctions) &&
+                    mappedFunctions.Any(name => !string.IsNullOrWhiteSpace(name)))
+                {
+                    hasDelivery = true;
+                    continue;
+                }
+
+                if (!IsPublisherContext(capability)) return false;
+            }
+            return hasDelivery;
         }
-        return hasDelivery;
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("GoalExecutionService.HasApprovalGatedDeliveryRequirements failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private bool IsPublisherContext(string capability) =>
-        string.Equals(capability, "publisher.business-context", StringComparison.OrdinalIgnoreCase) ||
+    private bool IsPublisherContext(string capability)
+    {
+        try
+        {
+            return string.Equals(capability, "publisher.business-context", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(capability, "publisher.documentation.profile", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("GoalExecutionService.IsPublisherContext failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     // PublisherStudio supplies context even for a question. It is not a request for a file.
     // Require a successful local read from this exact step and a separate positive review.
-    internal bool IsContextRead(GoalExecutionCheckpoint checkpoint, GoalExecutionStepReceipt receipt) =>
-        checkpoint.KeyaccountReviewEnabled && checkpoint.KeyaccountExpectedArtifacts == 0 &&
+    internal bool IsContextRead(GoalExecutionCheckpoint checkpoint, GoalExecutionStepReceipt receipt)
+    {
+        try
+        {
+            return checkpoint.KeyaccountReviewEnabled && checkpoint.KeyaccountExpectedArtifacts == 0 &&
         checkpoint.RequiredFunctions.Count == 0 && checkpoint.RequiredCapabilities.Count > 0 &&
         checkpoint.RequiredCapabilities.All(IsPublisherContext) && receipt.CouncilRunId != Guid.Empty &&
         receipt.Evidence.All(item => item.Kind is "CouncilStep" or "VerifiedWorkspaceRead" or "DispatchedRead" &&
             item.Succeeded && item.CouncilRunId == receipt.CouncilRunId) &&
         receipt.Evidence.Any(item => item.Kind == "DispatchedRead" && item.ReadOperationId is Guid id && id != Guid.Empty);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("GoalExecutionService.IsContextRead failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>Reads the approval-gated function requests one Council run recorded and turns them into goal evidence.</summary>
     /// <param name="checkpoint">Goal with the exact requested delivery capabilities.</param>
@@ -144,312 +172,422 @@ public sealed partial class GoalExecutionService
     private IReadOnlyList<GoalDeliveryRequirement> ResolveScopedDeliveryRequirements(GoalExecutionCheckpoint checkpoint,
         IReadOnlyDictionary<string, List<string>> deliveryMap)
     {
-        var scoped = new List<GoalDeliveryRequirement>();
-        foreach (var capability in checkpoint.RequiredCapabilities)
+        try
         {
-            var fields = capability.ToLowerInvariant() switch
+            var scoped = new List<GoalDeliveryRequirement>();
+            foreach (var capability in checkpoint.RequiredCapabilities)
             {
-                "publisher.text.insert.propose" => (ContextField: "Target", Parameter: "target"),
-                "publisher.document.create" => (ContextField: "SessionId", Parameter: "sessionId"),
-                _ => default
-            };
-            if (fields.ContextField is null || !deliveryMap.TryGetValue(capability, out var names) ||
-                !names.Any(name => !string.IsNullOrWhiteSpace(name)))
-                continue;
-            var functions = names.Where(name => !string.IsNullOrWhiteSpace(name))
-                .Append(DeferredDxAiInvocationService.OrganicBrokerFunction)
-                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-            var target = ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, fields.ContextField);
-            if (fields.Parameter == "sessionId")
-                target = Guid.TryParse(target, out var sessionId) && sessionId != Guid.Empty ? sessionId.ToString("D") : string.Empty;
-            scoped.Add(new GoalDeliveryRequirement(capability, checkpoint.RequestingPeerId, target, fields.Parameter, functions));
+                var fields = capability.ToLowerInvariant() switch
+                {
+                    "publisher.text.insert.propose" => (ContextField: "Target", Parameter: "target"),
+                    "publisher.document.create" => (ContextField: "SessionId", Parameter: "sessionId"),
+                    _ => default
+                };
+                if (fields.ContextField is null || !deliveryMap.TryGetValue(capability, out var names) ||
+                    !names.Any(name => !string.IsNullOrWhiteSpace(name)))
+                    continue;
+                var functions = names.Where(name => !string.IsNullOrWhiteSpace(name))
+                    .Append(DeferredDxAiInvocationService.OrganicBrokerFunction)
+                    .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                var target = ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, fields.ContextField);
+                if (fields.Parameter == "sessionId")
+                    target = Guid.TryParse(target, out var sessionId) && sessionId != Guid.Empty ? sessionId.ToString("D") : string.Empty;
+                scoped.Add(new GoalDeliveryRequirement(capability, checkpoint.RequestingPeerId, target, fields.Parameter, functions));
+            }
+            return scoped;
         }
-        return scoped;
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("GoalExecutionService.ResolveScopedDeliveryRequirements failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private string ReadDeliveryTarget(string context, string field)
     {
-        if (string.IsNullOrWhiteSpace(context))
-            return string.Empty;
         try
         {
-            using var document = JsonDocument.Parse(context);
-            return document.RootElement.ValueKind == JsonValueKind.Object &&
-                document.RootElement.TryGetProperty(field, out var value) && value.ValueKind == JsonValueKind.String
-                    ? (value.GetString() ?? string.Empty).Trim() : string.Empty;
+            if (string.IsNullOrWhiteSpace(context))
+                return string.Empty;
+            try
+            {
+                using var document = JsonDocument.Parse(context);
+                return document.RootElement.ValueKind == JsonValueKind.Object &&
+                    document.RootElement.TryGetProperty(field, out var value) && value.ValueKind == JsonValueKind.String
+                        ? (value.GetString() ?? string.Empty).Trim() : string.Empty;
+            }
+            catch (JsonException)
+            {
+                return string.Empty; // Legacy caller context can be free-form.
+            }
         }
-        catch (JsonException)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            return string.Empty; // Legacy caller context can be free-form.
+            logger.LogError("GoalExecutionService.ReadDeliveryTarget failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
     }
 
     private string ClassifyScopedDeliveryRequest(DeferredGoalDeliveryEvidence evidence, LocalGptVocabularySnapshot vocabulary)
     {
-        var kind = ClassifyDeliveryRequest(evidence.Request.Status, vocabulary);
-        return kind == DispatchedDeliveryRequest && evidence.Dispatch is null ? UnknownDeliveryRequest : kind;
+        try
+        {
+            var kind = ClassifyDeliveryRequest(evidence.Request.Status, vocabulary);
+            return kind == DispatchedDeliveryRequest && evidence.Dispatch is null ? UnknownDeliveryRequest : kind;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("GoalExecutionService.ClassifyScopedDeliveryRequest failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private string ClassifyDeliveryRequest(string status, LocalGptVocabularySnapshot vocabulary)
     {
-        if (string.Equals(status, vocabulary.DeferredPendingApproval, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(status, vocabulary.DeferredExecuting, StringComparison.OrdinalIgnoreCase))
-            return PendingDeliveryRequest;
-        if (string.Equals(status, vocabulary.DeferredCompleted, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(status, vocabulary.DeferredCompletedElsewhere, StringComparison.OrdinalIgnoreCase))
-            return DispatchedDeliveryRequest;
-        if (string.Equals(status, vocabulary.DeferredDeclined, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(status, vocabulary.DeferredFailed, StringComparison.OrdinalIgnoreCase))
-            return StoppedDeliveryRequest;
-        return UnknownDeliveryRequest;
+        try
+        {
+            if (string.Equals(status, vocabulary.DeferredPendingApproval, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(status, vocabulary.DeferredExecuting, StringComparison.OrdinalIgnoreCase))
+                return PendingDeliveryRequest;
+            if (string.Equals(status, vocabulary.DeferredCompleted, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(status, vocabulary.DeferredCompletedElsewhere, StringComparison.OrdinalIgnoreCase))
+                return DispatchedDeliveryRequest;
+            if (string.Equals(status, vocabulary.DeferredDeclined, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(status, vocabulary.DeferredFailed, StringComparison.OrdinalIgnoreCase))
+                return StoppedDeliveryRequest;
+            return UnknownDeliveryRequest;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("GoalExecutionService.ClassifyDeliveryRequest failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task RefreshApprovalGatedRequestsAsync(GoalExecutionCheckpoint checkpoint, CancellationToken cancellationToken,
         PublisherDocumentDeliveryStore.Receipt? verifiedWorkbook = null)
     {
-        var changed = false;
-        var storyTarget = ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "Target");
-        var reviewableProposal = RequestsReviewableStoryProposal(checkpoint);
-        var hasDocumentTarget = Guid.TryParse(ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "SessionId"),
-            out var documentTarget) && documentTarget != Guid.Empty;
-        var requiresTypedWorkbook = RequestsTypedWorkbook(checkpoint);
-        VerifiedWorkbookExecution? verifiedThisRefresh = null;
-        foreach (var receipt in checkpoint.Receipts.Where(receipt => receipt.CouncilRunId != Guid.Empty))
+        try
         {
-            var existing = receipt.Evidence.Where(IsDeliveryRequestObservation).ToArray();
-            var observed = await ObserveApprovalGatedRequestsAsync(checkpoint, receipt.CouncilRunId, cancellationToken).ConfigureAwait(false);
-            if (verifiedWorkbook is not null)
+            var changed = false;
+            var storyTarget = ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "Target");
+            var reviewableProposal = RequestsReviewableStoryProposal(checkpoint);
+            var hasDocumentTarget = Guid.TryParse(ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "SessionId"),
+                out var documentTarget) && documentTarget != Guid.Empty;
+            var requiresTypedWorkbook = RequestsTypedWorkbook(checkpoint);
+            VerifiedWorkbookExecution? verifiedThisRefresh = null;
+            foreach (var receipt in checkpoint.Receipts.Where(receipt => receipt.CouncilRunId != Guid.Empty))
             {
-                observed = observed.Where(item => item.Kind == DispatchedDeliveryRequest &&
-                    item.CapabilityKey == PublisherDocumentDeliveryStore.Capability &&
-                    item.DeliveryDispatch is { } dispatch && IsGoalDispatch(checkpoint, dispatch)).ToList();
-                // The verified file can arrive before its deferred invocation has saved the dispatch.
-                if (observed.Count != 1)
-                    continue;
-            }
-            if (observed.All(observation => observation.Kind == UnknownDeliveryRequest && observation.Source == "Deferred delivery evidence unavailable")
-                && observed.Count > 0)
-            {
-                // Temporary store failure cannot replace a previously observed approval state.
-                if (!existing.Any(item => item.Kind == observed[0].Kind && item.Source == observed[0].Source))
+                var existing = receipt.Evidence.Where(IsDeliveryRequestObservation).ToArray();
+                var observed = await ObserveApprovalGatedRequestsAsync(checkpoint, receipt.CouncilRunId, cancellationToken).ConfigureAwait(false);
+                if (verifiedWorkbook is not null)
                 {
-                    receipt.Evidence.Add(observed[0]);
+                    observed = observed.Where(item => item.Kind == DispatchedDeliveryRequest &&
+                        item.CapabilityKey == PublisherDocumentDeliveryStore.Capability &&
+                        item.DeliveryDispatch is { } dispatch && IsGoalDispatch(checkpoint, dispatch)).ToList();
+                    // The verified file can arrive before its deferred invocation has saved the dispatch.
+                    if (observed.Count != 1)
+                        continue;
+                }
+                if (observed.All(observation => observation.Kind == UnknownDeliveryRequest && observation.Source == "Deferred delivery evidence unavailable")
+                    && observed.Count > 0)
+                {
+                    // Temporary store failure cannot replace a previously observed approval state.
+                    if (!existing.Any(item => item.Kind == observed[0].Kind && item.Source == observed[0].Source))
+                    {
+                        receipt.Evidence.Add(observed[0]);
+                        changed = true;
+                    }
+                    continue;
+                }
+                if (!existing.Select(item => (item.Kind, item.Source, item.CapabilityKey, item.DeliveryDispatch))
+                    .SequenceEqual(observed.Select(item => (item.Kind, item.Source, item.CapabilityKey, item.DeliveryDispatch))))
+                {
+                    receipt.Evidence.RemoveAll(IsDeliveryRequestObservation);
+                    receipt.Evidence.AddRange(observed);
                     changed = true;
                 }
-                continue;
-            }
-            if (!existing.Select(item => (item.Kind, item.Source, item.CapabilityKey, item.DeliveryDispatch))
-                .SequenceEqual(observed.Select(item => (item.Kind, item.Source, item.CapabilityKey, item.DeliveryDispatch))))
-            {
-                receipt.Evidence.RemoveAll(IsDeliveryRequestObservation);
-                receipt.Evidence.AddRange(observed);
-                changed = true;
-            }
 
-            var storyDispatches = observed.Where(item =>
-                string.Equals(item.CapabilityKey, PublisherStoryDeliveryStore.Capability, StringComparison.OrdinalIgnoreCase)
-                && item.DeliveryDispatch?.RequestMessageId is not null)
-                .Select(item => item.DeliveryDispatch!).DistinctBy(item => item.RequestMessageId);
-            var refreshed = await Task.WhenAll(storyDispatches.Select(async dispatch =>
-            {
-                var native = await storyDeliveries.RefreshAsync(wireConnections, checkpoint.RequestingPeerId,
-                    dispatch.RequestMessageId!.Value, dispatch.CorrelationId, storyTarget, cancellationToken).ConfigureAwait(false);
-                return (Dispatch: dispatch, Native: native);
-            })).ConfigureAwait(false);
-
-            foreach (var result in refreshed)
-            {
-                if (result.Native is not { } native)
-                    continue;
-
-                var source = native.Status switch
+                var storyDispatches = observed.Where(item =>
+                    string.Equals(item.CapabilityKey, PublisherStoryDeliveryStore.Capability, StringComparison.OrdinalIgnoreCase)
+                    && item.DeliveryDispatch?.RequestMessageId is not null)
+                    .Select(item => item.DeliveryDispatch!).DistinctBy(item => item.RequestMessageId);
+                var refreshed = await Task.WhenAll(storyDispatches.Select(async dispatch =>
                 {
-                    PublisherStoryDeliveryStore.ReviewStatus.Applied => "The user inserted the proposal into the StoryEditor draft.",
-                    PublisherStoryDeliveryStore.ReviewStatus.Corrected => "The user corrected the proposal and inserted it into the StoryEditor draft.",
-                    PublisherStoryDeliveryStore.ReviewStatus.Declined => "The user dismissed the StoryEditor proposal.",
-                    PublisherStoryDeliveryStore.ReviewStatus.Applying => "The StoryEditor edit was claimed and its outcome is pending.",
-                    _ => "The proposal is available for review in StoryEditor."
-                };
-                var outcomeKind = reviewableProposal ? StoryProposalOutcome : StoryDraftOutcome;
-                var succeeded = IsVerifiedStoryDelivery(native.Status, reviewableProposal);
-                if (checkpoint.SaveToMemory && native.IsTerminal && observed.Any(item => item.Kind == DispatchedDeliveryRequest &&
-                    item.DeliveryDispatch == result.Dispatch && item.CapabilityKey == PublisherStoryDeliveryStore.Capability))
-                    await learningCandidates.ObservePublisherEffectAsync(receipt.CouncilRunId, result.Dispatch,
-                        $"publisher.story.{native.Status.ToString().ToLowerInvariant()}", native.StoryId.ToString("D"),
-                        native.UpdatedUtc.UtcDateTime, cancellationToken).ConfigureAwait(false);
-                var existingOutcome = receipt.Evidence.Find(item => item.Kind == outcomeKind
-                    && item.DeliveryDispatch == result.Dispatch);
-                if (existingOutcome is not null && existingOutcome.Source == source && existingOutcome.Succeeded == succeeded)
-                    continue;
+                    var native = await storyDeliveries.RefreshAsync(wireConnections, checkpoint.RequestingPeerId,
+                        dispatch.RequestMessageId!.Value, dispatch.CorrelationId, storyTarget, cancellationToken).ConfigureAwait(false);
+                    return (Dispatch: dispatch, Native: native);
+                })).ConfigureAwait(false);
 
-                if (existingOutcome is not null)
-                    receipt.Evidence.Remove(existingOutcome);
-                receipt.Evidence.Add(new GoalExecutionEvidence
+                foreach (var result in refreshed)
                 {
-                    Kind = outcomeKind,
-                    Source = source,
-                    Succeeded = succeeded,
-                    CapabilityKey = PublisherStoryDeliveryStore.Capability,
-                    DeliveryDispatch = result.Dispatch,
-                    CouncilRunId = receipt.CouncilRunId
-                });
-                changed = true;
-            }
-
-            if (!hasDocumentTarget)
-                continue;
-
-            var documentDispatches = observed.Where(item =>
-                string.Equals(item.CapabilityKey, PublisherDocumentDeliveryStore.Capability, StringComparison.OrdinalIgnoreCase)
-                && item.DeliveryDispatch?.RequestMessageId is not null &&
-                (!requiresTypedWorkbook || item.Kind == DispatchedDeliveryRequest && IsGoalDispatch(checkpoint, item.DeliveryDispatch)))
-                .Select(item => item.DeliveryDispatch!).DistinctBy(item => item.RequestMessageId);
-            var documents = await Task.WhenAll(documentDispatches.Select(async dispatch =>
-            {
-                var native = verifiedWorkbook ?? await documentDeliveries.RefreshAsync(wireConnections, checkpoint.RequestingPeerId,
-                    dispatch.RequestMessageId!.Value, dispatch.CorrelationId, documentTarget, cancellationToken).ConfigureAwait(false);
-                return (Dispatch: dispatch, Native: native);
-            })).ConfigureAwait(false);
-
-            foreach (var result in documents)
-            {
-                if (result.Native is not { } native || (requiresTypedWorkbook && native.Workbook is null))
-                    continue;
-                VerifiedWorkbookExecution? execution = null;
-                if (native.Workbook is not null)
-                {
-                    if (requiresTypedWorkbook && !MatchesWorkbookReview(checkpoint, receipt, native.Workbook.ContentSha256))
+                    if (result.Native is not { } native)
                         continue;
-                    if (result.Dispatch.RequestMessageId != native.RequestMessageId || result.Dispatch.CorrelationId != native.CorrelationId)
+
+                    var source = native.Status switch
+                    {
+                        PublisherStoryDeliveryStore.ReviewStatus.Applied => "The user inserted the proposal into the StoryEditor draft.",
+                        PublisherStoryDeliveryStore.ReviewStatus.Corrected => "The user corrected the proposal and inserted it into the StoryEditor draft.",
+                        PublisherStoryDeliveryStore.ReviewStatus.Declined => "The user dismissed the StoryEditor proposal.",
+                        PublisherStoryDeliveryStore.ReviewStatus.Applying => "The StoryEditor edit was claimed and its outcome is pending.",
+                        _ => "The proposal is available for review in StoryEditor."
+                    };
+                    var outcomeKind = reviewableProposal ? StoryProposalOutcome : StoryDraftOutcome;
+                    var succeeded = IsVerifiedStoryDelivery(native.Status, reviewableProposal);
+                    if (checkpoint.SaveToMemory && native.IsTerminal && observed.Any(item => item.Kind == DispatchedDeliveryRequest &&
+                        item.DeliveryDispatch == result.Dispatch && item.CapabilityKey == PublisherStoryDeliveryStore.Capability))
+                        await learningCandidates.ObservePublisherEffectAsync(receipt.CouncilRunId, result.Dispatch,
+                            $"publisher.story.{native.Status.ToString().ToLowerInvariant()}", native.StoryId.ToString("D"),
+                            native.UpdatedUtc.UtcDateTime, cancellationToken).ConfigureAwait(false);
+                    var existingOutcome = receipt.Evidence.Find(item => item.Kind == outcomeKind
+                        && item.DeliveryDispatch == result.Dispatch);
+                    if (existingOutcome is not null && existingOutcome.Source == source && existingOutcome.Succeeded == succeeded)
                         continue;
-                    execution = documentDeliveries.AttributeVerifiedWorkbook(native, receipt.CouncilRunId,
-                        checkpoint.RequestingPeerId, documentTarget, requireOwner: requiresTypedWorkbook);
-                    if (execution is null) continue;
-                    verifiedThisRefresh = execution;
+
+                    if (existingOutcome is not null)
+                        receipt.Evidence.Remove(existingOutcome);
+                    receipt.Evidence.Add(new GoalExecutionEvidence
+                    {
+                        Kind = outcomeKind,
+                        Source = source,
+                        Succeeded = succeeded,
+                        CapabilityKey = PublisherStoryDeliveryStore.Capability,
+                        DeliveryDispatch = result.Dispatch,
+                        CouncilRunId = receipt.CouncilRunId
+                    });
+                    changed = true;
                 }
-                if (checkpoint.SaveToMemory && observed.Any(item => item.Kind == DispatchedDeliveryRequest && item.DeliveryDispatch == result.Dispatch &&
-                    item.CapabilityKey == PublisherDocumentDeliveryStore.Capability))
-                {
-                    var worksheet = execution?.Decision.Contract.ExpectedWorksheetSha256;
-                    var nativeIdentity = documentDeliveries.ReceiverIdentity(native, worksheet);
-                    var evaluator = native.Workbook is null ? "publisher.document.created" :
-                        worksheet is null ? "publisher.workbook.readback-v1" : CouncilLearningCandidateService.WorkbookReadbackEvaluator;
-                    await learningCandidates.ObservePublisherEffectAsync(receipt.CouncilRunId, result.Dispatch,
-                        evaluator, nativeIdentity, DateTime.UtcNow, cancellationToken).ConfigureAwait(false);
-                }
-                var existingDocument = receipt.Evidence.Find(item => item.Kind == DocumentCreationOutcome && item.DeliveryDispatch == result.Dispatch);
-                if (existingDocument is not null && (execution is null || existingDocument.WorkbookExecution == execution &&
-                    existingDocument.CouncilRunId == receipt.CouncilRunId && existingDocument.Succeeded))
+
+                if (!hasDocumentTarget)
                     continue;
-                if (existingDocument is not null)
-                    receipt.Evidence.Remove(existingDocument);
-                receipt.Evidence.Add(new GoalExecutionEvidence
+
+                var documentDispatches = observed.Where(item =>
+                    string.Equals(item.CapabilityKey, PublisherDocumentDeliveryStore.Capability, StringComparison.OrdinalIgnoreCase)
+                    && item.DeliveryDispatch?.RequestMessageId is not null &&
+                    (!requiresTypedWorkbook || item.Kind == DispatchedDeliveryRequest && IsGoalDispatch(checkpoint, item.DeliveryDispatch)))
+                    .Select(item => item.DeliveryDispatch!).DistinctBy(item => item.RequestMessageId);
+                var documents = await Task.WhenAll(documentDispatches.Select(async dispatch =>
                 {
-                    Kind = DocumentCreationOutcome,
-                    Source = native.Workbook is not { } workbook
-                        ? $"PublisherStudio created object {native.ObjectId:D} on page {native.PageId:D} in publication {native.PublicationId:D}, editor {native.SessionId:D}."
-                        : execution?.Decision.Contract.ExpectedWorksheetSha256 is not null
-                            ? $"LocalGPT reopened PublisherStudio workbook {native.ObjectId:D} and verified the approved cells, formulas and totals. File SHA-256 {workbook.Sha256}."
-                            : $"PublisherStudio confirmed workbook {native.ObjectId:D}. LocalGPT matched the file SHA-256 {workbook.Sha256}.",
-                    Succeeded = true,
-                    CapabilityKey = PublisherDocumentDeliveryStore.Capability,
-                    DeliveryDispatch = result.Dispatch,
-                    WorkbookExecution = execution,
-                    CouncilRunId = receipt.CouncilRunId
-                });
-                changed = true;
+                    var native = verifiedWorkbook ?? await documentDeliveries.RefreshAsync(wireConnections, checkpoint.RequestingPeerId,
+                        dispatch.RequestMessageId!.Value, dispatch.CorrelationId, documentTarget, cancellationToken).ConfigureAwait(false);
+                    return (Dispatch: dispatch, Native: native);
+                })).ConfigureAwait(false);
+
+                foreach (var result in documents)
+                {
+                    if (result.Native is not { } native || (requiresTypedWorkbook && native.Workbook is null))
+                        continue;
+                    VerifiedWorkbookExecution? execution = null;
+                    if (native.Workbook is not null)
+                    {
+                        if (requiresTypedWorkbook && !MatchesWorkbookReview(checkpoint, receipt, native.Workbook.ContentSha256))
+                            continue;
+                        if (result.Dispatch.RequestMessageId != native.RequestMessageId || result.Dispatch.CorrelationId != native.CorrelationId)
+                            continue;
+                        execution = documentDeliveries.AttributeVerifiedWorkbook(native, receipt.CouncilRunId,
+                            checkpoint.RequestingPeerId, documentTarget, requireOwner: requiresTypedWorkbook);
+                        if (execution is null) continue;
+                        verifiedThisRefresh = execution;
+                    }
+                    if (checkpoint.SaveToMemory && observed.Any(item => item.Kind == DispatchedDeliveryRequest && item.DeliveryDispatch == result.Dispatch &&
+                        item.CapabilityKey == PublisherDocumentDeliveryStore.Capability))
+                    {
+                        var worksheet = execution?.Decision.Contract.ExpectedWorksheetSha256;
+                        var nativeIdentity = documentDeliveries.ReceiverIdentity(native, worksheet);
+                        var evaluator = native.Workbook is null ? "publisher.document.created" :
+                            worksheet is null ? "publisher.workbook.readback-v1" : CouncilLearningCandidateService.WorkbookReadbackEvaluator;
+                        await learningCandidates.ObservePublisherEffectAsync(receipt.CouncilRunId, result.Dispatch,
+                            evaluator, nativeIdentity, DateTime.UtcNow, cancellationToken).ConfigureAwait(false);
+                    }
+                    var existingDocument = receipt.Evidence.Find(item => item.Kind == DocumentCreationOutcome && item.DeliveryDispatch == result.Dispatch);
+                    if (existingDocument is not null && (execution is null || existingDocument.WorkbookExecution == execution &&
+                        existingDocument.CouncilRunId == receipt.CouncilRunId && existingDocument.Succeeded))
+                        continue;
+                    if (existingDocument is not null)
+                        receipt.Evidence.Remove(existingDocument);
+                    receipt.Evidence.Add(new GoalExecutionEvidence
+                    {
+                        Kind = DocumentCreationOutcome,
+                        Source = native.Workbook is not { } workbook
+                            ? $"PublisherStudio created object {native.ObjectId:D} on page {native.PageId:D} in publication {native.PublicationId:D}, editor {native.SessionId:D}."
+                            : execution?.Decision.Contract.ExpectedWorksheetSha256 is not null
+                                ? $"LocalGPT reopened PublisherStudio workbook {native.ObjectId:D} and verified the approved cells, formulas and totals. File SHA-256 {workbook.Sha256}."
+                                : $"PublisherStudio confirmed workbook {native.ObjectId:D}. LocalGPT matched the file SHA-256 {workbook.Sha256}.",
+                        Succeeded = true,
+                        CapabilityKey = PublisherDocumentDeliveryStore.Capability,
+                        DeliveryDispatch = result.Dispatch,
+                        WorkbookExecution = execution,
+                        CouncilRunId = receipt.CouncilRunId
+                    });
+                    changed = true;
+                }
             }
+            if (CompleteVerifiedDeliveryGoal(checkpoint, verifiedThisRefresh) || changed)
+                await ledger.SaveAsync(checkpoint, cancellationToken).ConfigureAwait(false);
         }
-        if (CompleteVerifiedDeliveryGoal(checkpoint, verifiedThisRefresh) || changed)
-            await ledger.SaveAsync(checkpoint, cancellationToken).ConfigureAwait(false);
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("GoalExecutionService.RefreshApprovalGatedRequestsAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private bool RequestsReviewableStoryProposal(GoalExecutionCheckpoint checkpoint) =>
-        string.Equals(ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "StoryDeliveryBoundary"),
+    private bool RequestsReviewableStoryProposal(GoalExecutionCheckpoint checkpoint)
+    {
+        try
+        {
+            return string.Equals(ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "StoryDeliveryBoundary"),
             "ReviewableProposal", StringComparison.Ordinal);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("GoalExecutionService.RequestsReviewableStoryProposal failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private bool IsVerifiedStoryDelivery(PublisherStoryDeliveryStore.ReviewStatus status, bool reviewableProposal) => status switch
+    private bool IsVerifiedStoryDelivery(PublisherStoryDeliveryStore.ReviewStatus status, bool reviewableProposal)
+    {
+        try
+        {
+            return status switch
     {
         PublisherStoryDeliveryStore.ReviewStatus.Applied or PublisherStoryDeliveryStore.ReviewStatus.Corrected => true,
         PublisherStoryDeliveryStore.ReviewStatus.Pending or PublisherStoryDeliveryStore.ReviewStatus.Applying => reviewableProposal,
         _ => false
     };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("GoalExecutionService.IsVerifiedStoryDelivery failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private bool RequestsTypedWorkbook(GoalExecutionCheckpoint checkpoint) =>
-        string.Equals(ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "WorkbookDeliveryBoundary"),
+    private bool RequestsTypedWorkbook(GoalExecutionCheckpoint checkpoint)
+    {
+        try
+        {
+            return string.Equals(ReadDeliveryTarget(checkpoint.ExternalProjectContextJson, "WorkbookDeliveryBoundary"),
             "VerifiedTypedWorkbook", StringComparison.Ordinal);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("GoalExecutionService.RequestsTypedWorkbook failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private bool IsGoalDispatch(GoalExecutionCheckpoint checkpoint, DeferredDeliveryDispatch dispatch) =>
-        dispatch.RequestMessageId == checkpoint.GoalId && dispatch.WorkItemId == checkpoint.GoalId &&
+    private bool IsGoalDispatch(GoalExecutionCheckpoint checkpoint, DeferredDeliveryDispatch dispatch)
+    {
+        try
+        {
+            return dispatch.RequestMessageId == checkpoint.GoalId && dispatch.WorkItemId == checkpoint.GoalId &&
         dispatch.CorrelationId == checkpoint.GoalId;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("GoalExecutionService.IsGoalDispatch failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private bool CompleteVerifiedDeliveryGoal(GoalExecutionCheckpoint checkpoint, VerifiedWorkbookExecution? verifiedWorkbook)
     {
-        if (checkpoint.State != GoalExecutionState.NeedsVerification || checkpoint.Steps.Count == 0 ||
-            checkpoint.KeyaccountExpectedArtifacts > 0 || checkpoint.RequiredFunctions.Count != 0 ||
-            string.IsNullOrWhiteSpace(checkpoint.RequestingPeerId))
-            return false;
-
-        var receipts = checkpoint.Steps.Select(step => checkpoint.Receipts.LastOrDefault(receipt => receipt.StepKey == step.Key))
-            .OfType<GoalExecutionStepReceipt>().ToArray();
-        if (receipts.Length != checkpoint.Steps.Count || receipts.Any(receipt => string.IsNullOrWhiteSpace(receipt.Answer) ||
-            receipt.State is not (GoalExecutionState.Completed or GoalExecutionState.NeedsVerification)))
-            return false;
-
-        var hasDelivery = false;
-        foreach (var capability in checkpoint.RequiredCapabilities.Distinct(StringComparer.OrdinalIgnoreCase))
+        try
         {
-            var outcomeKind = capability.ToLowerInvariant() switch
-            {
-                PublisherStoryDeliveryStore.Capability => RequestsReviewableStoryProposal(checkpoint) ? StoryProposalOutcome : StoryDraftOutcome,
-                PublisherDocumentDeliveryStore.Capability => DocumentCreationOutcome,
-                _ => null
-            };
-            if (outcomeKind is null)
-            {
-                if (capability.Equals("publisher.business-context", StringComparison.OrdinalIgnoreCase) ||
-                    capability.Equals("publisher.documentation.profile", StringComparison.OrdinalIgnoreCase))
-                    continue;
+            if (checkpoint.State != GoalExecutionState.NeedsVerification || checkpoint.Steps.Count == 0 ||
+                checkpoint.KeyaccountExpectedArtifacts > 0 || checkpoint.RequiredFunctions.Count != 0 ||
+                string.IsNullOrWhiteSpace(checkpoint.RequestingPeerId))
                 return false;
+
+            var receipts = checkpoint.Steps.Select(step => checkpoint.Receipts.LastOrDefault(receipt => receipt.StepKey == step.Key))
+                .OfType<GoalExecutionStepReceipt>().ToArray();
+            if (receipts.Length != checkpoint.Steps.Count || receipts.Any(receipt => string.IsNullOrWhiteSpace(receipt.Answer) ||
+                receipt.State is not (GoalExecutionState.Completed or GoalExecutionState.NeedsVerification)))
+                return false;
+
+            var hasDelivery = false;
+            foreach (var capability in checkpoint.RequiredCapabilities.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                var outcomeKind = capability.ToLowerInvariant() switch
+                {
+                    PublisherStoryDeliveryStore.Capability => RequestsReviewableStoryProposal(checkpoint) ? StoryProposalOutcome : StoryDraftOutcome,
+                    PublisherDocumentDeliveryStore.Capability => DocumentCreationOutcome,
+                    _ => null
+                };
+                if (outcomeKind is null)
+                {
+                    if (capability.Equals("publisher.business-context", StringComparison.OrdinalIgnoreCase) ||
+                        capability.Equals("publisher.documentation.profile", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    return false;
+                }
+
+                hasDelivery = true;
+                // Only a freshly verified readback for the selected step can close a pending workbook Goal.
+                var needsProof = outcomeKind == DocumentCreationOutcome && RequestsTypedWorkbook(checkpoint);
+                if (!receipts.Any(receipt => receipt.CouncilRunId != Guid.Empty && receipt.Evidence.Any(outcome =>
+                    outcome.Kind == outcomeKind && outcome.Succeeded && outcome.CouncilRunId == receipt.CouncilRunId &&
+                    (!needsProof || verifiedWorkbook is not null && outcome.WorkbookExecution == verifiedWorkbook &&
+                        verifiedWorkbook.Attempt.CouncilRunId == receipt.CouncilRunId &&
+                        MatchesWorkbookReview(checkpoint, receipt, verifiedWorkbook.Decision.Contract.InputSha256)) &&
+                    string.Equals(outcome.CapabilityKey, capability, StringComparison.OrdinalIgnoreCase) &&
+                    outcome.DeliveryDispatch is { RequestMessageId: { } messageId } dispatch && messageId != Guid.Empty &&
+                    (!needsProof || IsGoalDispatch(checkpoint, dispatch)) &&
+                    dispatch.WorkItemId != Guid.Empty && dispatch.CorrelationId != Guid.Empty && receipt.Evidence.Any(request =>
+                        request.Kind == DispatchedDeliveryRequest && request.CouncilRunId == receipt.CouncilRunId &&
+                        string.Equals(request.CapabilityKey, capability, StringComparison.OrdinalIgnoreCase) &&
+                        request.DeliveryDispatch == dispatch))))
+                    return false;
             }
 
-            hasDelivery = true;
-            // Only a freshly verified readback for the selected step can close a pending workbook Goal.
-            var needsProof = outcomeKind == DocumentCreationOutcome && RequestsTypedWorkbook(checkpoint);
-            if (!receipts.Any(receipt => receipt.CouncilRunId != Guid.Empty && receipt.Evidence.Any(outcome =>
-                outcome.Kind == outcomeKind && outcome.Succeeded && outcome.CouncilRunId == receipt.CouncilRunId &&
-                (!needsProof || verifiedWorkbook is not null && outcome.WorkbookExecution == verifiedWorkbook &&
-                    verifiedWorkbook.Attempt.CouncilRunId == receipt.CouncilRunId &&
-                    MatchesWorkbookReview(checkpoint, receipt, verifiedWorkbook.Decision.Contract.InputSha256)) &&
-                string.Equals(outcome.CapabilityKey, capability, StringComparison.OrdinalIgnoreCase) &&
-                outcome.DeliveryDispatch is { RequestMessageId: { } messageId } dispatch && messageId != Guid.Empty &&
-                (!needsProof || IsGoalDispatch(checkpoint, dispatch)) &&
-                dispatch.WorkItemId != Guid.Empty && dispatch.CorrelationId != Guid.Empty && receipt.Evidence.Any(request =>
-                    request.Kind == DispatchedDeliveryRequest && request.CouncilRunId == receipt.CouncilRunId &&
-                    string.Equals(request.CapabilityKey, capability, StringComparison.OrdinalIgnoreCase) &&
-                    request.DeliveryDispatch == dispatch))))
+            if (!hasDelivery)
                 return false;
+
+            checkpoint.State = GoalExecutionState.Completed;
+            checkpoint.KeyaccountPendingObjective = string.Empty;
+            foreach (var receipt in receipts.Where(receipt => receipt.State == GoalExecutionState.NeedsVerification))
+            {
+                receipt.State = GoalExecutionState.Completed;
+                receipt.UpdatedAtUtc = DateTime.UtcNow;
+            }
+            return true;
         }
-
-        if (!hasDelivery)
-            return false;
-
-        checkpoint.State = GoalExecutionState.Completed;
-        checkpoint.KeyaccountPendingObjective = string.Empty;
-        foreach (var receipt in receipts.Where(receipt => receipt.State == GoalExecutionState.NeedsVerification))
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            receipt.State = GoalExecutionState.Completed;
-            receipt.UpdatedAtUtc = DateTime.UtcNow;
+            logger.LogError("GoalExecutionService.CompleteVerifiedDeliveryGoal failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
-        return true;
     }
 
-    private bool HasCompletedPublisherDelivery(GoalExecutionCheckpoint checkpoint) =>
-        checkpoint.State == GoalExecutionState.Completed && checkpoint.Receipts.SelectMany(receipt => receipt.Evidence)
+    private bool HasCompletedPublisherDelivery(GoalExecutionCheckpoint checkpoint)
+    {
+        try
+        {
+            return checkpoint.State == GoalExecutionState.Completed && checkpoint.Receipts.SelectMany(receipt => receipt.Evidence)
             .Any(item => item.Succeeded && item.Kind is StoryProposalOutcome or StoryDraftOutcome or DocumentCreationOutcome);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("GoalExecutionService.HasCompletedPublisherDelivery failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private bool IsDeliveryRequestObservation(GoalExecutionEvidence item) => item.Kind is PendingDeliveryRequest
+    private bool IsDeliveryRequestObservation(GoalExecutionEvidence item)
+    {
+        try
+        {
+            return item.Kind is PendingDeliveryRequest
         or DispatchedDeliveryRequest or StoppedDeliveryRequest or UnknownDeliveryRequest or "ApprovalGatedRequest";
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("GoalExecutionService.IsDeliveryRequestObservation failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>Prevents a delivery continuation from replaying a recorded or unverified request.</summary>
     /// <param name="checkpoint">Durable goal journal including the current receipt.</param>
@@ -523,12 +661,20 @@ public sealed partial class GoalExecutionService
     /// <returns>Serving function names for the requested capabilities.</returns>
     private IReadOnlyList<string> ResolveDeliveryFunctions(GoalExecutionCheckpoint checkpoint)
     {
-        var map = runtimePolicy.GetJsonListMapWithShippedDefaults(ApprovalGatedDeliveryFunctionsKey);
-        return checkpoint.RequiredCapabilities
-            .SelectMany(capability => map.TryGetValue(capability, out var served) ? served : Enumerable.Empty<string>())
-            .Where(name => !string.IsNullOrWhiteSpace(name))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        try
+        {
+            var map = runtimePolicy.GetJsonListMapWithShippedDefaults(ApprovalGatedDeliveryFunctionsKey);
+            return checkpoint.RequiredCapabilities
+                .SelectMany(capability => map.TryGetValue(capability, out var served) ? served : Enumerable.Empty<string>())
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("GoalExecutionService.ResolveDeliveryFunctions failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>

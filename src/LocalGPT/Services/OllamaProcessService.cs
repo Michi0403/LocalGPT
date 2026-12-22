@@ -26,8 +26,18 @@ internal sealed class OllamaProcessService(
     private StringComparison PathComparison => runtimePlatform.ProviderBootstrapToken == "windows"
         ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
-    public Task<OllamaProcessStatus> GetStatusAsync(CancellationToken cancellationToken = default) =>
-        GetEndpointStatusAsync(GetLocalEndpoint(ReadRuntimeOptions()), cancellationToken);
+    public Task<OllamaProcessStatus> GetStatusAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return GetEndpointStatusAsync(GetLocalEndpoint(ReadRuntimeOptions()), cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaProcessService.GetStatusAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     public async Task<OllamaProcessStatus> GetEndpointStatusAsync(Uri endpoint, CancellationToken cancellationToken = default)
     {
@@ -44,184 +54,285 @@ internal sealed class OllamaProcessService(
         }
     }
 
-    public Task<OllamaProcessStatus> StartAsync(CancellationToken cancellationToken = default) =>
-        WithProcessGateAsync(() => StartCoreAsync(ReadRuntimeOptions(), cancellationToken), cancellationToken);
+    public Task<OllamaProcessStatus> StartAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return WithProcessGateAsync(() => StartCoreAsync(ReadRuntimeOptions(), cancellationToken), cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaProcessService.StartAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    public Task<OllamaProcessStatus> StopAsync(CancellationToken cancellationToken = default) =>
-        WithProcessGateAsync(async () =>
+    public Task<OllamaProcessStatus> StopAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return WithProcessGateAsync(async () =>
         {
             var endpoint = GetLocalEndpoint(ReadRuntimeOptions());
             return await StopCoreAsync(endpoint, reviewedListener: null, cancellationToken);
         }, cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaProcessService.StopAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    public Task<OllamaProcessStatus> StopListenerAsync(OllamaProcessInfo reviewedListener, CancellationToken cancellationToken = default) =>
-        WithProcessGateAsync(async () =>
+    public Task<OllamaProcessStatus> StopListenerAsync(OllamaProcessInfo reviewedListener, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return WithProcessGateAsync(async () =>
         {
             var endpoint = GetLocalEndpoint(ReadRuntimeOptions());
             return await StopCoreAsync(endpoint, reviewedListener, cancellationToken);
         }, cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaProcessService.StopListenerAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    public Task<OllamaProcessStatus> RestartAsync(CancellationToken cancellationToken = default) =>
-        WithProcessGateAsync(() => RestartCoreAsync(ReadRuntimeOptions(), cancellationToken), cancellationToken);
+    public Task<OllamaProcessStatus> RestartAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return WithProcessGateAsync(() => RestartCoreAsync(ReadRuntimeOptions(), cancellationToken), cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaProcessService.RestartAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    public Task<OllamaProcessStatus> RestartAsync(OllamaRuntimeManagementOptions savedOptions, CancellationToken cancellationToken = default) =>
-        WithProcessGateAsync(() => RestartCoreAsync(savedOptions, cancellationToken), cancellationToken);
+    public Task<OllamaProcessStatus> RestartAsync(OllamaRuntimeManagementOptions savedOptions, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return WithProcessGateAsync(() => RestartCoreAsync(savedOptions, cancellationToken), cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaProcessService.RestartAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     public OllamaRuntimeManagementOptions ReadRuntimeOptions()
     {
-        var file = LocalGptApplicationDataPaths.ResolveUserPath("appsettings.user.json");
-        if (File.Exists(file))
+        try
         {
-            using var stream = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var document = JsonDocument.Parse(stream, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
-            var aiCore = FindProperty(document.RootElement, "AICore");
-            var runtime = FindProperty(aiCore, "OllamaRuntime");
-            if (runtime.ValueKind == JsonValueKind.Object)
-                return runtime.Deserialize<OllamaRuntimeManagementOptions>(persistedSettings) ?? new();
-        }
+            var file = LocalGptApplicationDataPaths.ResolveUserPath("appsettings.user.json");
+            if (File.Exists(file))
+            {
+                using var stream = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var document = JsonDocument.Parse(stream, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+                var aiCore = FindProperty(document.RootElement, "AICore");
+                var runtime = FindProperty(aiCore, "OllamaRuntime");
+                if (runtime.ValueKind == JsonValueKind.Object)
+                    return runtime.Deserialize<OllamaRuntimeManagementOptions>(persistedSettings) ?? new();
+            }
 
-        return optionsRoot.CurrentValue.AICore?.OllamaRuntime ?? new();
+            return optionsRoot.CurrentValue.AICore?.OllamaRuntime ?? new();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaProcessService.ReadRuntimeOptions failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private JsonElement FindProperty(JsonElement element, string name)
     {
-        if (element.ValueKind == JsonValueKind.Object)
-            foreach (var property in element.EnumerateObject())
-                if (property.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-                    return property.Value;
-        return default;
+        try
+        {
+            if (element.ValueKind == JsonValueKind.Object)
+                foreach (var property in element.EnumerateObject())
+                    if (property.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                        return property.Value;
+            return default;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaProcessService.FindProperty failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task<OllamaProcessStatus> RestartCoreAsync(OllamaRuntimeManagementOptions runtime, CancellationToken cancellationToken)
     {
-        var endpoint = GetLocalEndpoint(runtime);
-        if (ResolveCli() is null)
-            return State([], "Ollama's command-line executable could not be located.");
-        _ = await PrepareStoreAsync(runtime, cancellationToken);
-
-        // A changed bind or port must retire the old LocalGPT child before opening the new endpoint.
-        var previous = managed;
-        var current = await InspectAsync(endpoint, inspectStore: false, cancellationToken);
-        if (current.IsRunning && (current.Processes.Count != 1 ||
-            !IsManaged(current.Processes[0].ProcessId, endpoint.Port)))
-            return RestartBlocked(current);
-
-        if (previous is not null && IsManaged(previous.ProcessId, previous.Port))
+        try
         {
-            var previousEndpoint = new UriBuilder(Uri.UriSchemeHttp, "127.0.0.1", previous.Port).Uri;
-            var stopped = await StopCoreAsync(previousEndpoint, reviewedListener: null, cancellationToken);
-            if (!stopped.OperationSucceeded)
-                return stopped;
-        }
+            var endpoint = GetLocalEndpoint(runtime);
+            if (ResolveCli() is null)
+                return State([], "Ollama's command-line executable could not be located.");
+            await PrepareStoreAsync(runtime, cancellationToken);
 
-        return await StartCoreAsync(runtime, cancellationToken);
+            // A changed bind or port must retire the old LocalGPT child before opening the new endpoint.
+            var previous = managed;
+            var current = await InspectAsync(endpoint, inspectStore: false, cancellationToken);
+            if (current.IsRunning && (current.Processes.Count != 1 ||
+                !IsManaged(current.Processes[0].ProcessId, endpoint.Port)))
+                return RestartBlocked(current);
+
+            if (previous is not null && IsManaged(previous.ProcessId, previous.Port))
+            {
+                var previousEndpoint = new UriBuilder(Uri.UriSchemeHttp, "127.0.0.1", previous.Port).Uri;
+                var stopped = await StopCoreAsync(previousEndpoint, reviewedListener: null, cancellationToken);
+                if (!stopped.OperationSucceeded)
+                    return stopped;
+            }
+
+            return await StartCoreAsync(runtime, cancellationToken);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaProcessService.RestartCoreAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task<OllamaProcessStatus> StartCoreAsync(OllamaRuntimeManagementOptions runtime, CancellationToken cancellationToken)
     {
-        var endpoint = GetLocalEndpoint(runtime);
-        var current = await InspectAsync(endpoint, inspectStore: true, cancellationToken);
-        if (current.IsRunning)
+        try
         {
-            if (!current.IsResponsive)
-                return RestartBlocked(current);
-            var selectedStore = string.IsNullOrWhiteSpace(runtime.ModelDirectory) ? null : NormalizeStore(runtime.ModelDirectory);
-            return selectedStore is null || SameStore(selectedStore, current.VerifiedModelDirectory)
-                ? current with { OperationSucceeded = true }
-                : current with { Message = "The listening Ollama server uses another or unverified model directory. Stop the identified listener or quit its desktop/service manager before starting with the selected directory." };
+            var endpoint = GetLocalEndpoint(runtime);
+            var current = await InspectAsync(endpoint, inspectStore: true, cancellationToken);
+            if (current.IsRunning)
+            {
+                if (!current.IsResponsive)
+                    return RestartBlocked(current);
+                var selectedStore = string.IsNullOrWhiteSpace(runtime.ModelDirectory) ? null : NormalizeStore(runtime.ModelDirectory);
+                return selectedStore is null || SameStore(selectedStore, current.VerifiedModelDirectory)
+                    ? current with { OperationSucceeded = true }
+                    : current with { Message = "The listening Ollama server uses another or unverified model directory. Stop the identified listener or quit its desktop/service manager before starting with the selected directory." };
+            }
+
+            var executable = ResolveCli();
+            if (executable is null)
+                return current with { Message = "Ollama's command-line executable could not be located." };
+
+            var store = await PrepareStoreAsync(runtime, cancellationToken);
+            var bind = string.IsNullOrWhiteSpace(runtime.BindAddress) ? "127.0.0.1" : runtime.BindAddress.Trim().Trim('[', ']');
+            if (bind.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+                bind = "127.0.0.1";
+            var startInfo = new ProcessStartInfo(executable)
+            {
+                WorkingDirectory = Path.GetDirectoryName(executable) ?? LocalGptApplicationDataPaths.ResolveProcessWorkingDirectory(),
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            startInfo.ArgumentList.Add("serve");
+            startInfo.Environment["OLLAMA_MODELS"] = store;
+            startInfo.Environment["OLLAMA_HOST"] = new UriBuilder(Uri.UriSchemeHttp, bind, endpoint.Port).Uri.Authority;
+            if (runtime.ContextLengthTokens > 0)
+                startInfo.Environment["OLLAMA_CONTEXT_LENGTH"] = runtime.ContextLengthTokens.ToString(CultureInfo.InvariantCulture);
+            if (!string.IsNullOrWhiteSpace(runtime.KeepAlive))
+                startInfo.Environment["OLLAMA_KEEP_ALIVE"] = runtime.KeepAlive.Trim();
+            if (runtime.MaxLoadedModels > 0)
+                startInfo.Environment["OLLAMA_MAX_LOADED_MODELS"] = runtime.MaxLoadedModels.ToString(CultureInfo.InvariantCulture);
+            if (runtime.ParallelRequests > 0)
+                startInfo.Environment["OLLAMA_NUM_PARALLEL"] = runtime.ParallelRequests.ToString(CultureInfo.InvariantCulture);
+            if (runtime.MaxQueue > 0)
+                startInfo.Environment["OLLAMA_MAX_QUEUE"] = runtime.MaxQueue.ToString(CultureInfo.InvariantCulture);
+            if (runtime.DisableCloud)
+                startInfo.Environment["OLLAMA_NO_CLOUD"] = "1";
+
+            using var server = Process.Start(startInfo) ?? throw new InvalidOperationException("Ollama did not start.");
+            managed = new(server.Id, server.StartTime, endpoint.Port, store);
+            for (var attempt = 0; attempt < 40 && !server.HasExited; attempt++)
+            {
+                current = await InspectAsync(endpoint, inspectStore: false, cancellationToken);
+                if (current.IsResponsive && current.Processes.Count == 1 && current.Processes[0].ProcessId == server.Id)
+                    return current with { OperationSucceeded = true, VerifiedModelDirectory = store, Message = "Ollama started and its listener and model directory were verified." };
+                if (current.IsRunning && current.Processes.All(process => process.ProcessId != server.Id))
+                    return RestartBlocked(current);
+                await Task.Delay(250, cancellationToken);
+            }
+            var last = await InspectAsync(endpoint, inspectStore: false, cancellationToken);
+            return last with { Message = "Ollama did not open the intended endpoint as the expected process. Review the listener status and try again." };
         }
-
-        var executable = ResolveCli();
-        if (executable is null)
-            return current with { Message = "Ollama's command-line executable could not be located." };
-
-        var store = await PrepareStoreAsync(runtime, cancellationToken);
-        var bind = string.IsNullOrWhiteSpace(runtime.BindAddress) ? "127.0.0.1" : runtime.BindAddress.Trim().Trim('[', ']');
-        if (bind.Equals("localhost", StringComparison.OrdinalIgnoreCase))
-            bind = "127.0.0.1";
-        var startInfo = new ProcessStartInfo(executable)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            WorkingDirectory = Path.GetDirectoryName(executable) ?? LocalGptApplicationDataPaths.ResolveProcessWorkingDirectory(),
-            UseShellExecute = false,
-            CreateNoWindow = true
-        };
-        startInfo.ArgumentList.Add("serve");
-        startInfo.Environment["OLLAMA_MODELS"] = store;
-        startInfo.Environment["OLLAMA_HOST"] = new UriBuilder(Uri.UriSchemeHttp, bind, endpoint.Port).Uri.Authority;
-        if (runtime.ContextLengthTokens > 0)
-            startInfo.Environment["OLLAMA_CONTEXT_LENGTH"] = runtime.ContextLengthTokens.ToString(CultureInfo.InvariantCulture);
-        if (!string.IsNullOrWhiteSpace(runtime.KeepAlive))
-            startInfo.Environment["OLLAMA_KEEP_ALIVE"] = runtime.KeepAlive.Trim();
-        if (runtime.MaxLoadedModels > 0)
-            startInfo.Environment["OLLAMA_MAX_LOADED_MODELS"] = runtime.MaxLoadedModels.ToString(CultureInfo.InvariantCulture);
-        if (runtime.ParallelRequests > 0)
-            startInfo.Environment["OLLAMA_NUM_PARALLEL"] = runtime.ParallelRequests.ToString(CultureInfo.InvariantCulture);
-        if (runtime.MaxQueue > 0)
-            startInfo.Environment["OLLAMA_MAX_QUEUE"] = runtime.MaxQueue.ToString(CultureInfo.InvariantCulture);
-        if (runtime.DisableCloud)
-            startInfo.Environment["OLLAMA_NO_CLOUD"] = "1";
-
-        using var server = Process.Start(startInfo) ?? throw new InvalidOperationException("Ollama did not start.");
-        managed = new(server.Id, server.StartTime, endpoint.Port, store);
-        for (var attempt = 0; attempt < 40 && !server.HasExited; attempt++)
-        {
-            current = await InspectAsync(endpoint, inspectStore: false, cancellationToken);
-            if (current.IsResponsive && current.Processes.Count == 1 && current.Processes[0].ProcessId == server.Id)
-                return current with { OperationSucceeded = true, VerifiedModelDirectory = store, Message = "Ollama started and its listener and model directory were verified." };
-            if (current.IsRunning && current.Processes.All(process => process.ProcessId != server.Id))
-                return RestartBlocked(current);
-            await Task.Delay(250, cancellationToken);
+            logger.LogError("OllamaProcessService.StartCoreAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
-        var last = await InspectAsync(endpoint, inspectStore: false, cancellationToken);
-        return last with { Message = "Ollama did not open the intended endpoint as the expected process. Review the listener status and try again." };
     }
 
     private async Task<OllamaProcessStatus> StopCoreAsync(Uri endpoint, OllamaProcessInfo? reviewedListener, CancellationToken cancellationToken)
     {
-        var listeners = await listenerInspector.FindAsync(endpoint.Port, cancellationToken);
-        if (listeners.Count == 0)
-            return State([], "No Ollama server is listening on the configured port.") with { OperationSucceeded = true };
-
-        var target = reviewedListener?.ProcessId ?? managed?.ProcessId;
-        if (target is not int pid || !listeners.Any(listener => listener.ProcessId == pid) ||
-            (reviewedListener is null && !IsManaged(pid, endpoint.Port)) ||
-            !TryGetOllamaProcess(pid, out var process))
-            return RestartBlocked(State(listeners, "The listening Ollama instance needs review."));
-        using (process)
+        try
         {
-            if (reviewedListener is not null && process.StartTime.ToUniversalTime() != reviewedListener.StartedAtUtc)
-                return State(listeners, "This Ollama process changed since review. Refresh and confirm the current listener.");
-            if (runtimePlatform.ProviderBootstrapToken == "windows")
-                process.Kill();
-            else
-                await listenerInspector.RunAsync("/bin/kill", ["-TERM", pid.ToString(CultureInfo.InvariantCulture)], cancellationToken);
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(TimeSpan.FromSeconds(8));
-            try
+            var listeners = await listenerInspector.FindAsync(endpoint.Port, cancellationToken);
+            if (listeners.Count == 0)
+                return State([], "No Ollama server is listening on the configured port.") with { OperationSucceeded = true };
+
+            var target = reviewedListener?.ProcessId ?? managed?.ProcessId;
+            if (target is not int pid || !listeners.Any(listener => listener.ProcessId == pid) ||
+                (reviewedListener is null && !IsManaged(pid, endpoint.Port)) ||
+                !TryGetOllamaProcess(pid, out var process))
+                return RestartBlocked(State(listeners, "The listening Ollama instance needs review."));
+            using (process)
             {
-                await process.WaitForExitAsync(timeout.Token);
+                if (reviewedListener is not null && process.StartTime.ToUniversalTime() != reviewedListener.StartedAtUtc)
+                    return State(listeners, "This Ollama process changed since review. Refresh and confirm the current listener.");
+                if (runtimePlatform.ProviderBootstrapToken == "windows")
+                    process.Kill();
+                else
+                    await listenerInspector.RunAsync("/bin/kill", ["-TERM", pid.ToString(CultureInfo.InvariantCulture)], cancellationToken);
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(TimeSpan.FromSeconds(8));
+                try
+                {
+                    await process.WaitForExitAsync(timeout.Token);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    return State(listeners, $"Ollama PID {pid} did not exit. Stop it through Ollama Desktop or its service manager.");
+                }
             }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-                return State(listeners, $"Ollama PID {pid} did not exit. Stop it through Ollama Desktop or its service manager.");
-            }
+
+            if (managed?.ProcessId == pid)
+                managed = null;
+
+            // Allow wrappers to publish a replacement before treating the port as clear.
+            await Task.Delay(650, cancellationToken);
+            var remaining = await InspectAsync(endpoint, inspectStore: false, cancellationToken);
+            return remaining.IsRunning
+                ? remaining with { Message = $"Ollama PID {pid} exited, but a listener remains or respawned. Review the listed endpoints and their owning application or service." }
+                : remaining with { OperationSucceeded = true, Message = $"Stopped the Ollama listener (PID {pid})." };
         }
-
-        if (managed?.ProcessId == pid)
-            managed = null;
-
-        // Allow wrappers to publish a replacement before treating the port as clear.
-        await Task.Delay(650, cancellationToken);
-        var remaining = await InspectAsync(endpoint, inspectStore: false, cancellationToken);
-        return remaining.IsRunning
-            ? remaining with { Message = $"Ollama PID {pid} exited, but a listener remains or respawned. Review the listed endpoints and their owning application or service." }
-            : remaining with { OperationSucceeded = true, Message = $"Stopped the Ollama listener (PID {pid})." };
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaProcessService.StopCoreAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private OllamaProcessStatus RestartBlocked(OllamaProcessStatus status) => status with
+    private OllamaProcessStatus RestartBlocked(OllamaProcessStatus status)
+    {
+        try
+        {
+            return status with
     {
         Message = $"{status.Message} Review the listeners below. Quit Ollama Desktop or stop its service if it is supervising a server. An individually confirmed Ollama listener can also be stopped here."
     };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaProcessService.RestartBlocked failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private async Task<OllamaProcessStatus> InspectAsync(Uri endpoint, bool inspectStore, CancellationToken cancellationToken)
     {
@@ -285,254 +396,368 @@ internal sealed class OllamaProcessService(
 
     private async Task<LocalConsoleCommandResult> PullCoreAsync(Uri endpoint, string modelId, CancellationToken cancellationToken)
     {
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(TimeSpan.FromHours(4));
-        var token = deadline.Token;
-        using var client = httpClientFactory.CreateClient(endpoint.IsLoopback ? "LocalGPTOllamaLoopback" : "LocalGPTOllamaPull");
-        OllamaProcessStatus? before = null;
-        string? verifiedStore = null;
-        if (endpoint.IsLoopback)
+        try
         {
-            var configured = ReadRuntimeOptions();
-            before = await InspectAsync(endpoint, inspectStore: true, token);
-            if (!before.IsResponsive)
-                return PullResult(false, before.Message);
-            verifiedStore = before.VerifiedModelDirectory;
-            if (!string.IsNullOrWhiteSpace(configured.ModelDirectory) && endpoint.Port == configured.Port)
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            deadline.CancelAfter(TimeSpan.FromHours(4));
+            var token = deadline.Token;
+            using var client = httpClientFactory.CreateClient(endpoint.IsLoopback ? "LocalGPTOllamaLoopback" : "LocalGPTOllamaPull");
+            OllamaProcessStatus? before = null;
+            string? verifiedStore = null;
+            if (endpoint.IsLoopback)
             {
-                var selected = NormalizeStore(configured.ModelDirectory);
-                if (!SameStore(selected, verifiedStore))
-                    return PullResult(false, "The selected Ollama directory could not be verified on this listener. Start Ollama from Install with the selected directory or verify the directory in the provider before pulling.");
+                var configured = ReadRuntimeOptions();
+                before = await InspectAsync(endpoint, inspectStore: true, token);
+                if (!before.IsResponsive)
+                    return PullResult(false, before.Message);
+                verifiedStore = before.VerifiedModelDirectory;
+                if (!string.IsNullOrWhiteSpace(configured.ModelDirectory) && endpoint.Port == configured.Port)
+                {
+                    var selected = NormalizeStore(configured.ModelDirectory);
+                    if (!SameStore(selected, verifiedStore))
+                        return PullResult(false, "The selected Ollama directory could not be verified on this listener. Start Ollama from Install with the selected directory or verify the directory in the provider before pulling.");
+                }
+                if (verifiedStore is null)
+                    return PullResult(false, "The live Ollama model directory is unknown. Start Ollama from Install or verify the store using an existing model before pulling.");
+                VerifyWritableStore(verifiedStore, create: false);
             }
-            if (verifiedStore is null)
-                return PullResult(false, "The live Ollama model directory is unknown. Start Ollama from Install or verify the store using an existing model before pulling.");
-            VerifyWritableStore(verifiedStore, create: false);
+
+            var beforeInventory = await ReadInventoryAsync(client, endpoint, token);
+            if (beforeInventory.Any(model => SameModel(model, modelId)) &&
+                (verifiedStore is null || await IsModelOnDiskAsync(client, endpoint, modelId, verifiedStore, token)))
+                return PullResult(true, "The model already appears in this Ollama inventory and was reused.");
+
+            using var response = await client.PostAsJsonAsync(Route(endpoint, "api/pull"), new { model = modelId, stream = false }, token);
+            if (!response.IsSuccessStatusCode)
+            {
+                if (response.StatusCode == System.Net.HttpStatusCode.PreconditionFailed)
+                    return PullResult(false, "This model requires a newer version of Ollama. Update Ollama from Install, then retry the pull.");
+                return PullResult(false, $"Ollama returned HTTP {(int)response.StatusCode} during the pull.");
+            }
+            using var completion = await response.Content.ReadFromJsonAsync<JsonDocument>(cancellationToken: token);
+            if (completion is null || !completion.RootElement.TryGetProperty("status", out var status) || status.GetString() != "success")
+                return PullResult(false, "Ollama did not report a completed model pull.");
+
+            if (before is not null)
+            {
+                var after = await InspectAsync(endpoint, inspectStore: true, token);
+                if (!after.IsResponsive ||
+                    !before.Processes.Select(process => (process.ProcessId, process.StartedAtUtc, process.ListeningAddresses))
+                        .SequenceEqual(after.Processes.Select(process => (process.ProcessId, process.StartedAtUtc, process.ListeningAddresses))) ||
+                    !SameStore(verifiedStore!, after.VerifiedModelDirectory))
+                    return PullResult(false, "The Ollama listener or its model directory changed during the pull.");
+            }
+            var inventory = await ReadInventoryAsync(client, endpoint, token);
+            if (!inventory.Any(model => SameModel(model, modelId)) ||
+                verifiedStore is not null && !await IsModelOnDiskAsync(client, endpoint, modelId, verifiedStore, token))
+                return PullResult(false, "Ollama reported success, but the model could not be verified in the selected inventory and store.");
+            return PullResult(true, verifiedStore is null ? "Model verified in the selected Ollama inventory."
+                : $"Model verified on disk in {verifiedStore} and in the selected Ollama inventory.");
         }
-
-        var beforeInventory = await ReadInventoryAsync(client, endpoint, token);
-        if (beforeInventory.Any(model => SameModel(model, modelId)) &&
-            (verifiedStore is null || await IsModelOnDiskAsync(client, endpoint, modelId, verifiedStore, token)))
-            return PullResult(true, "The model already appears in this Ollama inventory and was reused.");
-
-        using var response = await client.PostAsJsonAsync(Route(endpoint, "api/pull"), new { model = modelId, stream = false }, token);
-        if (!response.IsSuccessStatusCode)
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
-            if (response.StatusCode == System.Net.HttpStatusCode.PreconditionFailed)
-                return PullResult(false, "This model requires a newer version of Ollama. Update Ollama from Install, then retry the pull.");
-            return PullResult(false, $"Ollama returned HTTP {(int)response.StatusCode} during the pull.");
+            logger.LogError("OllamaProcessService.PullCoreAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
         }
-        using var completion = await response.Content.ReadFromJsonAsync<JsonDocument>(cancellationToken: token);
-        if (completion is null || !completion.RootElement.TryGetProperty("status", out var status) || status.GetString() != "success")
-            return PullResult(false, "Ollama did not report a completed model pull.");
-
-        if (before is not null)
-        {
-            var after = await InspectAsync(endpoint, inspectStore: true, token);
-            if (!after.IsResponsive ||
-                !before.Processes.Select(process => (process.ProcessId, process.StartedAtUtc, process.ListeningAddresses))
-                    .SequenceEqual(after.Processes.Select(process => (process.ProcessId, process.StartedAtUtc, process.ListeningAddresses))) ||
-                !SameStore(verifiedStore!, after.VerifiedModelDirectory))
-                return PullResult(false, "The Ollama listener or its model directory changed during the pull.");
-        }
-        var inventory = await ReadInventoryAsync(client, endpoint, token);
-        if (!inventory.Any(model => SameModel(model, modelId)) ||
-            verifiedStore is not null && !await IsModelOnDiskAsync(client, endpoint, modelId, verifiedStore, token))
-            return PullResult(false, "Ollama reported success, but the model could not be verified in the selected inventory and store.");
-        return PullResult(true, verifiedStore is null ? "Model verified in the selected Ollama inventory."
-            : $"Model verified on disk in {verifiedStore} and in the selected Ollama inventory.");
     }
 
     private async Task<List<string>> ReadInventoryAsync(HttpClient client, Uri endpoint, CancellationToken cancellationToken)
     {
-        using var response = await client.GetAsync(Route(endpoint, "api/tags"), cancellationToken);
-        response.EnsureSuccessStatusCode();
-        using var document = await response.Content.ReadFromJsonAsync<JsonDocument>(cancellationToken: cancellationToken);
-        if (document is null || !document.RootElement.TryGetProperty("models", out var models) || models.ValueKind != JsonValueKind.Array)
-            throw new JsonException("Ollama inventory must contain a models array.");
-        return models.EnumerateArray().Select(item => FindProperty(item, "name"))
-            .Where(name => name.ValueKind == JsonValueKind.String).Select(name => name.GetString()!).ToList();
+        try
+        {
+            using var response = await client.GetAsync(Route(endpoint, "api/tags"), cancellationToken);
+            response.EnsureSuccessStatusCode();
+            using var document = await response.Content.ReadFromJsonAsync<JsonDocument>(cancellationToken: cancellationToken);
+            if (document is null || !document.RootElement.TryGetProperty("models", out var models) || models.ValueKind != JsonValueKind.Array)
+                throw new JsonException("Ollama inventory must contain a models array.");
+            return models.EnumerateArray().Select(item => FindProperty(item, "name"))
+                .Where(name => name.ValueKind == JsonValueKind.String).Select(name => name.GetString()!).ToList();
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaProcessService.ReadInventoryAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task<string?> ReadReportedStoreAsync(HttpClient client, Uri endpoint, List<string> inventory, CancellationToken cancellationToken)
     {
-        foreach (var model in inventory.Take(4))
+        try
         {
-            var blob = await ReadReportedBlobAsync(client, endpoint, model, cancellationToken);
-            if (blob is not null && File.Exists(blob))
-                return Path.GetDirectoryName(Path.GetDirectoryName(blob));
+            foreach (var model in inventory.Take(4))
+            {
+                var blob = await ReadReportedBlobAsync(client, endpoint, model, cancellationToken);
+                if (blob is not null && File.Exists(blob))
+                    return Path.GetDirectoryName(Path.GetDirectoryName(blob));
+            }
+            return null;
         }
-        return null;
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaProcessService.ReadReportedStoreAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task<string?> ReadReportedBlobAsync(HttpClient client, Uri endpoint, string modelId, CancellationToken cancellationToken)
     {
-        using var response = await client.PostAsJsonAsync(Route(endpoint, "api/show"), new { model = modelId }, cancellationToken);
-        if (!response.IsSuccessStatusCode)
-            return null;
-        using var document = await response.Content.ReadFromJsonAsync<JsonDocument>(cancellationToken: cancellationToken);
-        var modelfile = document is null ? default : FindProperty(document.RootElement, "modelfile");
-        if (modelfile.ValueKind != JsonValueKind.String)
-            return null;
-        var from = modelfile.GetString()?.Split('\n').FirstOrDefault(line => line.StartsWith("FROM ", StringComparison.Ordinal));
-        if (from is null)
-            return null;
-        var blob = from[5..].Trim().Trim('"');
-        if (!Path.IsPathFullyQualified(blob) || !Path.GetFileName(blob).StartsWith("sha256-", StringComparison.Ordinal)
-            || !string.Equals(Path.GetFileName(Path.GetDirectoryName(blob)), "blobs", PathComparison))
-            return null;
-        return blob;
+        try
+        {
+            using var response = await client.PostAsJsonAsync(Route(endpoint, "api/show"), new { model = modelId }, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+                return null;
+            using var document = await response.Content.ReadFromJsonAsync<JsonDocument>(cancellationToken: cancellationToken);
+            var modelfile = document is null ? default : FindProperty(document.RootElement, "modelfile");
+            if (modelfile.ValueKind != JsonValueKind.String)
+                return null;
+            var from = modelfile.GetString()?.Split('\n').FirstOrDefault(line => line.StartsWith("FROM ", StringComparison.Ordinal));
+            if (from is null)
+                return null;
+            var blob = from[5..].Trim().Trim('"');
+            if (!Path.IsPathFullyQualified(blob) || !Path.GetFileName(blob).StartsWith("sha256-", StringComparison.Ordinal)
+                || !string.Equals(Path.GetFileName(Path.GetDirectoryName(blob)), "blobs", PathComparison))
+                return null;
+            return blob;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaProcessService.ReadReportedBlobAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task<bool> IsModelOnDiskAsync(HttpClient client, Uri endpoint, string modelId, string store, CancellationToken cancellationToken)
     {
-        var blob = await ReadReportedBlobAsync(client, endpoint, modelId, cancellationToken);
-        if (blob is null || !File.Exists(blob) || !SameStore(store, Path.GetDirectoryName(Path.GetDirectoryName(blob))))
-            return false;
-        var id = modelId.Trim();
-        var slash = id.LastIndexOf('/');
-        var colon = id.LastIndexOf(':');
-        var model = colon > slash ? id[..colon] : id;
-        var tag = colon > slash ? id[(colon + 1)..] : "latest";
-        var parts = model.Split('/');
-        if (parts.Length is < 1 or > 3 || parts.Any(part => part is "" or "." or ".." || part.Contains('\\'))
-            || tag is "" or "." or ".." || tag.Contains('\\'))
-            return false;
-        var registry = parts.Length == 3 ? parts[0] : "registry.ollama.ai";
-        var modelNamespace = parts.Length > 1 ? parts[^2] : "library";
-        var manifestPath = Path.Combine(store, "manifests", registry, modelNamespace, parts[^1], tag);
-        if (!File.Exists(manifestPath))
-            return false;
-
-        await using var manifestFile = File.OpenRead(manifestPath);
-        using var manifest = await JsonDocument.ParseAsync(manifestFile, cancellationToken: cancellationToken);
-        var config = FindProperty(manifest.RootElement, "config");
-        var layers = FindProperty(manifest.RootElement, "layers");
-        if (config.ValueKind != JsonValueKind.Object || layers.ValueKind != JsonValueKind.Array)
-            return false;
-        return layers.EnumerateArray().Prepend(config).All(entry =>
+        try
         {
-            var digest = FindProperty(entry, "digest");
-            var size = FindProperty(entry, "size");
-            if (digest.ValueKind != JsonValueKind.String || size.ValueKind != JsonValueKind.Number || !size.TryGetInt64(out var bytes))
+            var blob = await ReadReportedBlobAsync(client, endpoint, modelId, cancellationToken);
+            if (blob is null || !File.Exists(blob) || !SameStore(store, Path.GetDirectoryName(Path.GetDirectoryName(blob))))
                 return false;
-            var hash = digest.GetString()!;
-            if (hash.Length != 71 || !hash.StartsWith("sha256:", StringComparison.Ordinal) || hash[7..].Any(character => !Uri.IsHexDigit(character)))
+            var id = modelId.Trim();
+            var slash = id.LastIndexOf('/');
+            var colon = id.LastIndexOf(':');
+            var model = colon > slash ? id[..colon] : id;
+            var tag = colon > slash ? id[(colon + 1)..] : "latest";
+            var parts = model.Split('/');
+            if (parts.Length is < 1 or > 3 || parts.Any(part => part is "" or "." or ".." || part.Contains('\\'))
+                || tag is "" or "." or ".." || tag.Contains('\\'))
                 return false;
-            var file = new FileInfo(Path.Combine(store, "blobs", $"sha256-{hash[7..]}"));
-            return file.Exists && file.Length == bytes;
-        });
+            var registry = parts.Length == 3 ? parts[0] : "registry.ollama.ai";
+            var modelNamespace = parts.Length > 1 ? parts[^2] : "library";
+            var manifestPath = Path.Combine(store, "manifests", registry, modelNamespace, parts[^1], tag);
+            if (!File.Exists(manifestPath))
+                return false;
+
+            await using var manifestFile = File.OpenRead(manifestPath);
+            using var manifest = await JsonDocument.ParseAsync(manifestFile, cancellationToken: cancellationToken);
+            var config = FindProperty(manifest.RootElement, "config");
+            var layers = FindProperty(manifest.RootElement, "layers");
+            if (config.ValueKind != JsonValueKind.Object || layers.ValueKind != JsonValueKind.Array)
+                return false;
+            return layers.EnumerateArray().Prepend(config).All(entry =>
+            {
+                var digest = FindProperty(entry, "digest");
+                var size = FindProperty(entry, "size");
+                if (digest.ValueKind != JsonValueKind.String || size.ValueKind != JsonValueKind.Number || !size.TryGetInt64(out var bytes))
+                    return false;
+                var hash = digest.GetString()!;
+                if (hash.Length != 71 || !hash.StartsWith("sha256:", StringComparison.Ordinal) || hash[7..].Any(character => !Uri.IsHexDigit(character)))
+                    return false;
+                var file = new FileInfo(Path.Combine(store, "blobs", $"sha256-{hash[7..]}"));
+                return file.Exists && file.Length == bytes;
+            });
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaProcessService.IsModelOnDiskAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task<string> PrepareStoreAsync(OllamaRuntimeManagementOptions runtime, CancellationToken cancellationToken)
     {
-        var path = runtime.ModelDirectory;
-        if (string.IsNullOrWhiteSpace(path) && runtimePlatform.ProviderBootstrapToken == "windows")
-            path = Environment.GetEnvironmentVariable("OLLAMA_MODELS", EnvironmentVariableTarget.User);
-        if (string.IsNullOrWhiteSpace(path) && runtimePlatform.ProviderBootstrapToken == "macos")
+        try
         {
-            try
+            var path = runtime.ModelDirectory;
+            if (string.IsNullOrWhiteSpace(path) && runtimePlatform.ProviderBootstrapToken == "windows")
+                path = Environment.GetEnvironmentVariable("OLLAMA_MODELS", EnvironmentVariableTarget.User);
+            if (string.IsNullOrWhiteSpace(path) && runtimePlatform.ProviderBootstrapToken == "macos")
             {
-                var (_, output) = await listenerInspector.RunAsync("/bin/launchctl", ["getenv", "OLLAMA_MODELS"], cancellationToken, emptyExitIsSuccess: true);
-                path = output.TrimEnd('\r', '\n');
+                try
+                {
+                    var (_, output) = await listenerInspector.RunAsync("/bin/launchctl", ["getenv", "OLLAMA_MODELS"], cancellationToken, emptyExitIsSuccess: true);
+                    path = output.TrimEnd('\r', '\n');
+                }
+                catch (InvalidOperationException)
+                {
+                    logger.LogDebug("Ollama desktop model-directory configuration could not be read from launchctl.");
+                }
             }
-            catch (InvalidOperationException)
-            {
-                logger.LogDebug("Ollama desktop model-directory configuration could not be read from launchctl.");
-            }
+            if (string.IsNullOrWhiteSpace(path))
+                path = Environment.GetEnvironmentVariable("OLLAMA_MODELS");
+            if (string.IsNullOrWhiteSpace(path))
+                path = platform.ResolveDefaultModelDirectory();
+            var store = NormalizeStore(path ?? throw new InvalidOperationException("Ollama's model directory could not be resolved."));
+            VerifyWritableStore(store, create: true);
+            return store;
         }
-        if (string.IsNullOrWhiteSpace(path))
-            path = Environment.GetEnvironmentVariable("OLLAMA_MODELS");
-        if (string.IsNullOrWhiteSpace(path))
-            path = platform.ResolveDefaultModelDirectory();
-        var store = NormalizeStore(path ?? throw new InvalidOperationException("Ollama's model directory could not be resolved."));
-        VerifyWritableStore(store, create: true);
-        return store;
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaProcessService.PrepareStoreAsync failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     public string NormalizeStore(string value)
     {
-        var path = Environment.ExpandEnvironmentVariables(value.Trim());
-        if (path == "~" || path.StartsWith("~/", StringComparison.Ordinal) || path.StartsWith("~\\", StringComparison.Ordinal))
+        try
         {
-            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            path = path.Length == 1 ? home : Path.Combine(home, path[2..]);
+            var path = Environment.ExpandEnvironmentVariables(value.Trim());
+            if (path == "~" || path.StartsWith("~/", StringComparison.Ordinal) || path.StartsWith("~\\", StringComparison.Ordinal))
+            {
+                var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                path = path.Length == 1 ? home : Path.Combine(home, path[2..]);
+            }
+            if (!Path.IsPathFullyQualified(path))
+                throw new InvalidOperationException("Choose an absolute Ollama model-directory path.");
+            path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+            if (path == Path.GetPathRoot(path))
+                throw new InvalidOperationException("Choose a model directory below a drive or volume root.");
+            return path;
         }
-        if (!Path.IsPathFullyQualified(path))
-            throw new InvalidOperationException("Choose an absolute Ollama model-directory path.");
-        path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
-        if (path == Path.GetPathRoot(path))
-            throw new InvalidOperationException("Choose a model directory below a drive or volume root.");
-        return path;
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaProcessService.NormalizeStore failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     public void VerifyWritableStore(string path, bool create)
     {
-        if (runtimePlatform.ProviderBootstrapToken == "macos" && path.StartsWith("/Volumes/", StringComparison.Ordinal))
+        try
         {
-            var volume = $"/Volumes/{path[9..].Split('/')[0]}";
-            if (!DriveInfo.GetDrives().Any(drive => SameStore(volume, drive.Name) && drive.IsReady))
-                throw new IOException("The selected Ollama volume is not mounted. Reconnect it before applying settings or downloading.");
-        }
-        if (!Directory.Exists(path))
-        {
-            var parent = Path.GetDirectoryName(path);
-            if (!create || parent is null || !Directory.Exists(parent))
+            if (runtimePlatform.ProviderBootstrapToken == "macos" && path.StartsWith("/Volumes/", StringComparison.Ordinal))
             {
-                // Ollama's standard first-run folder can be initialized under the existing user profile.
-                var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-                if (!create || !SameStore(path, Path.Combine(home, ".ollama", "models")) || !Directory.Exists(home))
-                    throw new DirectoryNotFoundException("The selected Ollama directory or its parent is unavailable. Reconnect the drive or create the parent directory.");
+                var volume = $"/Volumes/{path[9..].Split('/')[0]}";
+                if (!DriveInfo.GetDrives().Any(drive => SameStore(volume, drive.Name) && drive.IsReady))
+                    throw new IOException("The selected Ollama volume is not mounted. Reconnect it before applying settings or downloading.");
             }
-            Directory.CreateDirectory(path);
+            if (!Directory.Exists(path))
+            {
+                var parent = Path.GetDirectoryName(path);
+                if (!create || parent is null || !Directory.Exists(parent))
+                {
+                    // Ollama's standard first-run folder can be initialized under the existing user profile.
+                    var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                    if (!create || !SameStore(path, Path.Combine(home, ".ollama", "models")) || !Directory.Exists(home))
+                        throw new DirectoryNotFoundException("The selected Ollama directory or its parent is unavailable. Reconnect the drive or create the parent directory.");
+                }
+                Directory.CreateDirectory(path);
+            }
+            using var probe = new FileStream(Path.Combine(path, $".localgpt-write-{Guid.NewGuid():N}"),
+                FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+            probe.WriteByte(1);
+            probe.Flush(flushToDisk: true);
         }
-        using var probe = new FileStream(Path.Combine(path, $".localgpt-write-{Guid.NewGuid():N}"),
-            FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
-        probe.WriteByte(1);
-        probe.Flush(flushToDisk: true);
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaProcessService.VerifyWritableStore failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private bool SameStore(string left, string? right) => right is not null &&
+    private bool SameStore(string left, string? right)
+    {
+        try
+        {
+            return right is not null &&
         string.Equals(PhysicalPath(left), PhysicalPath(right), PathComparison);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaProcessService.SameStore failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private string PhysicalPath(string path)
     {
-        var directory = new DirectoryInfo(path);
-        if (directory.Exists && directory.ResolveLinkTarget(returnFinalTarget: true) is { } target)
-            return Path.TrimEndingDirectorySeparator(target.FullName);
-        return directory.Parent is { } parent
-            ? Path.Combine(PhysicalPath(parent.FullName), directory.Name)
-            : Path.TrimEndingDirectorySeparator(directory.FullName);
+        try
+        {
+            var directory = new DirectoryInfo(path);
+            if (directory.Exists && directory.ResolveLinkTarget(returnFinalTarget: true) is { } target)
+                return Path.TrimEndingDirectorySeparator(target.FullName);
+            return directory.Parent is { } parent
+                ? Path.Combine(PhysicalPath(parent.FullName), directory.Name)
+                : Path.TrimEndingDirectorySeparator(directory.FullName);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaProcessService.PhysicalPath failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private bool SameModel(string left, string right)
     {
-        string Canonical(string id)
+        try
         {
-            if (id.StartsWith("registry.ollama.ai/", StringComparison.OrdinalIgnoreCase))
-                id = id["registry.ollama.ai/".Length..];
-            if (id.StartsWith("library/", StringComparison.OrdinalIgnoreCase))
-                id = id["library/".Length..];
-            return id.LastIndexOf(':') > id.LastIndexOf('/') ? id : $"{id}:latest";
+            string Canonical(string id)
+            {
+                if (id.StartsWith("registry.ollama.ai/", StringComparison.OrdinalIgnoreCase))
+                    id = id["registry.ollama.ai/".Length..];
+                if (id.StartsWith("library/", StringComparison.OrdinalIgnoreCase))
+                    id = id["library/".Length..];
+                return id.LastIndexOf(':') > id.LastIndexOf('/') ? id : $"{id}:latest";
+            }
+            return Canonical(left).Equals(Canonical(right), StringComparison.OrdinalIgnoreCase);
         }
-        return Canonical(left).Equals(Canonical(right), StringComparison.OrdinalIgnoreCase);
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaProcessService.SameModel failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     public Uri GetLocalEndpoint(OllamaRuntimeManagementOptions runtime)
     {
-        var bind = runtime.BindAddress?.Trim().Trim('[', ']');
-        var host = bind == "::" || bind == "::1" ? "::1" : "127.0.0.1";
-        var port = runtime.Port is > 0 and <= 65535 ? runtime.Port : 11434;
-        return new UriBuilder(Uri.UriSchemeHttp, host, port).Uri;
+        try
+        {
+            var bind = runtime.BindAddress?.Trim().Trim('[', ']');
+            var host = bind == "::" || bind == "::1" ? "::1" : "127.0.0.1";
+            var port = runtime.Port is > 0 and <= 65535 ? runtime.Port : 11434;
+            return new UriBuilder(Uri.UriSchemeHttp, host, port).Uri;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaProcessService.GetLocalEndpoint failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private Uri Route(Uri endpoint, string route) => new UriBuilder(endpoint)
+    private Uri Route(Uri endpoint, string route)
+    {
+        try
+        {
+            return new UriBuilder(endpoint)
     {
         Path = $"{endpoint.AbsolutePath.TrimEnd('/')}/{route}",
         Query = string.Empty,
         Fragment = string.Empty
     }.Uri;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaProcessService.Route failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
-    private LocalConsoleCommandResult PullResult(bool okay, string message) => new()
+    private LocalConsoleCommandResult PullResult(bool okay, string message)
+    {
+        try
+        {
+            return new()
     {
         OperationId = Guid.NewGuid(),
         Succeeded = okay,
@@ -542,53 +767,95 @@ internal sealed class OllamaProcessService(
         StandardOutput = okay ? message : string.Empty,
         StandardError = okay ? string.Empty : message
     };
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaProcessService.PullResult failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private bool IsManaged(int pid, int port)
     {
-        var expected = managed;
-        if (expected?.ProcessId != pid || expected.Port != port || !TryGetOllamaProcess(pid, out var process))
-            return false;
-        using (process)
-            return !process.HasExited && process.StartTime == expected.StartedAt;
+        try
+        {
+            var expected = managed;
+            if (expected?.ProcessId != pid || expected.Port != port || !TryGetOllamaProcess(pid, out var process))
+                return false;
+            using (process)
+                return !process.HasExited && process.StartTime == expected.StartedAt;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaProcessService.IsManaged failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private bool TryGetOllamaProcess(int pid, out Process process)
     {
-        process = null!;
         try
         {
-            var candidate = Process.GetProcessById(pid);
-            if (!candidate.HasExited && candidate.ProcessName.Equals("ollama", StringComparison.OrdinalIgnoreCase))
+            process = null!;
+            try
             {
-                process = candidate;
-                return true;
+                var candidate = Process.GetProcessById(pid);
+                if (!candidate.HasExited && candidate.ProcessName.Equals("ollama", StringComparison.OrdinalIgnoreCase))
+                {
+                    process = candidate;
+                    return true;
+                }
+                candidate.Dispose();
             }
-            candidate.Dispose();
+            catch (ArgumentException) { }
+            catch (InvalidOperationException) { }
+            return false;
         }
-        catch (ArgumentException) { }
-        catch (InvalidOperationException) { }
-        return false;
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaProcessService.TryGetOllamaProcess failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
-    private string? ResolveCli() => platform.ResolveExecutable() is { } path && !platform.IsGuiExecutable(path) ? path : null;
+    private string? ResolveCli()
+    {
+        try
+        {
+            return platform.ResolveExecutable() is { } path && !platform.IsGuiExecutable(path) ? path : null;
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaProcessService.ResolveCli failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
 
     private OllamaProcessStatus State(IReadOnlyList<OllamaLocalListener> listeners, string message)
     {
-        var executable = ResolveCli();
-        var processes = new List<OllamaProcessInfo>();
-        foreach (var pid in listeners.Where(listener => listener.ProcessId.HasValue).Select(listener => listener.ProcessId!.Value).Distinct())
-            if (TryGetOllamaProcess(pid, out var process))
-            {
-                using (process)
-                    processes.Add(new(pid, process.ProcessName, null)
-                    {
-                        StartedAtUtc = process.StartTime.ToUniversalTime(),
-                        ListeningAddresses = string.Join(", ", listeners.Where(listener => listener.ProcessId == pid).Select(listener => listener.Address)),
-                        IsManaged = managed?.ProcessId == pid && managed.StartedAt == process.StartTime
-                    });
-            }
-        return new(executable is not null, listeners.Count > 0, executable, processes,
-            string.Join(", ", listeners.OrderBy(listener => listener.Address, StringComparer.Ordinal)), message);
+        try
+        {
+            var executable = ResolveCli();
+            var processes = new List<OllamaProcessInfo>();
+            foreach (var pid in listeners.Where(listener => listener.ProcessId.HasValue).Select(listener => listener.ProcessId!.Value).Distinct())
+                if (TryGetOllamaProcess(pid, out var process))
+                {
+                    using (process)
+                        processes.Add(new(pid, process.ProcessName, null)
+                        {
+                            StartedAtUtc = process.StartTime.ToUniversalTime(),
+                            ListeningAddresses = string.Join(", ", listeners.Where(listener => listener.ProcessId == pid).Select(listener => listener.Address)),
+                            IsManaged = managed?.ProcessId == pid && managed.StartedAt == process.StartTime
+                        });
+                }
+            return new(executable is not null, listeners.Count > 0, executable, processes,
+                string.Join(", ", listeners.OrderBy(listener => listener.Address, StringComparer.Ordinal)), message);
+        }
+        catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
+        {
+            logger.LogError("OllamaProcessService.State failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task<OllamaProcessStatus> WithProcessGateAsync(Func<Task<OllamaProcessStatus>> action, CancellationToken cancellationToken)
