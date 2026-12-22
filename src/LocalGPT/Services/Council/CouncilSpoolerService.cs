@@ -243,6 +243,9 @@ public sealed class CouncilSpoolerService : ICouncilSpoolerService, IDisposable
                 snapshot.CompletedAtUtc = result.CompletedAtUtc ?? DateTime.UtcNow;
                 snapshot.UpdatedAtUtc = DateTime.UtcNow;
                 snapshot.FinalAnswer = result.FinalAnswer;
+                snapshot.ArtifactLinks = result.Artifacts.Where(item => item.MissingRequirements.Count == 0)
+                    .Select(item => item.DownloadUrl).Where(url => url?.StartsWith("/__artifacts/", StringComparison.Ordinal) == true)
+                    .Distinct(StringComparer.Ordinal).ToList();
                 snapshot.Warnings = [.. result.Warnings];
                 snapshot.ModelNames = [.. result.ModelNames];
                 snapshot.CouncilTeamKey = result.CouncilTeamKey;
@@ -571,6 +574,7 @@ public sealed class CouncilSpoolerService : ICouncilSpoolerService, IDisposable
         ModelNames = [.. source.ModelNames],
         Steps = source.Steps.Select(CloneStep).ToList(),
         FinalAnswer = source.FinalAnswer,
+        ArtifactLinks = [.. source.ArtifactLinks ?? []],
         Warnings = [.. source.Warnings]
     };
     }

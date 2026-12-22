@@ -586,6 +586,26 @@ public sealed class OneWireWorkSpooler(ILogger<OneWireWorkSpooler> logger, Publi
     }
 }
 
+    /// <inheritdoc />
+    public IReadOnlyList<OneWireWorkItem> GetPendingDocuments(string peerId) =>
+        workItems.Values.Where(i => i.DocumentConversationId != null && i.ApprovedDocumentKind != null &&
+            i.Request.TargetPeerId == peerId && i.DocumentBytes == null).OrderBy(i => i.CreatedUtc).ToArray();
+
+    private readonly ConcurrentDictionary<Guid, Lazy<bool>> restoredChats = new();
+
+    /// <inheritdoc />
+    public IReadOnlyList<OneWireWorkItem> GetConversation(Guid conversationId)
+    {
+        if (documentDeliveries != null)
+            _ = restoredChats.GetOrAdd(conversationId, id => new Lazy<bool>(() =>
+            {
+                foreach (var file in documentDeliveries.Restore(id)) workItems.TryAdd(file.Id, file);
+                return true;
+            })).Value;
+        return workItems.Values.Where(item => item.DocumentConversationId == conversationId)
+            .OrderByDescending(item => item.CreatedUtc).ThenBy(item => item.Id).ToArray();
+    }
+
     /// <summary>
     /// Performs get for <see cref="OneWireWorkSpooler"/>, keeping the operation consistent with the state and invariants of the surrounding one wire work spooler workflow.
     /// </summary>
@@ -717,7 +737,9 @@ public sealed class OneWireWorkSpooler(ILogger<OneWireWorkSpooler> logger, Publi
     try
     {
             var item = FindByCorrelation(correlationId, peerId);
-            if (item is null)
+            if (item is null || item.CapabilityKey == PublisherDocumentDeliveryStore.Capability &&
+                (item.DocumentBytes != null || item.DocumentTransferId != null ||
+                 item.Status is OneWireWorkStatus.Declined or OneWireWorkStatus.Cancelled))
                 return;
             if (status is OneWireWorkStatus.Declined)
             {
@@ -752,11 +774,12 @@ public sealed class OneWireWorkSpooler(ILogger<OneWireWorkSpooler> logger, Publi
                 resultJson = ReadDocumentResult(item, resultJson);
             else if (item.CapabilityKey.StartsWith("publisher.", StringComparison.OrdinalIgnoreCase))
                 resultJson = ReadPeerFileResult(item, resultJson);
-            if (IsTypedWorkbook(item) && item.DocumentBytes is null)
+            if (item.ApprovedDocumentKind != null && item.DocumentBytes is null)
             {
                 if (item.DocumentTransferId is null)
                 {
-                    Fail(item.Id, "PublisherStudio did not return a verified workbook file.");
+                    Fail(item.Id, IsTypedWorkbook(item) ? "PublisherStudio did not return a verified workbook file." :
+                        "The publication may have changed, but a verified document is missing. Request the original receipt.");
                     ExternalResultApplied?.Invoke(item.Id);
                     return;
                 }
@@ -768,6 +791,7 @@ public sealed class OneWireWorkSpooler(ILogger<OneWireWorkSpooler> logger, Publi
             }
             else
                 Complete(item.Id, resultJson);
+            if (item.DocumentBytes is not null) documentDeliveries?.Remember(item);
             if (item.DocumentBytes is not null && item.DocumentConversationId is Guid conversationId)
                 DocumentAvailable?.Invoke(conversationId);
             if (item.DocumentBytes is null && item.DocumentTransferId is not null)
@@ -795,8 +819,8 @@ public sealed class OneWireWorkSpooler(ILogger<OneWireWorkSpooler> logger, Publi
         switch (kind)
         {
             case "pdf":
-                if (!bytes.AsSpan().StartsWith("%PDF-"u8))
-                    throw new InvalidDataException("The returned file does not contain a PDF header.");
+                if (!bytes.AsSpan().StartsWith("%PDF-"u8) || bytes.AsSpan().LastIndexOf("%%EOF"u8) < 5)
+                    throw new InvalidDataException("The returned file is not a complete PDF.");
                 return;
             case "rtf":
                 if (!bytes.AsSpan().StartsWith(@"{\rtf"u8))
@@ -862,6 +886,23 @@ public sealed class OneWireWorkSpooler(ILogger<OneWireWorkSpooler> logger, Publi
         {
             if (JsonNode.Parse(resultJson) is not JsonObject result)
                 return resultJson;
+            // Reject a misrouted offer before accepting inline data or asking the peer for chunks.
+            var parameters = item.Request.Properties?.GetValueOrDefault("Parameters") ?? default;
+            if (parameters.ValueKind == JsonValueKind.Object && parameters.TryGetProperty("targetPageId", out var target))
+            {
+                var response = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(resultJson)!;
+                var fields = new Dictionary<string, JsonElement>(response, StringComparer.OrdinalIgnoreCase);
+                if (target.ValueKind != JsonValueKind.String || !target.TryGetGuid(out var page) || page == Guid.Empty ||
+                    !parameters.TryGetProperty("publicationId", out var doc) || doc.ValueKind != JsonValueKind.String ||
+                    !doc.TryGetGuid(out var publication) || publication == Guid.Empty ||
+                    !fields.TryGetValue("pageId", out var resultPage) || resultPage.ValueKind != JsonValueKind.String ||
+                    !resultPage.TryGetGuid(out var placed) || placed != page ||
+                    !fields.TryGetValue("publicationId", out var resultDoc) || resultDoc.ValueKind != JsonValueKind.String ||
+                    !resultDoc.TryGetGuid(out var actual) || actual != publication ||
+                    !fields.TryGetValue("objectId", out var resultObject) || resultObject.ValueKind != JsonValueKind.String ||
+                    !resultObject.TryGetGuid(out var inserted) || inserted == Guid.Empty)
+                    throw new InvalidDataException("PublisherStudio did not confirm the requested publication, page and object.");
+            }
             var keys = result.Select(property => property.Key).ToArray();
             var bytesKey = keys.FirstOrDefault(key => string.Equals(key, "documentBytes", StringComparison.OrdinalIgnoreCase));
             var hasTransfer = keys.Any(key => string.Equals(key, "transfer", StringComparison.OrdinalIgnoreCase));
@@ -987,8 +1028,11 @@ public sealed class OneWireWorkSpooler(ILogger<OneWireWorkSpooler> logger, Publi
             VerifyTypedWorkbook(item, bytes);
             Mutate(id, current =>
             {
-                if (IsTypedWorkbook(current))
+                if (current.ApprovedDocumentKind != null)
+                {
                     current.Status = OneWireWorkStatus.Completed;
+                    current.Error = "";
+                }
                 current.DocumentBytes = bytes;
                 current.DocumentTransferId = null;
                 if (JsonNode.Parse(current.ResultJson) is JsonObject result)
@@ -998,6 +1042,7 @@ public sealed class OneWireWorkSpooler(ILogger<OneWireWorkSpooler> logger, Publi
                     current.ResultJson = result.ToJsonString();
                 }
             });
+            documentDeliveries?.Remember(item);
             logger.LogInformation("Verified the chunked {Kind} file ({Bytes} bytes) for work {WorkItemId}.", item.DocumentKind, bytes.Length, id);
             if (item.DocumentConversationId is Guid conversationId)
                 DocumentAvailable?.Invoke(conversationId);
@@ -1019,10 +1064,10 @@ public sealed class OneWireWorkSpooler(ILogger<OneWireWorkSpooler> logger, Publi
             Mutate(id, current =>
             {
                 current.DocumentTransferId = null;
-                if (IsTypedWorkbook(current))
+                if (current.ApprovedDocumentKind != null)
                 {
                     current.Status = OneWireWorkStatus.Failed;
-                    current.Error = "The verified workbook transfer failed.";
+                    current.Error = IsTypedWorkbook(current) ? "The verified workbook transfer failed." : "Document transfer failed. Check the original receipt.";
                 }
                 var result = JsonNode.Parse(string.IsNullOrWhiteSpace(current.ResultJson) ? "{}" : current.ResultJson) as JsonObject ?? new JsonObject();
                 result.Remove("downloadPending");

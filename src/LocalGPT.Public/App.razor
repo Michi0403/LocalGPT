@@ -46,15 +46,15 @@
     @* The DevExpress preload module registers with Blazor. The read-only site has no interactive circuits. *@
     <script src="/_framework/blazor.web.js" autostart="false"></script>
     @DxResourceManager.RegisterTheme(DevExpress.Blazor.Themes.OfficeWhite)
-    <link rel="stylesheet" href="/site.css?v=1.6.8-experts" />
+    <link rel="stylesheet" href="/site.css?v=1.6.9-scratch" />
     <link rel="stylesheet" href="/docfx-stars.css?v=1.6.8" />
     <link rel="stylesheet" href="/sky.css?v=1.6.8" />
     @if (!publisher && !legal && !features && !training)
     {
-        <link rel="stylesheet" href="/taco-model/peanut-panel.css?v=9.0.8" />
-        <script type="module" src="/taco-model/peanut-panel.mjs?v=9.0.8"></script>
+        <link rel="stylesheet" href="/taco-model/peanut-panel.css?v=9.0.9" />
+        <script type="module" src="/taco-model/peanut-panel.mjs?v=9.0.9"></script>
     }
-    <script type="module" src="/site.js?v=1.6.8-experts"></script>
+    <script type="module" src="/site.js?v=1.6.9-scratch"></script>
 </head>
 <body>
     <a class="skip" href="@(currentPage + "#content")">Skip to content</a>
@@ -309,6 +309,24 @@
         }
         }
     </main>
+        <div id="peanut" hidden>
+            <svg class="peanut-face" viewBox="0 0 360 330" aria-hidden="true" focusable="false">
+                <LocalGPT.Learning.PeanutFigure />
+            </svg>
+            <div class="peanut-bubble">
+                <div class="peanut-bar">
+                    <strong>Peanut</strong>
+                    <button type="button" id="peanut-replay">Replay</button>
+                    <button type="button" class="peanut-voice" aria-pressed="true" aria-label="Peanut’s voice">Voice on</button>
+                    <button type="button" id="peanut-close" aria-label="Dismiss Peanut">×</button>
+                </div>
+                <div role="status" aria-atomic="true">
+                    <strong id="peanut-task"></strong>
+                    <p id="peanut-tip"></p>
+                </div>
+            </div>
+        </div>
+
     <footer>@product.Name · Michael Fleischer <a href="/impressum" lang="de" aria-current="@(legal ? "page" : null)">Impressum</a> <a href="@product.Source">Source on GitHub ↗</a></footer>
 </body>
 </html>

@@ -1,0 +1,315 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using LocalGPT.BusinessObjects;
+using LocalGPT.Interfaces;
+using LocalGPT.Services.OneWire;
+using LocalGPT.WireProtocol;
+
+namespace LocalGPT.Services;
+
+/// <summary>Resolves returned files and submits reviewed documents through the ordinary two-party broker.</summary>
+public sealed class ChatDeliveryService(ICouncilArtifactService council, ILocalAiArtifactService media,
+    IOneWirePeerRegistry peers, IOneWireConnectionRegistry connections, IOneWireWorkSpooler work,
+    IGoalExecutionLedgerService ledger, IServiceScopeFactory scopes, PublisherDocumentDeliveryStore deliveries)
+{
+    internal const string Capability = PublisherDocumentDeliveryStore.Capability;
+    internal const string Broker = DeferredDxAiInvocationService.OrganicBrokerFunction;
+    internal IReadOnlyList<string> Documents { get; } = ["pdf", "text", "rtf", "txt", "html", "csv", "spreadsheet"];
+
+    // The most recent user turn is a hint for checklist creation only. Never infer consent from text.
+    internal List<ChatOutputRequirement> Requested(string? turn)
+    {
+        if (string.IsNullOrWhiteSpace(turn)) return [];
+        var input = turn[..Math.Min(turn.Length, 12000)];
+        // Exclusions in another sentence ("No other outputs") must not erase a positive request.
+        input = string.Join(" ", Regex.Split(input, @"(?<=[.!?])\s+").Where(sentence =>
+            !Regex.IsMatch(sentence, @"\b(no|never|without|not|don't|kein\w*|ohne|nicht|read|summarize|explain|review|analyse|analyze|lies|erkläre)\b",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)));
+        const RegexOptions options = RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.NonBacktracking;
+        if (!Regex.IsMatch(input, @"\b(create|make|write|export|return|give|produce|deliver|save|generate|send|render|provide|download|attach|draw|build|erstell\w*|schreib\w*|liefer\w*|speicher\w*|exportier\w*|gib|als|as)\b", options)) return [];
+        return Regex.Matches(input, @"\b(pdf|docx|xlsx|rtf|html|txt|csv|zip|png|jpg|jpeg|mp4|wav|mp3|image|picture|illustration|video|audio|gallery|bild|galerie)\b", options)
+            .Select(m => m.Value.ToLowerInvariant() switch
+            {
+                "docx" => "text", "xlsx" => "spreadsheet",
+                "bild" or "picture" or "illustration" => "image", "galerie" => "gallery",
+                var value => value
+            }).Distinct().Select(kind => new ChatOutputRequirement { Kind = kind }).ToList();
+    }
+
+    internal string[] Publishers() => peers.GetPeers().Where(peer => connections.IsConnected(peer.PeerId) &&
+        peer.Capabilities.Any(c => c.Key == Capability && c.IsOnline && c.IsEnabled && c.IsExposedToPeer && c.AllowPeerInvocation))
+        .Select(p => p.PeerId).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+
+    internal async Task<string> GuidanceAsync(string team, CancellationToken token)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var models = await scope.ServiceProvider.GetRequiredService<IProviderModelRuntimeService>()
+            .GetCandidatesAsync(token).ConfigureAwait(false);
+        var tested = await scope.ServiceProvider.GetRequiredService<Benchmarking.ModelReadinessService>()
+            .ReviewersAsync(models.Where(m => m.IsInstalled && m.IsLocal), team, token).ConfigureAwait(false);
+        var matches = tested.Where(row => row.Pass > 0).Take(4).Select(row =>
+            $"{row.Model.DisplayName} ({row.Pass}/{row.Total} correct on this team)").ToArray();
+        return matches.Length == 0
+            ? "No local result matches this model revision and team. In Install, try Find teams for my models, then benchmark a reviewer and a tool user. Set a recovery curator in runtime settings."
+            : "Local NUTS results to compare before changing roles: " + string.Join(", ", matches) +
+                ". Test the actual delivery tool and host before changing assignments.";
+    }
+
+    internal async Task<string> CheckEditorAsync(string peer, Guid conversation, CancellationToken token)
+    {
+        const string list = "publisher.sessions.list";
+        if (!Publishers().Contains(peer) || peers.GetPeer(peer)?.Capabilities.Any(c => c.Key == list &&
+            c.IsEnabled && c.IsOnline && c.IsExposedToPeer && c.AllowPeerInvocation && c.IsReadOnly) != true)
+            return "This peer has no available read-only session list. Verify the open publication in PublisherStudio before continuing.";
+        await using var scope = scopes.CreateAsyncScope();
+        var result = await scope.ServiceProvider.GetRequiredService<IDxAiFunctionRegistry>().InvokeAsync(Broker,
+            new DxAiFunctionInvocationRequest
+            {
+                OperationId = Guid.NewGuid(), ConversationId = conversation, RequestedBy = "Check PublisherStudio editor availability",
+                Parameters = JsonSerializer.SerializeToElement(new { peerId = peer, capabilityKey = list, payload = new { },
+                    workOrderKey = $"editor-check:{Guid.NewGuid():N}" })
+            }, token).ConfigureAwait(false);
+        return result.Status == "HumanApprovalPending" ? "Review the read-only editor check in Approvals & team." :
+            result.Succeeded ? "Checking editor availability. Refresh delivery after the peer responds." :
+            $"Editor check unavailable ({result.Status}). Verify the target in PublisherStudio.";
+    }
+
+    private sealed record SessionList(ChatEditorTarget[]? Sessions);
+    private sealed record Placement(Guid PublicationId, Guid PageId, Guid ObjectId, int Page);
+    private sealed record Step(string? Id, string? Side, string? Method, string[]? Kinds);
+
+    private ChatEditorTarget[]? ReadTargets(OneWireWorkItem item)
+    {
+        if (item.Status != OneWireWorkStatus.Completed || string.IsNullOrEmpty(item.ResultJson)) return null;
+        try
+        {
+            using var json = JsonDocument.Parse(item.ResultJson);
+            var value = json.RootElement;
+            var sessions = value.ValueKind == JsonValueKind.Array
+                ? value.Deserialize<ChatEditorTarget[]>(JsonSerializerOptions.Web)
+                : value.Deserialize<SessionList>(JsonSerializerOptions.Web)?.Sessions;
+            if (sessions == null || sessions.Any(s => s == null || s.Id == Guid.Empty || s.PublicationId == Guid.Empty ||
+                s.CurrentPage < 1 || s.CurrentPageId == Guid.Empty) || sessions.DistinctBy(s => s.Id).Count() != sessions.Length) return null;
+            return sessions;
+        }
+        catch (JsonException) { return null; }
+    }
+
+    private OneWireWorkItem? LatestCheck(string peer, Guid conversation) => work.GetConversation(conversation)
+        .Where(i => i.Request.TargetPeerId == peer && i.CapabilityKey == "publisher.sessions.list" &&
+            i.Request.WorkOrderKey?.StartsWith("editor-check:", StringComparison.Ordinal) == true)
+        .OrderByDescending(i => i.CreatedUtc).FirstOrDefault();
+
+    internal ChatEditorTarget[]? Targets(string peer, Guid conversation) =>
+        LatestCheck(peer, conversation) is { } item ? ReadTargets(item) ?? [] : null;
+
+    internal string? CheckStatus(string peer, Guid conversation) =>
+        LatestCheck(peer, conversation) is { } check ? EditorStatus(check) : null;
+
+    internal string EditorStatus(OneWireWorkItem item)
+    {
+        if (item.Status != OneWireWorkStatus.Completed) return $"Publication check · {item.Status}";
+        return ReadTargets(item)?.Length switch
+        {
+            null => "Invalid session receipt. Check the publication again.",
+            0 => "Open the main publication in PublisherStudio, then check again.",
+            1 => "One publication available. Check the page before approval.",
+            _ => "Multiple publications available. Select the destination page."
+        };
+    }
+
+    // Capability metadata informs presentation only. It never authorizes or invokes a method.
+    internal string RenderSide(string peer, string kind)
+    {
+        var schema = peers.GetPeer(peer)?.Capabilities.FirstOrDefault(c => c.Key == Capability)?.ParameterSchemaJson;
+        if (!string.IsNullOrEmpty(schema))
+        {
+            try
+            {
+                using var json = JsonDocument.Parse(schema);
+                if (json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty("x-1wire-workflow", out var workflow) &&
+                    workflow.Deserialize<Step[]>(JsonSerializerOptions.Web)?.FirstOrDefault(step => step?.Id == "render" &&
+                        step.Method == Capability && step.Kinds?.Contains(kind) == true) is { Side: "client" or "server" } render)
+                    return render.Side == "server" ? "Server render" : "Client render · Story control";
+            }
+            catch (JsonException) { return "Renderer unknown · check the receiver"; }
+        }
+        return "Renderer unspecified · keep the publication tab visible";
+    }
+
+    internal IEnumerable<(string Label, bool Verified)> Checklist(OneWireWorkItem item)
+    {
+        var peer = item.Request.TargetPeerId;
+        var ready = item.Status == OneWireWorkStatus.Completed && item.DocumentBytes is { Length: > 0 } &&
+            (item.DocumentKind != "pdf" || item.SupportsPdfPreview);
+        var placed = VerifyPlacement(item);
+        yield return ("LocalGPT · Dispatch approved order", true);
+        yield return ("PublisherStudio · Accept and render · " + RenderSide(peer, item.ApprovedDocumentKind ?? ""), ready);
+        yield return ("Main publication · " + (placed == "" ? "Await object receipt" : placed), placed == "Placement confirmed in the main publication");
+        yield return ("LocalGPT · Verify returned download", ready);
+    }
+
+    internal string VerifyPlacement(OneWireWorkItem item)
+    {
+        if (item.DocumentConversationId is not Guid conversation || string.IsNullOrWhiteSpace(item.ResultJson)) return "";
+        try
+        {
+            var placement = JsonSerializer.Deserialize<Placement>(item.ResultJson, JsonSerializerOptions.Web);
+            if (placement == null || placement.ObjectId == Guid.Empty || placement.PublicationId == Guid.Empty ||
+                placement.PageId == Guid.Empty) return "Placement receipt unavailable";
+            var check = LatestCheck(item.Request.TargetPeerId, conversation);
+            if (check == null || check.CreatedUtc < item.UpdatedUtc) return "Check the publication to confirm placement";
+            var list = ReadTargets(check);
+            if (list == null) return EditorStatus(check);
+            return list.Any(t => t.PublicationId == placement.PublicationId &&
+                t.Objects?.Any(obj => obj != null && obj.Id == placement.ObjectId && (obj.PageId == placement.PageId ||
+                    obj.PageId == Guid.Empty && obj.Page == placement.Page)) == true)
+                ? "Placement confirmed in the main publication" : "Object not confirmed. Reopen the original publication and check again.";
+        }
+        catch (JsonException) { return "Invalid placement receipt"; }
+    }
+
+    internal string FileName(string link) => Uri.UnescapeDataString(Path.GetFileName(link));
+    internal string MediaLinks(IEnumerable<string> links) => string.Join("\n", links);
+
+    internal bool IsCouncilDownload(string? url, string? path = null)
+    {
+        const string prefix = "/__artifacts/council/";
+        if (url?.StartsWith(prefix, StringComparison.Ordinal) != true) return false;
+        var name = Uri.UnescapeDataString(url[prefix.Length..]);
+        return council.IsDownloadAvailable(name) && url == prefix + Uri.EscapeDataString(name) &&
+            (path == null || string.Equals(Path.Combine(council.ArtifactRoot, name), path, StringComparison.Ordinal));
+    }
+
+    internal bool IsAvailable(string url) => IsCouncilDownload(url) ||
+        media.GetChatPreviews(url).Any(item => item.DownloadUrl == url && item.Length > 0);
+
+    internal bool Matches(string kind, string link) => kind switch
+    {
+        "image" => Path.GetExtension(link).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".webp" or ".avif" or ".gif",
+        "audio" => Path.GetExtension(link).ToLowerInvariant() is ".mp3" or ".wav" or ".ogg" or ".flac" or ".m4a",
+        "video" => Path.GetExtension(link).ToLowerInvariant() is ".mp4" or ".webm" or ".mov",
+        "gallery" => link.EndsWith("/gallery.pubstudio.json", StringComparison.Ordinal),
+        "text" => link.EndsWith(".docx", StringComparison.OrdinalIgnoreCase),
+        "spreadsheet" => link.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase),
+        _ => link.EndsWith("." + kind, StringComparison.OrdinalIgnoreCase)
+    };
+
+    internal (string Title, string Body) Draft(string answer)
+    {
+        var lines = answer.ReplaceLineEndings("\n").Split('\n');
+        var heading = Array.FindIndex(lines, line => line.StartsWith("#", StringComparison.Ordinal) && line.Contains(' '));
+        var title = heading < 0 ? "Council result" : lines[heading].TrimStart('#', ' ', '*').TrimEnd('*');
+        var divider = title.IndexOf(": ", StringComparison.Ordinal);
+        if (divider >= 0) title = title[(divider + 2)..];
+        var body = heading < 0 ? answer : string.Join("\n", lines.Skip(heading + 1)
+            .TakeWhile(line => line.Trim() is not ("---" or "***" or "___"))).Trim();
+        return (title.Trim(), string.IsNullOrWhiteSpace(body) ? answer.Trim() : body);
+    }
+
+    internal async Task<(bool Submitted, string Note)> RequestReviewedAsync(Guid? goalId, Guid conversation, string peerId, string kind,
+        string title, string body, CancellationToken token, Guid? selected = null)
+    {
+        var targets = Targets(peerId, conversation);
+        var chosen = targets?.SingleOrDefault(t => t.Id == selected);
+        if ((targets != null || selected.HasValue) && chosen == null)
+            return (false, "Check open publications again and select the intended page.");
+        var file = new ChatOutputRequirement { OperationId = Guid.NewGuid(), PeerId = peerId, Kind = kind };
+        if (goalId is Guid id)
+        {
+            using var lease = await ledger.AcquireAsync(id, token).ConfigureAwait(false);
+            var goal = await ledger.LoadAsync(id, token).ConfigureAwait(false);
+            if (goal != null && goal.DeliveryConversationId == conversation &&
+                goal.ChatOutputs.FirstOrDefault(item => item.Kind == kind) is { } target)
+            {
+                if (goal.State == GoalExecutionState.Running || target.RunId != Guid.Empty || target.OperationId != Guid.Empty || target.DownloadUrl.Length > 0)
+                    return (true, "An order or result already exists. Review the current delivery before requesting another.");
+                target.OperationId = file.OperationId;
+                target.PeerId = peerId;
+                target.RunId = file.RunId = goal.Receipts.LastOrDefault()?.CouncilRunId ?? Guid.Empty;
+                target.Status = "Check LocalGPT and PublisherStudio approvals.";
+                goal.AwaitingChatFiles = goal.State == GoalExecutionState.NeedsVerification &&
+                    goal.RequiredFunctions.Count == 0 && goal.RequiredCapabilities.Count == 0 &&
+                    goal.KeyaccountReviews.LastOrDefault()?.Reason.StartsWith("Delivery incomplete.", StringComparison.Ordinal) == true;
+                await ledger.SaveAsync(goal, token).ConfigureAwait(false);
+            }
+        }
+        return (true, await ProposeAsync(file, conversation, title, body, token, chosen).ConfigureAwait(false));
+    }
+
+    internal async Task<string> ProposeAsync(ChatOutputRequirement file, Guid conversation, string title,
+        string content, CancellationToken token, ChatEditorTarget? chosen = null)
+    {
+        if (!Documents.Contains(file.Kind) || conversation == Guid.Empty || file.OperationId == Guid.Empty ||
+            string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(content) || !Publishers().Contains(file.PeerId))
+            return "Choose an available PublisherStudio and review the document title and content.";
+        await using var scope = scopes.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var payload = new Dictionary<string, object>
+        {
+            ["kind"] = file.Kind, ["title"] = title, ["content"] = content, ["presentation"] = "visible"
+        };
+        if (chosen != null)
+        {
+            payload["sessionId"] = chosen.Id;
+            payload["page"] = chosen.CurrentPage;
+            if (chosen.CurrentPageId.HasValue)
+            {
+                payload["publicationId"] = chosen.PublicationId;
+                payload["targetPageId"] = chosen.CurrentPageId.Value;
+            }
+        }
+        using var context = file.RunId == Guid.Empty ? null :
+            services.GetRequiredService<IAmbientLocalGptContext>().PushCouncil(file.RunId, 0, "Delivery steward");
+        var result = await services.GetRequiredService<IDxAiFunctionRegistry>().InvokeAsync(Broker,
+            new DxAiFunctionInvocationRequest
+            {
+                OperationId = file.OperationId, ConversationId = conversation, RequestedBy = "Chat document delivery",
+                Parameters = JsonSerializer.SerializeToElement(new
+                {
+                    peerId = file.PeerId, capabilityKey = Capability, workOrderKey = $"chat-file:{file.OperationId:N}",
+                    payload
+                })
+            }, token).ConfigureAwait(false);
+        return result.Status == "HumanApprovalPending" ? "Review the document in Approvals & team, then in PublisherStudio."
+            : result.Succeeded ? "Waiting for PublisherStudio to return the file."
+            : $"PublisherStudio request stopped ({result.Status}). Check the approval inbox before trying again.";
+    }
+
+    internal async Task<bool> RecoverAsync(Guid chat, Guid orderId, CancellationToken token)
+    {
+        if (work.GetConversation(chat).FirstOrDefault(i => i.Id == orderId) is not { } item ||
+            !Publishers().Contains(item.Request.TargetPeerId)) return false;
+        return await deliveries.RecoverAsync(connections, item, token).ConfigureAwait(false);
+    }
+
+    internal string Progress(OneWireWorkItem item) => item.Status switch
+    {
+        OneWireWorkStatus.Declined => "Declined. Review the decision before starting a new order.",
+        OneWireWorkStatus.Cancelled => "Cancelled. No automatic retry.",
+        OneWireWorkStatus.Failed when item.Error.Contains("editor", StringComparison.OrdinalIgnoreCase) =>
+            "Open the target publication in PublisherStudio and keep its editor tab active. Check for an existing document before requesting a new copy.",
+        OneWireWorkStatus.Failed => "PublisherStudio could not confirm delivery. Check the original page and use Recover existing file before considering a new order.",
+        OneWireWorkStatus.Running when item.DocumentTransferId != null => "Receiving and verifying the returned file.",
+        OneWireWorkStatus.Completed when item.DocumentBytes == null && item.DocumentTransferId == null =>
+            "PublisherStudio returned no usable file. Check the existing publication before requesting another.",
+        OneWireWorkStatus.Completed when item.DocumentBytes != null => "File returned",
+        _ => "Waiting for PublisherStudio approval or file transfer. Keep the editor tab open."
+    };
+
+    internal OneWireWorkItem? Order(ChatOutputRequirement file, Guid conversation)
+    {
+        if (file.OperationId == Guid.Empty && file.Dispatch == null) return null;
+        return work.GetConversation(conversation).FirstOrDefault(item => item.DocumentConversationId == conversation &&
+            item.Request.TargetPeerId == file.PeerId && item.CapabilityKey == Capability &&
+            (file.Dispatch is { } dispatch ? item.Id == dispatch.WorkItemId && item.CorrelationId == dispatch.CorrelationId :
+                item.Request.WorkOrderKey == $"chat-file:{file.OperationId:N}"));
+    }
+
+    internal OneWireWorkItem? Returned(ChatOutputRequirement file, Guid conversation)
+    {
+        var item = Order(file, conversation);
+        return item is { Status: OneWireWorkStatus.Completed, DocumentBytes.Length: > 0 } &&
+            item.DocumentKind == file.Kind && (file.Kind != "pdf" || item.SupportsPdfPreview) ? item : null;
+    }
+}

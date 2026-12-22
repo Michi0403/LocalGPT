@@ -25,7 +25,7 @@
     <PackageReference Include="DevExpress.Blazor" Version="26.2.3" />
     <Content Include="../../.github/pages/localgpt-kawaii-docs.zip" Link="docfx.zip" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../docs/templates/localgpt/public/main.js" Link="wwwroot/docfx-sky.js" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="../LocalGPT/wwwroot/apple-touch-icon.png" Link="wwwroot/icon.png" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../LocalGPT/wwwroot/apple-touch-icon.png" Link="wwwroot/icon.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Update="catalog.json;publisherstudio.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

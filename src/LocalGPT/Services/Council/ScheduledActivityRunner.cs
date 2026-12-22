@@ -229,7 +229,7 @@ public sealed class ScheduledActivityRunner(
         await access.SaveChatAsync(id, team, rule, token);
         if (council)
         {
-            var result = await Service<IMultiModelCouncilService>().RunAsync(new MultiModelCouncilRequest
+            var request = new MultiModelCouncilRequest
             {
                 IsScheduledActivity = true, RunId = id, ChatRunId = id, ChatSession = session.Snapshot(), Title = plan.Title,
                 Prompt = prompt, GoalText = plan.Prompt, UseOrganicCouncilWorkflow = true,
@@ -242,15 +242,30 @@ public sealed class ScheduledActivityRunner(
                 ModelRoutes = plan.Routes, AllowParallelHardwareRoads = plan.ParallelRoads,
                 GenerateImplementationArtifact = plan.GenerateArtifacts,
                 IncludeMemory = plan.IncludeMemory, SaveToMemory = true
+            };
+            var goal = await Service<IGoalExecutionService>().ExecuteAsync(new GoalExecutionRequest
+            {
+                GoalText = request.GoalText, CouncilRequest = request, PreserveSelectedTeam = true,
+                RequiredCapabilities = request.RequestedOrganicCapabilities.ToList(), KeyaccountReviewEnabled = true
             }, token);
-            var files = result.Artifacts.Where(a => reports.IsCouncilDownload(a.DownloadUrl))
+            if (goal.CouncilResult is not { } result)
+                return new ScheduledOutcome("Council could not start. Check the selected models and required capabilities. " +
+                    string.Join(", ", goal.MissingRequirements), Run: id, Failed: true);
+            var files = result.Artifacts.Where(a => a.MissingRequirements.Count == 0 && reports.IsCouncilDownload(a.DownloadUrl))
                 .Select(a => new ScheduledFile(a.Name, a.DownloadUrl)).ToList();
-            var links = string.Join("\n", result.Artifacts.Select(a => a.DownloadUrl));
+            var verified = goal.Evidence.Where(item => item.Kind == "CouncilArtifact" && item.Succeeded)
+                .Select(item => item.Source).Concat(goal.Checkpoint?.ChatOutputs.Select(file => file.DownloadUrl) ?? [])
+                .Where(url => !string.IsNullOrEmpty(url)).Distinct().ToList();
+            files.AddRange(verified.Where(url => reports.IsCouncilDownload(url) && files.All(file => file.Url != url))
+                .Select(url => new ScheduledFile(Uri.UnescapeDataString(Path.GetFileName(url)), url)));
+            var links = string.Join("\n", verified);
             files.AddRange(Service<ILocalAiArtifactService>().GetChatPreviews(links)
                 .Select(item => new ScheduledFile(item.FileName, item.DownloadUrl)));
             return Service<ScheduledAnswerReview>().Assess(plan, new(result.FinalAnswer, result.MemoryConversationId, result.RunId, files, result.UserPoll != null,
                 !string.IsNullOrWhiteSpace(result.FailureCode) || result.UserPoll == null &&
                 (string.IsNullOrWhiteSpace(result.FinalAnswer) || result.MemoryConversationId == null),
+                Warning: goal.State == GoalExecutionState.Completed ? null :
+                    $"Meeting needs review ({goal.State}). Check approvals and files before postponing remaining work.",
                 BrowserAdviceReceipt: result.BrowserAdviceReceipt));
         }
 

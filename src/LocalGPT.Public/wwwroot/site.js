@@ -1,3 +1,5 @@
+import {websiteGuide} from './peanut.js?v=1.6.9-scratch';
+
 const root = document.documentElement;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const theme = document.getElementById('theme');
@@ -54,7 +56,7 @@ update(false);
 document.querySelector('.tools').hidden = false;
 
 if (document.getElementById('matrix')) {
-    import('./results.js?v=1.6.7').then(module => module.showResults()).catch(() => {
+    import('./results.js?v=1.6.9-scratch').then(module => module.showResults()).catch(() => {
         document.getElementById('snapshot').textContent = 'The table could not load. Download the results JSON or try again later.';
     });
 }
@@ -290,6 +292,31 @@ function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry
             paint(stroke);
         });
     }
+    // Only curated hints are spoken. Never read a form, a chat message or a visitor's filenames.
+    const guidance = [
+        ['#downloads', 'Downloads', 'Choose your system and chip first. On a Mac, check About This Mac for Apple Silicon or Intel. Use the checksum beside the download to check the file.'],
+        ['#docs', 'Documentation', 'Open the web handbook for step-by-step help, or keep the downloadable edition for offline use.'],
+        ['#changes,#news', 'Release history', 'Match the version shown in your app with the changelog to see which fixes you already have.'],
+        ['#taco-models', 'Browser models', 'Start with a small download. In LocalGPT open Taco, choose the saved model, and load it. Removing browser storage also removes saved weights.'],
+        ['localgpt-peanut,.nut-guide', 'Setup plans', 'Tell me the job and how much memory you have. Check the suggested models before saving a plan. The browser does not run installation commands.'],
+        ['#learn-dotnet,.lesson', 'Learning workflow', 'Compare both answers with the same prompt. Read the source passages and check the final build before trusting the recommendation.'],
+        ['#media-results,#training-results,#training,#learning-results,.evidence', 'Training evidence', 'Compare the same model, task and hardware before and after training. A successful retry alone is not proof of learning.'],
+        ['#models,#workbook-example', 'Council capabilities', 'Scratch a specific result to compare models for that role. A blank cell means we still need evidence.'],
+        ['.guide,.lesson,.guide-step,.walkthrough', 'Walkthrough', 'Pause the recording at a step or choose Read all steps to follow the whole workflow at your own pace.'],
+        ['header,nav', 'Page controls', 'Use the sun to change contrast, the sparkle to control motion, and the paw to change the pointer. Hold Shift while dragging to select text.'],
+        ['footer', 'Contact and source', 'Open Impressum for contact information or use the GitHub link to browse the source.'],
+        ['.hero,.intro', 'Getting started', 'Start with Downloads for the app. Open Features to follow a worked example, or Documentation for the complete guide.']
+    ];
+    function explain(element, y) {
+        const match = guidance.find(([selector]) => element.closest(selector));
+        const fallback = location.pathname === '/impressum'
+            ? ['Contact', 'This page identifies the project operator and gives you a contact address. Please remove private information from support logs.']
+            : location.pathname.includes('features')
+            ? ['Feature examples', 'Use the illustrated steps and clips to repeat this example in your own project. Pause the video to inspect each setting.']
+            : ['Page help', 'Scratch a heading, model or example for a hint. Use the navigation to reach Downloads, Features and Documentation.'];
+        const [title, help] = match ? match.slice(1) : fallback;
+        websiteGuide().show({model:title}, {description:''}, help, y, true);
+    }
     function cancelStroke() {
         if (!drawing) return;
         cancelAnimationFrame(drawing.frame);
@@ -301,14 +328,14 @@ function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry
         if (!event.isPrimary || event.button !== 0 || event.shiftKey || event.defaultPrevented || overScrollbar(event)) return;
         const start = cell(event.target);
         if (!start && (root.dataset.cursor !== 'on' && root.dataset.effects !== 'on' ||
-            event.target.closest('a,button,input,textarea,select,label,summary,dialog,table,code,details,.scroll,video,.guide,#peanut,[contenteditable=true]'))) return;
+            event.target.closest('a,button,input,textarea,select,label,summary,dialog,code,video,audio,#peanut,.nut-history,[contenteditable=true]'))) return;
         // Native panning cancels the tentative stroke. Don't suppress a trusted tap
         // or a scroll while waiting to learn which gesture the user intended.
         if (event.pointerType !== 'touch' && (!start || !event.target.closest('button'))) event.preventDefault();
         cancelStroke();
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         svg.setAttribute('class','scratch');
-        drawing = {id:event.pointerId, start, svg, frame:0, lastSound:-Infinity,
+        drawing = {id:event.pointerId, origin:event.target, start, svg, frame:0, lastSound:-Infinity,
             freehand: Boolean(start && table?.classList.contains('finger-scratch')),
             points:[{x:event.clientX, y:event.clientY}]};
         if (overlay.childElementCount >= 10) overlay.querySelector('.scratch')?.remove();
@@ -344,6 +371,8 @@ function attachEffects({createKawaiiSky, makeKawaiiGalaxyPaw, kawaiiTearGeometry
         const end = cell(document.elementFromPoint(event.clientX, event.clientY));
         const target = stroke.start?.matches('th') && end?.parentElement === stroke.start.parentElement
             ? end : stroke.start ?? end;
+        if (!target && stroke.points.some(p => Math.hypot(p.x - stroke.points[0].x, p.y - stroke.points[0].y) >= 10))
+            explain(stroke.origin, event.clientY);
         target?.dispatchEvent(new CustomEvent('paw-scratch', {bubbles:true, detail:{y:event.clientY}}));
     }, {passive:true});
     document.addEventListener('pointercancel', () => { cancelStroke(); restPaw(); });

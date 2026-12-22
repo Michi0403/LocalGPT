@@ -143,17 +143,27 @@ The documentation theme selector supports **Light**, **Dark**, and **Auto**. The
 
 Continue with [Chat and AI Council](chat-and-council.md), or jump to [Projects and workspaces](projects-and-workspaces.md) when your goal is code, documents, firmware, or another maintained artifact.
 
-## Plan a first model set with Peanut
+## Check the files from a Council
 
-1. In **Install → AI providers**, open **Ask Peanut**. Two small browser classifiers compare your question against setup examples. They can suggest a topic or ask you to clarify. The guide works without a GGUF.
+In **Chat configuration**, choose **Required downloads** and set the number of files when several are needed. The progress checklist separates finished model steps from returned files. A checked file has a download. If a team leaves only text, use **Create document** on the reply and review the title and contents. You can print or save a PDF in your browser without sending the text to a peer.
+
+For PublisherStudio, open the target publication in its editor first. The AI Assist page alone cannot create a document. Choose the receiver and request approval in Chat. Review the exact order in **Approvals & team**, then approve in the PublisherStudio editor. Keep the editor visible while it renders. Open **PublisherStudio files** to preview or download the returned document. A local copy does not confirm a remote order.
+
+When a tool is unavailable, check the connection, role permissions, runtime and model installation. Compare local results for the team before replacing models or training them. Extra rounds have a budget. A pending, failed or uncertain write needs review. In the Council calendar, use **Postpone unfinished work** to review the context and remaining objective before scheduling a new one-time meeting.
+
+## Plan a first model set with Taco
+
+On the project website, Peanut offers the same setup planner. Drag the paw across a heading or example for a hint. In the results grid, scratch a model or capability for specific advice.
+
+1. In **Install → AI providers**, open **Ask Taco**. Two small browser classifiers compare your question against setup examples. They can suggest a topic or ask you to clarify. The guide works without a GGUF.
 2. Choose a reference computer and an upper limit in billions of parameters per model. The reference describes where the tests ran. Check memory, storage and license requirements separately for your machine.
-3. Pick one or more tasks. Peanut considers reviewed tags with complete results for that role. It requires at least half the cases to pass, then prefers more passes, more first tries and smaller models, in that order. Each model appears once in the command list.
+3. Pick one or more tasks. Taco considers reviewed tags with complete results for that role. It requires at least half the cases to pass, then prefers more passes, more first tries and smaller models, in that order. Each model appears once in the command list.
 4. Choose **Save plan** to download a small JSON file. **Open plan** recalculates the selections using the current catalog. Rebuild stale plans by selecting your tasks again. Files, questions and replies stay in the browser.
 5. To use the commands, install and start [Ollama](https://ollama.com/download). Inspect each [model pull](https://docs.ollama.com/cli) and run only the commands you want in your terminal. Return to LocalGPT to detect Ollama, refresh models and choose **Find teams for my models**.
 
 To invite a third voter, select a reviewed GGUF under **Optional local chat model**. Its size and SHA-256 must match a supported entry. The browser loads it with llama.cpp in a WebAssembly worker. It can suggest one of the reviewed topics. Open a suggestion to read its answer. The model cannot modify the plan or execute commands. Close the guide to unload the model or use **Clear chat** to remove the transcript.
 
-Open **Train and compare Peanut’s voters** inside LocalGPT to try a phrase in your own words. Pick the matching topic, enter a short example and choose **Teach and compare**. Review any misses and try another new question in chat. Both classifiers retrain in the current tab. Closing the guide discards your examples. Frequent tuning against the fixed questions may improve that score without helping with new requests.
+Open **Train and compare Taco’s voters** inside LocalGPT to try a phrase in your own words. Pick the matching topic, enter a short example and choose **Teach and compare**. Review any misses and try another new question in chat. Both classifiers retrain in the current tab. Closing the guide discards your examples. Frequent tuning against the fixed questions may improve that score without helping with new requests.
 
 ## Make a first piece with Art School
 
@@ -170,3 +180,10 @@ For a second run, ask for a PDF and a spoken reading. Connect PublisherStudio fo
 5. Inspect the model names, scores, public reasons and time zone before sharing. Ordered reviews use prior replies. Independent review can overlap translation with evidence checks. Both wait for the security review and finish with a decision. A hold needs human attention. A signature protects the record, but the stated scores and build still require independent checks.
 
 A downloaded creature contains only its appearance. A reviewed text report contains no model weights, provider addresses, prompts or tool permissions. Nothing uploads automatically.
+
+### Checking a PublisherStudio delivery
+
+1. Open the main publication and choose a page. In Chat, choose **Check open publications**. If an approval appears, review the receiver and the read-only request. Select the destination by title, page and tab.
+2. Review the content and format. The delivery card reports which renderer the connected version advertises. Keep older PublisherStudio tabs visible for a PDF. Newer receivers can use a server renderer while the main publication still owns the editable object.
+3. Approve the exact order in LocalGPT and in PublisherStudio. **Preview PDF** and **Download PDF** become available when the file arrives. Check the publication again to compare the returned object and page with the actual layout.
+4. After disconnection, reconnect to the same peer. **Recover existing file** requests a receipt without inserting another object. Older receivers may only return a receipt. Check the original page before issuing another order. LocalGPT keeps verified documents protected with the chat in its local profile.

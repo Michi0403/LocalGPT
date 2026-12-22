@@ -240,6 +240,31 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
         menu.appendChild(button);
      } catch (__javascriptError) { localGptDiagnostics.report('js/localgpt-context-menu.js:addAction@25', __javascriptError); throw __javascriptError; }}
 
+    // Navigation only. The approval inbox owns every review, MFA prompt and decision.
+    document.addEventListener('click', event => {
+        try {
+            if (event.target instanceof Element && event.target.closest('[data-print-reply]')) {
+                const source = event.target.closest('p')?.querySelector('[data-reply-copy]');
+                if (!source) return;
+                const view = window.open('about:blank', '_blank');
+                if (!view) return;
+                view.opener = null;
+                view.document.title = 'Council result';
+                const article = view.document.createElement('article');
+                article.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;font:12pt/1.5 serif;margin:2em';
+                article.textContent = source.textContent;
+                view.document.body.append(article);
+                view.print();
+                return;
+            }
+            if (event.target instanceof Element && event.target.closest('[data-delivery-approvals]'))
+                click('[data-localgpt-command="open-approvals"]');
+        } catch (error) {
+            localGptDiagnostics.report('js/localgpt-context-menu.js:delivery-approvals', error);
+            throw error;
+        }
+    });
+
     function click(selector) { try {
         const target = document.querySelector(selector);
         if (target instanceof HTMLElement) {

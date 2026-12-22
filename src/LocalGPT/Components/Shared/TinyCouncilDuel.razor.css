@@ -24,7 +24,7 @@
 .pedestal { position:absolute; top:71%; left:11%; width:78%; height:12%; border:2px solid var(--aura); border-radius:50%;
     background:radial-gradient(ellipse,#02051799 12%,transparent 73%); box-shadow:0 0 25px var(--aura),inset 0 0 15px var(--aura),0 .6rem #10143a; }
 .creature { position:absolute; left:50%; bottom:22%; width:min(73%,16rem); height:40%; translate:-50% 0; transform-origin:50% 85%; animation:arrive .65s ease-out both; }
-.creature img { width:100%; height:100%; object-fit:contain; filter:drop-shadow(0 0 .75rem var(--aura)); transform:scaleX(var(--dir)); animation:breathe 3.2s ease-in-out infinite; }
+.creature :is(img,svg) { width:100%; height:100%; object-fit:contain; filter:drop-shadow(0 0 .75rem var(--aura)); transform:scaleX(var(--dir)); animation:breathe 3.2s ease-in-out infinite; }
 .creature b,.creature i { position:absolute; font-style:normal; font-size:clamp(1.05rem,4cqw,2.45rem); text-shadow:0 0 1rem var(--aura); }
 .creature b { left:50%; top:-12%; translate:-50% -23%; color:var(--aura); animation:breathe 3s ease-in-out infinite; }
 .creature i { right:8%; bottom:5%; rotate:16deg; }
@@ -48,3 +48,10 @@
 @keyframes heal { from { scale:.6; opacity:1; } to { scale:1.5; opacity:0; } }
 @keyframes celebrate { 50% { translate:-50% -21%; rotate:8deg; } }
 @media (prefers-reduced-motion: reduce) { .kernel-arena * { animation:none !important; } }
+
+.creature svg g + g { display:none; }
+@media (prefers-reduced-motion:no-preference) {
+    .creature svg g { animation:creature-pose .74s steps(1,end) infinite; }
+    .creature svg g + g { display:block; animation-direction:reverse; }
+    @keyframes creature-pose { 0% { opacity:1 } 50% { opacity:0 } 100% { opacity:1 } }
+}

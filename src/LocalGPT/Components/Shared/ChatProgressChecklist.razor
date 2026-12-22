@@ -3,6 +3,8 @@
 @inject ICouncilLiveSessionService Sessions
 @inject ISupervisedTaskRunner TaskRunner
 @inject IDxAiFunctionInvocationAuditService Audit
+@inject IGoalExecutionService Goals
+@inject ChatDeliveryService Delivery
 @inject ILogger<ChatProgressChecklist> Logger
 @inject INotificationService Notifier
 @inject IComponentActivityService ComponentActivity
@@ -26,6 +28,31 @@
                     }
                 </div>
                 <p class="small text-break">@live.StatusMessage</p>
+            }
+            @if (files.Count > 0 || countRequired > 0)
+            {
+                <div class="p-2 mb-2 border rounded" data-companion="chat-expected-files">
+                    <strong>Deliver requested files · @verifiedCount of @Math.Max(files.Count, countRequired) verified</strong>
+                    <progress class="w-100" value="@verifiedCount" max="@Math.Max(files.Count, countRequired)" aria-label="Verified downloads"></progress>
+                    @foreach (var file in files)
+                    {
+                        <div class="d-flex align-items-center gap-2">
+                            <DxCheckBox ValidationEnabled="false" Checked="@(file.DownloadUrl.Length > 0)" ReadOnly="true">@file.Kind.ToUpperInvariant()</DxCheckBox>
+                            @if (file.DownloadUrl.Length > 0)
+                            { <a href="@file.DownloadUrl" download>Download</a> }
+                            else { <span>@(string.IsNullOrEmpty(file.Status) ? "Awaiting receipt" : file.Status)</span> }
+                        </div>
+                        @if (deliveryChat is Guid chat && Delivery.Order(file, chat) is { } order)
+                        {
+                            <div class="ps-3">
+                                @foreach (var stage in Delivery.Checklist(order))
+                                {
+                                    <div><DxCheckBox ValidationEnabled="false" Checked="@stage.Verified" ReadOnly="true">@stage.Label</DxCheckBox></div>
+                                }
+                            </div>
+                        }
+                    }
+                </div>
             }
             @if (totals.Total > 0)
             {
@@ -146,13 +173,34 @@
     private bool visible, busy, currentOnly = true;
     private string status = "";
     private IReadOnlyList<CouncilTaskProgress> tasks = [];
+    private List<ChatOutputRequirement> files = [];
+    private int countRequired, verifiedCount;
     private CouncilTaskTotals totals = new([]);
-    private Guid? displayedRun;
+    private Guid? deliveryChat, displayedRun;
     private CouncilLiveSessionSummary? currentSession;
     private (Guid Run, int Finished)? lastRead;
     private bool reading;
 
-    protected override void OnInitialized() => Sessions.Changed += OnCouncilChanged;
+    /// <summary>Listen for late file transfers without polling the chat.</summary>
+    [Inject] private IOneWireWorkSpooler Orders { get; set; } = default!;
+
+    protected override void OnInitialized()
+    {
+        Sessions.Changed += OnCouncilChanged;
+        Orders.DocumentAvailable += OnDelivery;
+    }
+
+    private void OnDelivery(Guid chat)
+    {
+        if (lifetime.IsCancellationRequested || !visible || chat != deliveryChat) return;
+        TaskRunner.Run(nameof(ChatProgressChecklist), nameof(OnDelivery), _ => InvokeAsync(async () =>
+        {
+            if (lifetime.IsCancellationRequested || !visible || chat != deliveryChat) return;
+            lastRead = null;
+            await RefreshReadsAsync();
+            StateHasChanged();
+        }), lifetime.Token);
+    }
 
     private void OnCouncilChanged(Guid run)
     {
@@ -175,6 +223,8 @@
         if (displayedRun != RunId)
         {
             displayedRun = RunId;
+            files = [];
+            countRequired = verifiedCount = 0;
             lastRead = null;
             reads = [];
         }
@@ -196,7 +246,30 @@
             {
                 lastRead = (run, totals.Finished);
                 var result = await Audit.GetCouncilReadsAsync(run, lifetime.Token);
-                if (RunId == run) reads = result;
+                var goal = await Goals.GetCheckpointAsync(run, lifetime.Token);
+                if (RunId != run) continue;
+                reads = result;
+                deliveryChat = goal?.DeliveryConversationId;
+                files = goal?.ChatOutputs ?? [];
+                countRequired = goal?.KeyaccountExpectedArtifacts ?? 0;
+                foreach (var file in files)
+                {
+                    if (file.DownloadUrl.Length == 0) continue;
+                    if (!(Delivery.IsAvailable(file.DownloadUrl) ||
+                        (goal?.DeliveryConversationId is Guid conversation && Delivery.Returned(file, conversation) is { } returned &&
+                        file.DownloadUrl == $"/api/onewire/work/{returned.Id:D}/document")))
+                    {
+                        file.DownloadUrl = "";
+                        file.Status = "File unavailable";
+                    }
+                }
+                var artifacts = goal?.Receipts.SelectMany(r => r.Evidence)
+                    .Where(e => e.Kind == "CouncilArtifact" && e.Succeeded && Delivery.IsAvailable(e.Source))
+                    .Select(e => e.Source) ?? [];
+                verifiedCount = Math.Min(Math.Max(countRequired, files.Count), files.Select(file => file.DownloadUrl)
+                    .Where(link => link.Length > 0).Concat(artifacts).Distinct().Count());
+                if (files.Any(file => file.DownloadUrl.Length == 0))
+                    verifiedCount = Math.Min(verifiedCount, Math.Max(countRequired, files.Count) - 1);
             }
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
@@ -241,6 +314,7 @@
     public void Dispose()
     {
         Sessions.Changed -= OnCouncilChanged;
+        Orders.DocumentAvailable -= OnDelivery;
         lifetime.Cancel();
         lifetime.Dispose();
     }

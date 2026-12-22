@@ -40,7 +40,7 @@
                         {
                             @if (Selected is { } choice)
                             {
-                                <ActivityResult @key="choice.Item.Version" Entry="@choice" OnRepeat="@(() => New(choice, false))"
+                                <ActivityResult @key="choice.Item.Version" Entry="@choice" OnRepeat="@(() => New(choice, false))" OnPostpone="@(() => Postpone(choice))"
                                     OnEdit="@(() => New(choice, true))" OnFollow="@(() => Follow(choice))"
                                     OnCheck="@(() => CheckBrowser(choice))" OnDismiss="CloseResult" OnRefresh="RefreshAsync" />
                             }
@@ -128,6 +128,21 @@
             }
         }
         catch (Exception ex) { Logger.LogWarning("Cannot copy activity ({Reason}).", ex.GetType().Name); notice = "This plan could not be copied."; }
+    }
+
+    private void Postpone(ActivityEntry from)
+    {
+        New(from, false);
+        if (draft == null) return;
+        if (from.Result?.Conversation is Guid chat)
+        {
+            draft.Context = ScheduledChatContext.Selected;
+            draft.ConversationId = chat;
+        }
+        draft.Prompt = $"Review unfinished meeting {from.Item.Id:D}. Check existing files, work orders and approvals first. " +
+            "Continue only the missing deliverables. Never repeat an uncertain or completed operation. " +
+            "If evidence is missing, ask for a decision. Original objective:\n" + draft.Prompt;
+        notice = "Review the remaining objective, context and date before saving this one-time meeting.";
     }
 
     private void CheckBrowser(ActivityEntry from)

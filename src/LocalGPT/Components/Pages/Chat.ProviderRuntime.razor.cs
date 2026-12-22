@@ -330,6 +330,7 @@ namespace LocalGPT.Components.Pages
                 KeyaccountReviewEnabled = KeyaccountReviewEnabled,
                 KeyaccountContinuationLimit = Math.Clamp(KeyaccountContinuationRounds, 0, 100),
                 KeyaccountExpectedArtifacts = Math.Clamp(KeyaccountExpectedArtifacts, 0, 100000),
+                ChatFileFormats = requestedFiles.ToArray(),
                 MaxOutputTokens = ResolveCouncilOutputTokens(),
                 MaxParallelModels = Math.Max(1, CouncilMaxParallelModels),
                 AllowParallelHardwareRoads = CouncilAllowParallelHardwareRoads,

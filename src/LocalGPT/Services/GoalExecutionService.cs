@@ -354,6 +354,8 @@ public sealed partial class GoalExecutionService(
     public async Task<GoalExecutionCheckpoint?> GetCheckpointAsync(Guid goalId, CancellationToken cancellationToken = default)
     {
         var checkpoint = await ledger.LoadAsync(goalId, cancellationToken).ConfigureAwait(false);
+        if (checkpoint?.AwaitingChatFiles == true)
+            return await ReconcileChatFilesAsync(goalId, cancellationToken).ConfigureAwait(false);
         return checkpoint is not null && IsWorkbookOnlyVerificationPending(checkpoint)
             ? await ReconcileVerifiedWorkbookGoalAsync(goalId, cancellationToken).ConfigureAwait(false)
             : checkpoint;

@@ -204,6 +204,15 @@ public sealed class GoalExecutionStepReceipt
 /// <summary>Durable goal-level journal snapshot. Sensitive intent stays in the LocalGPT per-user data directory.</summary>
 public sealed class GoalExecutionCheckpoint
 {
+    /// <summary>File requirements from the chat owner, separate from the model's completion vote.</summary>
+    public List<ChatOutputRequirement> ChatOutputs { get; set; } = [];
+
+    /// <summary>Only a pending file handoff may finish on receipt without a new Council vote.</summary>
+    public bool AwaitingChatFiles { get; set; }
+
+    /// <summary>Original chat for scoped approval and download receipts.</summary>
+    public Guid? DeliveryConversationId { get; set; }
+
     /// <summary>Authenticated OneWire request origin. Older and local goals have no linked peer.</summary>
     public string RequestingPeerId { get; set; } = string.Empty;
     /// <summary>Final-accountability role is enabled for this goal.</summary>

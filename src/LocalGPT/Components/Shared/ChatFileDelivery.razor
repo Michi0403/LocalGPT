@@ -1,0 +1,306 @@
+@inject ChatDeliveryService Delivery
+@inject ICouncilSpoolerService Council
+@inject IGoalExecutionService Goals
+@inject ILogger<ChatFileDelivery> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+@implements IDisposable
+
+@if (!Running && (RunId != null || editing || note.Length > 0))
+{
+    <div class="razor-component-boundary">
+        <DxFormLayout CssClass="razor-component-layout-owner ChatFileDelivery">
+            <DxFormLayoutItem ColSpanMd="12">
+                <Template Context="deliveryContext">
+                    <div role="region" aria-label="Delivery" data-companion="chat-download">
+                        @if (outputs.Count > 0 || links.Length > 0)
+                        {
+                            <strong>Delivery · @outputs.Count(file => file.DownloadUrl.Length > 0) of @outputs.Count requested formats verified</strong>
+                            @foreach (var output in outputs)
+                            {
+                                <p>@Label(output.Kind) · @(string.IsNullOrEmpty(output.Status) ? "Waiting for a verified file" : output.Status)</p>
+                            }
+                            @foreach (var link in links.Where(link => Delivery.IsCouncilDownload(link)))
+                            {
+                                <div><a href="@link" download>Download @Delivery.FileName(link)</a></div>
+                            }
+                            <ChatArtifactPreview Content="@Delivery.MediaLinks(links)" ExpandMedia="true" />
+                        }
+                        @if (editing || (answer.Length > 0 && !submitted))
+                        {
+                            <details open="@editing" class="p-2">
+                                <summary>Review and deliver a document with PublisherStudio</summary>
+                                <p>Open the main publication in PublisherStudio. Check the destination here before approval.
+                                A separate media editor is not required.</p>
+                                <span>Receiver</span>
+                                <DxComboBox Data="@receivers" @bind-Value="receiver" @bind-Value:after="ChangePeer" NullText="Choose a connected PublisherStudio" />
+                                @if (receivers.Length == 0)
+                                {
+                                    <p>Connect PublisherStudio and enable document creation in 1-Wire, then refresh.</p>
+                                }
+                                @if (targets is { Length: > 0 })
+                                {
+                                    <DxComboBox Data="@targets" TextFieldName="Label" ValueFieldName="Id" @bind-Value="chosenId"
+                                                NullText="Choose publication and page" />
+                                }
+                                else if (targets != null)
+                                {
+                                    <span>Waiting for an open publication. Check approvals and refresh the list.</span>
+                                }
+                                else
+                                {
+                                    <span>Check open publications to select a specific page. Without a selection the receiver must have a single publication open.</span>
+                                }
+                                @if (receivers.Contains(receiver))
+                                {
+                                    <p>@Delivery.RenderSide(receiver, format) · Insert into main publication · Return file</p>
+                                }
+                                <span>File format</span>
+                                <DxComboBox Data="@formats" @bind-Value="format" TextFieldName="Value" ValueFieldName="Key" />
+                                <span>Document title</span>
+                                <DxTextBox @bind-Text="title" />
+                                <span>Text to send</span>
+                                <DxMemo @bind-Text="body" Rows="8" />
+                                <DxButton Text="Prepare local copy" Click="MakeCopy" RenderStyleMode="ButtonRenderStyleMode.Outline"
+                                    Enabled="@(!busy && !string.IsNullOrWhiteSpace(title) && !string.IsNullOrWhiteSpace(body))" />
+                                <DxButton Text="Request document approval" Enabled="@CanSend" Click="SendAsync" CssClass="localgpt-rounded-action" />
+                            </details>
+                        }
+                        @if (submitted && body.Length > 0)
+                        {
+                            <DxButton Text="Prepare local copy" Click="MakeCopy" Enabled="@(!busy)" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                        }
+                        @if (localCopy.Length > 0 && copyTitle == title && copyBody == body)
+                        {
+                            <p><a download="Council-result.txt" href="@localCopy" data-companion="chat-download">Download text</a>
+                                <DxButton Text="Print / Save as PDF" data-print-reply="" RenderStyleMode="ButtonRenderStyleMode.Text" />
+                                <span hidden data-reply-copy="">@(copyTitle + Environment.NewLine + Environment.NewLine + copyBody)</span>
+                                · Local copy only. PublisherStudio orders are verified separately.</p>
+                        }
+                        <details>
+                            <summary>Missing a result? Check roles, permissions and rounds</summary>
+                            <p>Use Review approvals here for pending input and permissions. Review the exact tool, destination and content.
+                            PublisherStudio also asks in its own window. Do not send a second request while either decision is pending.</p>
+                            <p>In Chat settings choose the Council, required downloads and Keyaccount extra rounds. A new round can
+                            change the approach or reviewer. It cannot grant access, load missing tools or confirm an unverified write.</p>
+                            <p>Use Review with Taco on the reply for help. For a tool call that repeatedly fails, compare the role’s
+                            NUTS cases and try a measured alternative before training. Check the media model and runtime first for image, video or audio work.</p>
+                        </details>
+                        @if (receivers.Contains(receiver))
+                        {
+                            <DxButton Text="Check open publications" Click="CheckEditorAsync" Enabled="@(!busy)"
+                                      RenderStyleMode="ButtonRenderStyleMode.Text" />
+                        }
+                        @if (RunId != null)
+                        {
+                            <DxButton Text="Compare local models for this team" Click="SuggestAsync" Enabled="@(!busy)" RenderStyleMode="ButtonRenderStyleMode.Text" />
+                            @if (guidance.Length > 0)
+                            {
+                                <p role="status">@guidance</p>
+                                <DxButton Text="Ask Taco about these options" Click="@(() => Explain.InvokeAsync(guidance))" />
+                            }
+                        }
+                        @if (note.Length > 0) { <p role="status">@note</p> }
+                        <DxButton Text="Review approvals here" data-delivery-approvals="" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                        <DxButton Text="Refresh delivery" Enabled="@(!busy)" Click="ReloadAsync" RenderStyleMode="ButtonRenderStyleMode.Text" />
+                    </div>
+                </Template>
+            </DxFormLayoutItem>
+        </DxFormLayout>
+    </div>
+}
+
+@code {
+    /// <summary>Current chat, used to correlate file returns.</summary>
+    [Parameter] public Guid? ConversationId { get; set; }
+    /// <summary>Current top-level run, including its repair steps.</summary>
+    [Parameter] public Guid? RunId { get; set; }
+    /// <summary>Never submit a partial stream.</summary>
+    [Parameter] public bool Running { get; set; }
+    /// <summary>Obtain a chat identity when a single model has no stored conversation yet.</summary>
+    [Parameter] public Func<Guid> EnsureConversation { get; set; } = default!;
+    /// <summary>Refresh the ordinary human approval inbox.</summary>
+    [Parameter] public EventCallback Refresh { get; set; }
+
+    /// <summary>Prepare a question in the user's existing helper without granting tool permissions.</summary>
+    [Parameter] public EventCallback<string> Explain { get; set; }
+    private string guidance = "", localCopy = "", copyTitle = "", copyBody = "";
+
+    private void MakeCopy()
+    {
+        localCopy = "";
+        try
+        {
+            copyTitle = title;
+            copyBody = body;
+            localCopy = "data:text/plain;charset=utf-8;base64," + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(title + Environment.NewLine + Environment.NewLine + body));
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Local copy unavailable ({Type}).", ex.GetType().Name);
+            note = "Local copy rendering failed. Your reviewed text is still available.";
+        }
+    }
+
+    private async Task SuggestAsync()
+    {
+        if (RunId is not Guid id || busy) return;
+        busy = true;
+        try
+        {
+            var team = Council.GetChatSnapshots(id).LastOrDefault()?.CouncilTeamKey;
+            var advice = string.IsNullOrWhiteSpace(team) ? "Select a Council team to compare its results." :
+                await Delivery.GuidanceAsync(team, lifetime.Token);
+            if (id == RunId) guidance = advice;
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Model advice unavailable ({Type}).", ex.GetType().Name);
+            guidance = "Local evidence unavailable. Check your model provider and benchmark history.";
+        }
+        finally { busy = false; }
+    }
+
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly Dictionary<string,string> formats = new()
+    {
+        ["pdf"] = "PDF", ["text"] = "Word (DOCX)", ["txt"] = "Plain text", ["rtf"] = "Rich text",
+        ["html"] = "HTML", ["csv"] = "CSV", ["spreadsheet"] = "Excel (XLSX)"
+    };
+    private IReadOnlyList<ChatOutputRequirement> outputs = [];
+    private string[] links = [], receivers = [];
+    private string title = "", body = "", answer = "", receiver = "", format = "pdf", note = "";
+    private bool editing, submitted, busy;
+    private ChatEditorTarget[]? targets;
+    private Guid? chosenId;
+    private void ChangePeer()
+    {
+        chosenId = null;
+        ReadTargets();
+    }
+
+    private void ReadTargets()
+    {
+        targets = ConversationId is Guid conversation && receivers.Contains(receiver) ? Delivery.Targets(receiver, conversation) : null;
+        if (targets?.Any(t => t.Id == chosenId) != true) chosenId = targets?.Length == 1 ? targets[0].Id : null;
+    }
+    private (Guid?, Guid?, bool) loaded;
+    private bool CanSend => (targets == null || chosenId.HasValue) && !busy && !submitted && receivers.Contains(receiver) && formats.ContainsKey(format) &&
+        !string.IsNullOrWhiteSpace(title) && !string.IsNullOrWhiteSpace(body);
+    private string Label(string kind) => formats.GetValueOrDefault(kind, kind);
+
+    /// <summary>Review a specific single-model reply without sending it.</summary>
+    public void Review(string value)
+    {
+        (title, body) = Delivery.Draft(value);
+        editing = true;
+        submitted = false;
+        note = "";
+        Receivers();
+        StateHasChanged();
+    }
+
+    private void Receivers()
+    {
+        receivers = Delivery.Publishers();
+        if (!receivers.Contains(receiver)) receiver = receivers.Length == 1 ? receivers[0] : "";
+        ReadTargets();
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loaded == (RunId, ConversationId, Running)) return;
+        loaded = (RunId, ConversationId, Running);
+        submitted = editing = false;
+        localCopy = copyTitle = copyBody = guidance = note = title = body = answer = "";
+        format = "pdf";
+        outputs = [];
+        links = [];
+        if (!Running && RunId != null) await ReloadAsync();
+    }
+
+    /// <summary>Refresh receipt status after a late file return.</summary>
+    public async Task ReloadAsync()
+    {
+        Receivers();
+        if (submitted) note = "See PublisherStudio files below for returned files and order status.";
+        else if (ConversationId is Guid conversation && receivers.Contains(receiver) &&
+                 Delivery.CheckStatus(receiver, conversation) is string status) note = status;
+        if (Running || RunId is not Guid id) { StateHasChanged(); return; }
+        var current = loaded;
+        try
+        {
+            var results = Council.GetChatSnapshots(id);
+            var goal = await Goals.GetCheckpointAsync(id, lifetime.Token);
+            if (loaded != current || lifetime.IsCancellationRequested) return;
+            if (goal?.DeliveryConversationId is Guid owner && owner != ConversationId) return;
+            outputs = goal?.ChatOutputs ?? [];
+            links = results.SelectMany(s => s.ArtifactLinks).Concat(outputs.Select(o => o.DownloadUrl))
+                .Where(Delivery.IsAvailable).Distinct().ToArray();
+            if (submitted || editing || body.Length > 0) return;
+            answer = results.LastOrDefault(s => !string.IsNullOrWhiteSpace(s.FinalAnswer))?.FinalAnswer ??
+                goal?.Receipts.LastOrDefault()?.Answer ?? "";
+            (title, body) = Delivery.Draft(answer);
+            var missing = outputs.FirstOrDefault(file => formats.ContainsKey(file.Kind) && file.DownloadUrl.Length == 0 &&
+                file.OperationId == Guid.Empty && file.RunId == Guid.Empty);
+            if (missing != null) { format = missing.Kind; editing = true; }
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Cannot refresh chat delivery ({Reason}).", ex.GetType().Name);
+            note = "Delivery status unavailable. Check approvals before requesting another file.";
+        }
+        finally { if (!lifetime.IsCancellationRequested) StateHasChanged(); }
+    }
+
+    private async Task CheckEditorAsync()
+    {
+        if (busy || !receivers.Contains(receiver)) return;
+        busy = true;
+        try
+        {
+            note = await Delivery.CheckEditorAsync(receiver, ConversationId ?? EnsureConversation(), lifetime.Token);
+            ReadTargets();
+            await Refresh.InvokeAsync();
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Cannot check editor availability ({Type}).", ex.GetType().Name);
+            note = "Editor check unavailable. Confirm the target directly in PublisherStudio.";
+        }
+        finally { busy = false; }
+    }
+
+    private async Task SendAsync()
+    {
+        if (!CanSend || Running) return;
+        busy = submitted = true;
+        editing = false;
+        try
+        {
+            var conversation = ConversationId ?? EnsureConversation();
+            (submitted, note) = await Delivery.RequestReviewedAsync(RunId, conversation, receiver, format, title.Trim(), body, lifetime.Token, chosenId);
+            if (!submitted)
+            {
+                submitted = false;
+                editing = true;
+                ReadTargets();
+            }
+            await Refresh.InvokeAsync();
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Document request interrupted ({Reason}).", ex.GetType().Name);
+            note = "Submission could not be verified. Check both approval inboxes before repeating it.";
+        }
+        finally { busy = false; }
+    }
+
+    /// <inheritdoc />
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

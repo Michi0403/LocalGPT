@@ -125,7 +125,7 @@ public sealed class OneWireTcpHostedService(
                     try
                     {
                         var verifiedDocument = message.CapabilityKey == PublisherDocumentDeliveryStore.Capability &&
-                            (message.MessageType == OneWireMessageType.WorkStatusRequest && message.Properties?.ContainsKey("TypedWorkbook") == true ||
+                            (message.MessageType == OneWireMessageType.WorkStatusRequest && (message.Properties?.ContainsKey("TypedWorkbook") == true || message.Properties?.ContainsKey("ExistingDocument") == true) ||
                                 message.MessageType == OneWireMessageType.Invoke &&
                                 message.Properties?.TryGetValue("Parameters", out var parameters) == true &&
                                 parameters.ValueKind == JsonValueKind.Object &&

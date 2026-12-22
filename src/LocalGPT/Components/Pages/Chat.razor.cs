@@ -724,7 +724,10 @@ namespace LocalGPT.Components.Pages
     /// <summary>Session-local, user-controlled maximum of new Council goals after Keyaccount review.</summary>
     int KeyaccountContinuationRounds { get; set; }
     /// <summary>Minimum distinct generated files required for the current user goal.</summary>
+    LocalGPT.Components.Shared.ChatFileDelivery? fileDelivery;
     int KeyaccountExpectedArtifacts { get; set; }
+    IEnumerable<string> requestedFiles = [];
+    readonly string[] availableFiles = ["PDF", "DOCX", "TXT", "RTF", "HTML", "CSV", "XLSX", "ZIP", "Image", "Audio", "Video", "Gallery"];
     /// <summary>Enable the final goal review across the selected Council team's execution.</summary>
     bool KeyaccountReviewEnabled { get; set; } = true;
     /// <summary>

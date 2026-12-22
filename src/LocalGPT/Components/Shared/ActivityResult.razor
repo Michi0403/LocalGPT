@@ -104,6 +104,12 @@
                             <DxButton Text="@(Entry.Item.Phase == ActivityPhase.Running ? "Stop run" : "Cancel plan")" RenderStyle="ButtonRenderStyle.Danger"
                                       Enabled="@(!busy)" Click="@(() => PerformAsync(t => Schedule.CancelAsync(Entry.Item.Id, Entry.Item.Version, t)))" />
                         }
+                        @if (Entry.Item.Phase is ActivityPhase.Review or ActivityPhase.Warning or ActivityPhase.Failed or ActivityPhase.Interrupted &&
+                            Entry.Plan.Kind is ScheduledActivityKind.Council or ScheduledActivityKind.SoloChat)
+                        {
+                            <DxButton Text="Postpone unfinished work" Enabled="@(!busy)" Click="@(() => OnPostpone.InvokeAsync())" />
+                            <small>Review the remaining work and choose a new date. Check earlier approvals and files first.</small>
+                        }
                         @if (Entry.Item.Phase != ActivityPhase.Running)
                         { <DxButton Text="@(Entry.Item.Phase == ActivityPhase.Missed ? "Run now or reschedule" : "Schedule again")" Enabled="@(!busy)" Click="@(() => OnRepeat.InvokeAsync())" /> }
                         @if (Entry.Item.EndedUtc != null && Entry.Item.ReadUtc == null && Entry.Item.Phase != ActivityPhase.Review)
@@ -120,6 +126,7 @@
     [Parameter] public EventCallback OnCheck { get; set; }
     [Parameter] public EventCallback OnEdit { get; set; }
     [Parameter] public EventCallback OnRepeat { get; set; }
+    [Parameter] public EventCallback OnPostpone { get; set; }
     [Parameter] public EventCallback OnFollow { get; set; }
     [Parameter] public EventCallback OnDismiss { get; set; }
     [Parameter] public EventCallback OnRefresh { get; set; }

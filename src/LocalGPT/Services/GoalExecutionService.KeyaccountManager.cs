@@ -37,7 +37,8 @@ public sealed partial class GoalExecutionService
             var usedKeys = result.ModelSelections.Select(model => model.SelectionKey)
                 .Concat(checkpoint.ModelSelectionKeys)
                 .Where(key => !string.IsNullOrWhiteSpace(key)).ToList();
-            var selected = choices.FirstOrDefault(candidate =>
+            var selected = choices.OrderByDescending(candidate => EstimateModelBillionParameters(candidate))
+                .ThenByDescending(candidate => candidate.DownloadSizeBytes).FirstOrDefault(candidate =>
                 (candidate.IsInstalled || !candidate.IsLocal) &&
                 (string.IsNullOrWhiteSpace(reviewerKey)
                     ? usedKeys.Any(key => identity.IsEquivalentCandidate(key, candidate) ||

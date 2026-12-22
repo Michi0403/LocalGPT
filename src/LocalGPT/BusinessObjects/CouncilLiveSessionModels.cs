@@ -136,7 +136,7 @@ public sealed class CouncilTaskTotals
     public int Unverified { get; }
     public int Finished => Total - Queued - Running;
 
-    public string Summary => $"{Succeeded} of {Total} tasks succeeded · {Running} running · {Queued} queued"
+    public string Summary => $"{Succeeded} of {Total} model steps succeeded · {Running} running · {Queued} queued"
         + (Failed > 0 ? $" · {Failed} failed" : "")
         + (Skipped > 0 ? $" · {Skipped} skipped" : "")
         + (Cancelled > 0 ? $" · {Cancelled} cancelled" : "")

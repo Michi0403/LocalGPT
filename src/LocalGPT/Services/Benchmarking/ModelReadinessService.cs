@@ -35,10 +35,8 @@ public sealed partial class ModelReadinessService(IDbContextFactory<LocalGptMemo
             $"Compare the completed {prior.Operation} run on {prior.Device} with {prior.Settings}. Check current free memory first.");
     }
 
-    internal async Task<List<Row>> ReviewAsync(ProviderModelReference[] models, IReadOnlyList<CanIRunModelRecommendation> scores,
-        string repository, CancellationToken token)
+    private async Task<List<ProviderModelBenchmarkReport>> ReadRecentAsync(CancellationToken token)
     {
-        var rows = new List<Row>();
         var archive = new List<ProviderModelBenchmarkReport>();
         foreach (var entry in await benchmarks.GetStoredEvidenceAsync(20, token))
         {
@@ -49,6 +47,50 @@ public sealed partial class ModelReadinessService(IDbContextFactory<LocalGptMemo
             catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException)
             { logger.LogWarning("A benchmark archive could not be read ({Type}).", ex.GetType().Name); }
         }
+        return archive;
+    }
+
+    /// <summary>Shortlist only models with local, revision-matched evidence for the requested team or reviewer role.</summary>
+    internal async Task<List<(MultiModelCouncilModelCandidate Model, int Pass, int Total)>> ReviewersAsync(
+        IEnumerable<MultiModelCouncilModelCandidate> candidates, string? team, CancellationToken token)
+    {
+        var archive = await ReadRecentAsync(token);
+        var ranked = new List<(MultiModelCouncilModelCandidate Model, int Pass, int Total)>();
+        foreach (var model in candidates)
+        {
+            var route = model.ToReference();
+            var pass = 0;
+            var total = 0;
+            foreach (var report in archive)
+            {
+                if (report.NutsCalibrationCases is not { Count: > 0 } cases) continue;
+                foreach (var profile in (report.Targets ?? []).Where(t => Matches(t, route)).SelectMany(t => t.Profiles ?? []))
+                {
+                    if (profile.Tasks?.Count != cases.Count) continue;
+                    for (var index = 0; index < cases.Count; index++)
+                    {
+                        var test = cases[index];
+                        if (test == null || profile.Tasks[index].NutsAnswerCorrect is not bool correct) continue;
+                        if (!string.IsNullOrEmpty(team) ? !string.Equals(test.Team, team, StringComparison.OrdinalIgnoreCase) :
+                            !(test.Role ?? "").Contains("review", StringComparison.OrdinalIgnoreCase) &&
+                            !(test.Role ?? "").Contains("curat", StringComparison.OrdinalIgnoreCase) &&
+                            !(test.Role ?? "").Contains("verif", StringComparison.OrdinalIgnoreCase)) continue;
+                        total++;
+                        if (correct) pass++;
+                    }
+                }
+            }
+            if (total > 0) ranked.Add((model, pass, total));
+        }
+        return ranked.OrderByDescending(row => (row.Pass + 1d) / (row.Total + 2d))
+            .ThenByDescending(row => row.Total).ThenBy(row => row.Model.SelectionKey, StringComparer.Ordinal).ToList();
+    }
+
+    internal async Task<List<Row>> ReviewAsync(ProviderModelReference[] models, IReadOnlyList<CanIRunModelRecommendation> scores,
+        string repository, CancellationToken token)
+    {
+        var rows = new List<Row>();
+        var archive = await ReadRecentAsync(token);
         foreach (var model in models)
         {
             var name = model.ModelName + " · " + model.ProviderName + " · " + (Uri.TryCreate(model.Endpoint, UriKind.Absolute, out var host) ? host.Authority : "local");

@@ -86,7 +86,12 @@ public sealed class OneWireWorkItem
     [System.Text.Json.Serialization.JsonIgnore]
     public string? DocumentMimeType { get; set; }
 
-    /// <summary>Whether the verified file can be displayed in a raster image element.</summary>
+    /// <summary>Whether a PDF returned by the peer carries the PDF signature.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool SupportsPdfPreview => DocumentKind == "pdf" && DocumentBytes is { Length: > 5 } bytes &&
+        bytes.AsSpan().StartsWith("%PDF-"u8) && bytes.AsSpan().LastIndexOf("%%EOF"u8) >= 5;
+
+    /// <summary>Whether the returned content uses a supported image format.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool SupportsImagePreview => DocumentMimeType is "image/png" or "image/jpeg" or "image/gif" or "image/webp" or "image/avif" or "image/bmp";
 

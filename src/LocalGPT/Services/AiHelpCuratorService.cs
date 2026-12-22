@@ -9,12 +9,13 @@ namespace LocalGPT.Services;
 /// <param name="models">Provider-qualified local AI model registry.</param>
 /// <param name="policy">Database-owned curator configuration and instructions.</param>
 /// <param name="functions">Authoritative registered DXAiFunction parameter contracts.</param>
+/// <param name="scopes">Local evidence for choosing a recovery reviewer.</param>
 /// <param name="logger">Redacted service diagnostics.</param>
 public sealed class AiHelpCuratorService(
     IProviderModelRuntimeService models,
     ILocalGptRuntimePolicyDataService policy,
     IDxAiFunctionRegistry functions,
-    ILogger<AiHelpCuratorService> logger) : IAiHelpCuratorService
+    ILogger<AiHelpCuratorService> logger, IServiceScopeFactory scopes) : IAiHelpCuratorService
 {
     /// <summary>Propose one different action, without allowing the model to execute a tool or grant authority.</summary>
     /// <param name="report">Untrusted bounded attempt report.</param>
@@ -35,8 +36,17 @@ public sealed class AiHelpCuratorService(
             // An empty choice may inherit an available configured participant; an explicit invalid
             // model never silently selects a different provider or host.
             if (selected is null && string.IsNullOrWhiteSpace(configuredKey))
-                selected = candidates.FirstOrDefault(model => model.IsConfigured && (model.IsInstalled || !model.IsLocal) &&
-                    !string.Equals(model.SelectionKey, report.FailedModelSelectionKey, StringComparison.OrdinalIgnoreCase));
+            {
+                var eligible = candidates.Where(model => model.IsLocal && model.IsInstalled && model.IsConfigured &&
+                    !string.Equals(model.SelectionKey, report.FailedModelSelectionKey, StringComparison.OrdinalIgnoreCase)).ToArray();
+                await using var scope = scopes.CreateAsyncScope();
+                var ranking = await scope.ServiceProvider.GetRequiredService<Benchmarking.ModelReadinessService>()
+                    .ReviewersAsync(eligible, null, cancellationToken).ConfigureAwait(false);
+                selected = ranking.FirstOrDefault(row => row.Pass > 0).Model ??
+                    eligible.Where(model => !ranking.Any(row => row.Model.SelectionKey == model.SelectionKey))
+                        .OrderByDescending(model => model.DownloadSizeBytes).ThenByDescending(model => model.IsLoaded)
+                        .ThenBy(model => model.SelectionKey, StringComparer.Ordinal).FirstOrDefault();
+            }
             if (selected is null)
                 return new AiHelpCuratorAdvice { Type = "cannot_resolve", Reason = "No configured reachable curator model selection was found." };
             var parameters = policy.GetJson<ProviderModelRuntimeParameters>("ProviderModelRuntimeParametersJson");
@@ -78,6 +88,9 @@ public sealed class AiHelpCuratorService(
                 claimedErrorSource = report.Error?.Source.ToString(),
                 errorCode = (report.Error?.Code ?? string.Empty)[..Math.Min(120, report.Error?.Code?.Length ?? 0)],
                 errorMessage = (report.Error?.Message ?? string.Empty)[..Math.Min(1000, report.Error?.Message?.Length ?? 0)],
+                diagnosis = report.Error?.Code is "MissingDownload" or "GoalStepRecoveryExhausted"
+                    ? "Act as delivery steward. Distinguish missing requirements, permission, missing capability, unavailable host or toolchain, application defect and model tool-use failure. Cite evidence. Recommend one safe different action. For model failure suggest a measured alternative or the relevant NUTS, ACORN, LoRA or GRAFT test. Never recommend repeating a possible write."
+                    : null,
                 previousActionMustChange = true
             });
             var response = await client.GetResponseAsync(

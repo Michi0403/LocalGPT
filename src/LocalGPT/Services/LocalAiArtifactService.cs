@@ -40,14 +40,11 @@ public sealed class LocalAiArtifactService(
 
                 var name = Uri.UnescapeDataString(match.Groups["name"].Value);
                 var artifact = Resolve(id, name);
-                if (artifact is null ||
-                    (!artifact.SupportsPreview && !artifact.FileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)))
+                if (artifact is null)
                     continue;
 
                 seen.Add(id);
                 previews.Add(artifact);
-                if (previews.Count == 8)
-                    break;
             }
 
             return previews;
@@ -138,6 +135,9 @@ public sealed class LocalAiArtifactService(
             if (!platform.IsSameOrDescendantPath(root, path) || !File.Exists(path))
                 return null;
             var info = new FileInfo(path);
+            if (info.Length == 0 || info.LinkTarget is not null || info.Directory?.LinkTarget is not null ||
+                !string.Equals(fileName, safeFileName, StringComparison.Ordinal))
+                return null;
             return new LocalAiArtifactDescriptor
             {
                 ArtifactId = artifactId,

@@ -4,15 +4,22 @@
 <localgpt-peanut id="peanut-setup" data-voice="@(Website ? "/peanut.js" : "/js/peanut.js")">
     <details class="nut-guide">
         <summary>
-            <svg viewBox="60 30 250 260" aria-hidden="true"><PeanutFigure /></svg>
-            <span><strong>Ask Peanut</strong><small>Plan your Ollama downloads · private browser chat</small></span>
+            @if (Website)
+            {
+                <svg viewBox="60 30 250 260" aria-hidden="true"><PeanutFigure /></svg>
+            }
+            else
+            {
+                <img src="/images/taco-noodle.webp" alt="" />
+            }
+            <span><strong>Ask @Helper</strong><small>Plan your Ollama downloads · private browser chat</small></span>
             <span class="nut-toggle" aria-hidden="true">＋</span>
         </summary>
         <div class="nut-body">
             <div class="nut-talk">
                 <small>LOCAL SETUP COUNCIL · <span data-engine>Open to start</span></small>
-                <div class="nut-history" role="log" aria-label="Peanut chat" aria-live="polite">
-                    <p>Hi, I’m Peanut. Want help choosing a model, installing Ollama, or saving a plan?</p>
+                <div class="nut-history" role="log" aria-label="@Helper chat" aria-live="polite">
+                    <p>Hi, I’m @(Helper). Want help choosing a model, installing Ollama, or saving a plan?</p>
                 </div>
                 <div class="nut-chips">
                     <button type="button" data-ask>Which installer?</button>
@@ -20,7 +27,7 @@
                     <button type="button" data-ask>What next?</button>
                 </div>
                 <div class="nut-ask">
-                    <input type="text" aria-label="Ask Peanut" placeholder="Ask a setup question…" maxlength="320" autocomplete="off" spellcheck="false" />
+                    <input type="text" aria-label="Ask @Helper" placeholder="Ask a setup question…" maxlength="320" autocomplete="off" spellcheck="false" />
                     <button type="button" data-send>Ask</button>
                 </div>
                 <div class="nut-chips">
@@ -47,7 +54,7 @@
                 @if (!Website)
                 {
                     <details class="nut-extra" data-practice>
-                        <summary>Train and compare Peanut’s voters</summary>
+                        <summary>Train and compare @(Helper)’s voters</summary>
                         <p>Teach both voters how you ask for help. The 20 fixed setup questions measure topic selection. The optional GGUF stays out of this check.</p>
                         <label>Help topic <select data-topic></select></label>
                         <label>Your phrase <input data-example type="text" maxlength="240" autocomplete="off" spellcheck="false" /></label>
@@ -101,6 +108,7 @@
 </localgpt-peanut>
 
 @code {
+    private string Helper => Website ? "Peanut" : "Taco";
     [Parameter] public bool Website { get; set; }
     [Parameter] public string Version { get; set; } = "";
 }

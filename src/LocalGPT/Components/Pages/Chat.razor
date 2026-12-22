@@ -372,6 +372,11 @@
                 <span>Required output files (0=automatic)</span>
                 <DxSpinEdit @bind-Value="KeyaccountExpectedArtifacts" MinValue="0" MaxValue="100000" Increment="1" CssClass="localgpt-editor" />
             </label>
+            <div data-companion="chat-expected-files">
+                <strong>Required downloads</strong>
+                <DxTagBox Data="@availableFiles" @bind-Values="requestedFiles" NullText="Detect from the request" />
+                <small>Selected documents go to PublisherStudio for review. Both approvals still apply.</small>
+            </div>
             <span class="memory-status">Final goal review is applied to every Council team. Extra rounds reuse the selected team and still obey human approvals. Unfinished goals stay visible in their durable checkpoint.</span>
             <a data-companion="council-teams" class="btn btn-outline-secondary btn-sm" href="/council-teams" data-enhance-nav="false">Edit teams and workflow</a>
             <CouncilPresetFinder Teams="@CouncilTeams" Routes="@SelectedCouncilProviderModels" />
@@ -691,10 +696,7 @@
                 </div>
             </details>
         }
-        @if (ActiveConversationId is Guid conversationId)
-        {
-            <ChatOfficeDownloads @key="conversationId" ConversationId="conversationId" />
-        }
+
         <div data-companion="chat-compose" id="localgpt-chat-host" data-testid="dxaichat-host" data-adviser-draft="@(SingleChatAdvisers ? "single" : null)">
             <DxAIChat @key="chatControlGeneration" Initialized="ChatInitialized"
                       MessageSending="CaptureOutgoingConversation"
@@ -783,6 +785,8 @@
                             <ChatArtifactPreview Content="@messageContext.Text" />
                             @if (!string.IsNullOrWhiteSpace(messageContext.Text))
                             {
+                                <DxButton Text="Create document" RenderStyleMode="ButtonRenderStyleMode.Text"
+                                          Click="@(() => fileDelivery?.Review(messageContext.Text))" />
                                 <DxButton Text="Review with Taco" RenderStyleMode="ButtonRenderStyleMode.Text"
                                           Click="@(() => tacoTools?.ReviewMessageAsync(messageContext.Text) ?? Task.CompletedTask)" />
                             }
@@ -882,6 +886,15 @@
         <ChatProgressChecklist Requests="@collaborationSnapshot.Requests" Session="@ActiveLiveCouncilSession"
             RunId="@(AttachedLiveCouncilRunId ?? RejoinCouncilRunId ?? SelectedCouncilRunId)" Refresh="RefreshHumanCollaborationAsync"
             Stop="StopChecklistRunAsync" />
+        <ChatFileDelivery Explain="@((string advice) => tacoTools?.ReviewMessageAsync(advice) ?? Task.CompletedTask)"
+            @ref="fileDelivery" ConversationId="@ActiveConversationId" EnsureConversation="EnsureMcpConversation"
+            RunId="@(AttachedLiveCouncilRunId ?? RejoinCouncilRunId ?? SelectedCouncilRunId)"
+            Running="@(ActiveLiveCouncilSession?.IsRunning == true)" Refresh="RefreshHumanCollaborationAsync" />
+        @if (ActiveConversationId is Guid conversationId)
+        {
+            <ChatOfficeDownloads @key="conversationId" ConversationId="conversationId"
+                                 OnReturned="@(() => fileDelivery?.ReloadAsync() ?? Task.CompletedTask)" />
+        }
         @if (InlineChatRequests.Count > 0)
         {
             <DxFormLayout CssClass="razor-section-layout-owner">

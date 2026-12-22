@@ -351,3 +351,9 @@ export function createPeanut({ mascot = document.querySelector('.hero .mascot') 
     }
     return {show, dismiss};
 }
+
+// Shared by the capability grid and general page hints so two voices never compete.
+let siteGuide;
+export function websiteGuide() {
+    return siteGuide ??= createPeanut({mascot:null});
+}

@@ -19,6 +19,7 @@ public sealed class PublisherDocumentDeliveryStore
     private readonly Dictionary<Guid, List<TaskCompletionSource<Receipt>>> queries = [];
     private readonly string directory;
     private readonly IDataProtector protector;
+    private readonly IDataProtector downloads;
     private readonly AcornWorkbookPolicy workbookPolicy;
     private readonly WorkbookGoalReconciliationService? workbookReconciliation;
     private readonly ILogger<PublisherDocumentDeliveryStore> logger;
@@ -42,6 +43,7 @@ public sealed class PublisherDocumentDeliveryStore
         this.logger = logger;
         this.workbookPolicy = workbookPolicy ?? new AcornWorkbookPolicy();
         protector = protection.CreateProtector("LocalGPT.OneWire.PublisherDocumentDeliveries.v1");
+        downloads = protection.CreateProtector("LocalGPT.OneWire.ChatDocument.v1");
     }
 
     internal bool HasTranscriptDispatch(Guid requestId)
@@ -98,9 +100,19 @@ public sealed class PublisherDocumentDeliveryStore
             : null;
         var attempt = decision is null ? null : new ZergAttempt(request.MessageId, decision.Id, null,
             "delivery", "dispatched", DateTimeOffset.UtcNow);
+        PageDestination? pageTarget = null;
+        if (parameters.TryGetProperty("targetPageId", out var target))
+        {
+            if (requestedSession == Guid.Empty || target.ValueKind != JsonValueKind.String || !target.TryGetGuid(out var pageId) ||
+                pageId == Guid.Empty || !parameters.TryGetProperty("publicationId", out var pub) || pub.ValueKind != JsonValueKind.String ||
+                !pub.TryGetGuid(out var pubId) || pubId == Guid.Empty || !parameters.TryGetProperty("page", out var position) ||
+                position.ValueKind != JsonValueKind.Number || !position.TryGetInt32(out var index) || index < 1)
+                throw new InvalidDataException("A bound delivery needs an exact session, publication and page.");
+            pageTarget = new(pubId, pageId, index);
+        }
         var expected = new Delivery(request.MessageId, request.CorrelationId, peerId, requestedSession, null,
-            decision, attempt, decision is null && transcriptTarget is null ? null : workbookPolicy.Hash(parameters),
-            WorkbookOwnerRecorded: claimedWorkbook, ConversationId: conversationId, TranscriptTarget: transcriptTarget);
+            decision, attempt, decision is null && transcriptTarget is null && pageTarget is null ? null : workbookPolicy.Hash(parameters),
+            WorkbookOwnerRecorded: claimedWorkbook, ConversationId: conversationId, TranscriptTarget: transcriptTarget, PageTarget: pageTarget);
         if (claimedWorkbook && decision is null)
             throw new InvalidOperationException("The approved operation does not contain a typed workbook.");
         if (claimedTranscript && (transcriptTarget is null || decision is not null))
@@ -116,7 +128,7 @@ public sealed class PublisherDocumentDeliveryStore
                 return false;
             }
             if (!Matches(existing, peerId, expected.CorrelationId, requestedSession) ||
-                existing.ApprovedPayloadSha256 != expected.ApprovedPayloadSha256 || existing.TranscriptTarget != transcriptTarget ||
+                existing.ApprovedPayloadSha256 != expected.ApprovedPayloadSha256 || existing.TranscriptTarget != transcriptTarget || existing.PageTarget != pageTarget ||
                 (claimedWorkbook && existing.WorkbookOwnerRecorded && existing.ConversationId != conversationId))
                 throw new InvalidOperationException("The original document creation request already has a different owner or payload.");
             if (claimedWorkbook && !existing.WorkbookOwnerRecorded)
@@ -173,7 +185,7 @@ public sealed class PublisherDocumentDeliveryStore
             if (receipt is null || receipt.RequestMessageId != requestId || receipt.CorrelationId != response.CorrelationId ||
                 !string.Equals(receipt.PeerId, "localgpt", StringComparison.OrdinalIgnoreCase) ||
                 receipt.SessionId == Guid.Empty || receipt.PublicationId == Guid.Empty || receipt.PageId == Guid.Empty ||
-                receipt.ObjectId == Guid.Empty || (receipt.RequestedSessionId != Guid.Empty && receipt.RequestedSessionId != receipt.SessionId))
+                receipt.ObjectId == Guid.Empty)
                 return false;
 
             lock (gate)
@@ -181,6 +193,10 @@ public sealed class PublisherDocumentDeliveryStore
                 var expected = Read(requestId);
                 if (expected is null || !Matches(expected, authenticatedPeerId, receipt.CorrelationId, receipt.RequestedSessionId) ||
                     (expected.Receipt is not null && expected.Receipt != receipt) ||
+                    (expected.PageTarget is { } page && (page.PublicationId != receipt.PublicationId ||
+                        page.PageId != receipt.PageId || page.Page != receipt.Page)) ||
+                    (receipt.RequestedSessionId != Guid.Empty && receipt.RequestedSessionId != receipt.SessionId &&
+                        (expected.PageTarget is null || expected.Decision != null || expected.TranscriptTarget != null)) ||
                     (expected.TranscriptTarget is { } transcript
                         ? response.SecurityMode != OneWireSecurityMode.EncryptedAndSigned || receipt.Transcript != transcript.Source ||
                             receipt.PublicationId != transcript.PublicationId || receipt.Page != transcript.Page || receipt.Kind != "text"
@@ -283,8 +299,31 @@ public sealed class PublisherDocumentDeliveryStore
             typedWorkbook: true, cancellationToken);
     }
 
+    internal async Task<bool> RecoverAsync(IOneWireConnectionRegistry connections, OneWireWorkItem item, CancellationToken token)
+    {
+        if (item.DocumentBytes != null || item.DocumentTransferId != null || item.DocumentConversationId == null ||
+            item.CapabilityKey != Capability || item.ApprovedDocumentKind == null ||
+            item.Status is OneWireWorkStatus.Declined or OneWireWorkStatus.Cancelled) return false;
+        try
+        {
+            var order = item.Request;
+            Delivery? saved;
+            lock (gate) saved = Read(order.MessageId);
+            if (saved == null || saved.TranscriptTarget != null || saved.Decision != null ||
+                !Matches(saved, order.TargetPeerId, order.CorrelationId, saved.RequestedSessionId)) return false;
+            return await RequestStatusAsync(connections, saved.PeerId, order.MessageId, saved.CorrelationId,
+                saved.RequestedSessionId, false, token, true).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            logger.LogWarning("Cannot query delivery {Id} ({Type}).", item.Id, ex.GetType().Name);
+            return false;
+        }
+    }
+
     internal Task<bool> RequestStatusAsync(IOneWireConnectionRegistry connections, string peerId, Guid requestId,
-        Guid correlationId, Guid requestedSessionId, bool typedWorkbook, CancellationToken cancellationToken)
+        Guid correlationId, Guid requestedSessionId, bool typedWorkbook, CancellationToken cancellationToken, bool returnExisting = false)
     {
         var status = new OneWireEnvelope
         {
@@ -301,6 +340,8 @@ public sealed class PublisherDocumentDeliveryStore
         };
         if (typedWorkbook)
             status.Properties["TypedWorkbook"] = JsonSerializer.SerializeToElement(true);
+        if (returnExisting)
+            status.Properties["ExistingDocument"] = JsonSerializer.SerializeToElement(true);
         return connections.SendAsync(peerId, status, cancellationToken);
     }
 
@@ -452,6 +493,73 @@ public sealed class PublisherDocumentDeliveryStore
         expected.CorrelationId == correlationId && expected.RequestedSessionId == sessionId &&
         string.Equals(expected.PeerId, peerId, StringComparison.OrdinalIgnoreCase);
 
+    // Retain the verified document with its chat. Never persist the prompt, approval payload,
+    // a transfer handle or a replayable envelope. Ignore partially written or mismatched returns.
+    private sealed record ReturnedDocument(Guid Chat, Guid Work, Guid RequestId, Guid Correlation, string Peer,
+        string Order, DateTimeOffset Created, DateTimeOffset Updated, string Kind, byte[] Bytes);
+
+    internal void Remember(OneWireWorkItem item)
+    {
+        if (item.CapabilityKey != Capability || item.DocumentConversationId is not Guid chat || chat == Guid.Empty ||
+            item.Status != OneWireWorkStatus.Completed || item.DocumentBytes is not { Length: > 0 } bytes ||
+            item.DocumentKind is not { } kind || item.ApprovedDocumentKind != kind) return;
+        try
+        {
+            var order = item.Request;
+            var saved = new ReturnedDocument(chat, item.Id, order.MessageId, item.CorrelationId, order.TargetPeerId,
+                order.WorkOrderKey?.StartsWith("chat-file:", StringComparison.Ordinal) == true ? order.WorkOrderKey : "",
+                item.CreatedUtc, item.UpdatedUtc, kind, bytes);
+            var path = Path.Combine(directory, $"{chat:N}-{item.Id:N}.returned");
+            if (File.Exists(path)) return;
+            Directory.CreateDirectory(directory);
+            AtomicWrite(path, downloads.Protect(JsonSerializer.SerializeToUtf8Bytes(saved)), false);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning("Cannot retain returned document {Id} ({Type}).", item.Id, ex.GetType().Name);
+            item.Error = "Download this copy before closing LocalGPT. The file could not be saved with the chat.";
+        }
+    }
+
+    internal IReadOnlyList<OneWireWorkItem> Restore(Guid chat)
+    {
+        var items = new List<OneWireWorkItem>();
+        if (chat == Guid.Empty || !Directory.Exists(directory)) return items;
+        try
+        {
+            foreach (var path in Directory.EnumerateFiles(directory, $"{chat:N}-*.returned"))
+            {
+                try
+                {
+                    if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) continue;
+                    var saved = JsonSerializer.Deserialize<ReturnedDocument>(downloads.Unprotect(File.ReadAllBytes(path)));
+                    if (saved == null || saved.Chat != chat || saved.Bytes is not { Length: > 0 } ||
+                        Path.GetFileName(path) != $"{chat:N}-{saved.Work:N}.returned") continue;
+                    var placement = Read(saved.RequestId)?.Receipt;
+                    items.Add(new OneWireWorkItem
+                    {
+                        Id = saved.Work, CorrelationId = saved.Correlation, SourcePeerId = "localgpt",
+                        CapabilityKey = Capability, RequestType = OneWireMessageType.Invoke, DocumentConversationId = chat,
+                        CreatedUtc = saved.Created, UpdatedUtc = saved.Updated, Status = OneWireWorkStatus.Completed,
+                        ApprovedDocumentKind = saved.Kind, DocumentKind = saved.Kind, DocumentBytes = saved.Bytes,
+                        ResultJson = placement == null ? "" : JsonSerializer.Serialize(placement),
+                        Request = new OneWireEnvelope { MessageId = saved.RequestId, CorrelationId = saved.Correlation,
+                            SourcePeerId = "localgpt", TargetPeerId = saved.Peer, WorkOrderKey = saved.Order, CapabilityKey = Capability }
+                    });
+                }
+                catch (Exception ex) when (ex is IOException or CryptographicException or JsonException or UnauthorizedAccessException)
+                {
+                    logger.LogWarning("Unreadable protected document skipped ({Type}).", ex.GetType().Name);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning("Cannot enumerate saved downloads ({Type}).", ex.GetType().Name);
+        }
+        return items;
+    }
+
     private Delivery? Read(Guid id)
     {
         try
@@ -469,8 +577,12 @@ public sealed class PublisherDocumentDeliveryStore
     {
         Directory.CreateDirectory(directory);
         var destination = Path.Combine(directory, $"{delivery.RequestMessageId:N}.delivery");
+        AtomicWrite(destination, protector.Protect(JsonSerializer.SerializeToUtf8Bytes(delivery)), overwrite);
+    }
+
+    private void AtomicWrite(string destination, byte[] data, bool overwrite)
+    {
         var temporary = Path.Combine(directory, $"{Guid.NewGuid():N}.tmp");
-        var data = protector.Protect(JsonSerializer.SerializeToUtf8Bytes(delivery));
         try
         {
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -497,9 +609,10 @@ public sealed class PublisherDocumentDeliveryStore
     internal sealed record WorkbookReadback(string SheetName, int RowCount, int ColumnCount, int PopulatedCellCount,
         int FormulaCount, string Sha256, string ContentSha256, string Verifier);
 
+    private sealed record PageDestination(Guid PublicationId, Guid PageId, int Page);
     private sealed record TranscriptDestination(Guid PublicationId, int Page, PublisherGraftTranscript Source);
 
     private sealed record Delivery(Guid RequestMessageId, Guid CorrelationId, string PeerId, Guid RequestedSessionId,
         Receipt? Receipt, AcornDecision? Decision = null, ZergAttempt? Attempt = null, string? ApprovedPayloadSha256 = null,
-        bool WorkbookFileVerified = false, bool WorkbookOwnerRecorded = false, Guid? ConversationId = null, TranscriptDestination? TranscriptTarget = null);
+        bool WorkbookFileVerified = false, bool WorkbookOwnerRecorded = false, Guid? ConversationId = null, TranscriptDestination? TranscriptTarget = null, PageDestination? PageTarget = null);
 }

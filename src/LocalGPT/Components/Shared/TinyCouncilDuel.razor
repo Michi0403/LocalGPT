@@ -44,7 +44,36 @@
                 <div class="pedestal"></div>
                 <div class="creature">
                     <div class="aura"></div>
-                    <img src="images/taco-noodle.webp" alt="@(creature?.Name ?? f.Name)" />
+                    @if (f.Appearance.Valid)
+                    {
+                        var pose = champion ? CreaturePose.Victory : f.LastMove switch
+                        {
+                            "ATTACK" => CreaturePose.Attack, "GUARD" => CreaturePose.Guard,
+                            "RECOVER" => CreaturePose.Recover, "WAIT" => CreaturePose.Wait, _ => CreaturePose.Idle
+                        };
+                        var frames = Creatures.Scene(f.Appearance, pose, GameSceneArtworkMode.AuthoredPixel).Sprites;
+                        <svg viewBox="0 0 16 12" role="img" aria-label="@(creature?.Name ?? f.Name)" shape-rendering="crispEdges">
+                            @foreach (var sprite in frames)
+                            {
+                                <g>
+                                    @foreach (var (row, cells) in sprite.PixelRows.Index())
+                                    {
+                                        @foreach (var (column, cell) in cells.Index())
+                                        {
+                                            @if (sprite.Palette.TryGetValue(cell.ToString(), out var fill))
+                                            {
+                                                <rect x="@column" y="@row" width="1" height="1" fill="@fill" />
+                                            }
+                                        }
+                                    }
+                                </g>
+                            }
+                        </svg>
+                    }
+                    else
+                    {
+                        <img src="/images/taco-noodle.webp" alt="@f.Name" />
+                    }
                     <b>@f.Crest</b><i>@f.Icon</i>
                     <div class="guard"></div>
                 </div>
@@ -100,8 +129,8 @@
     private int animation;
     private readonly Fighter[] preview =
     [
-        new("Preview", "Solar", "#ffae58", "✦", "✎") { LastMove = "ATTACK" },
-        new("Preview", "Lunar", "#63eeff", "☾", "🖌") { LastMove = "GUARD" }
+        new("install", "Solar", "#ffae58", "✦", "✎", "Pencil") { LastMove = "ATTACK" },
+        new("check", "Lunar", "#63eeff", "☾", "🖌", "Brush") { LastMove = "GUARD" }
     ];
     private Fighter[] pair = [];
     private CouncilGameSessionSnapshot? session;

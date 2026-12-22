@@ -141,7 +141,8 @@ public sealed class OneWireController(
     {
         if (!transportSecurityPolicy.IsLoopback(HttpContext.Connection.RemoteIpAddress))
             return NotFound();
-        if (work.Get(id) is not { Status: OneWireWorkStatus.Completed, DocumentBytes: { } bytes } item)
+        if (work.Get(id) is not { Status: OneWireWorkStatus.Completed, DocumentBytes: { Length: > 0 } bytes } item ||
+            (item.DocumentKind == "pdf" && !item.SupportsPdfPreview))
             return NotFound();
 
         Response.Headers["Cache-Control"] = "private, no-store";
@@ -172,13 +173,13 @@ public sealed class OneWireController(
     public IActionResult WorkMedia(Guid id)
     {
         if (!transportSecurityPolicy.IsLoopback(HttpContext.Connection.RemoteIpAddress) ||
-            work.Get(id) is not { Status: OneWireWorkStatus.Completed, DocumentBytes: { } bytes, DocumentMimeType: { } mimeType } item ||
-            !(item.SupportsImagePreview || item.SupportsVideoPreview || item.SupportsAudioPreview))
+            work.Get(id) is not { Status: OneWireWorkStatus.Completed, DocumentBytes: { Length: > 0 } bytes } item ||
+            !(item.SupportsPdfPreview || item.SupportsImagePreview || item.SupportsVideoPreview || item.SupportsAudioPreview))
             return NotFound();
 
         Response.Headers["Cache-Control"] = "private, no-store";
         Response.Headers["X-Content-Type-Options"] = "nosniff";
-        return File(bytes, mimeType, enableRangeProcessing: true);
+        return File(bytes, item.SupportsPdfPreview ? "application/pdf" : item.DocumentMimeType!, enableRangeProcessing: true);
     }
 
     /// <summary>

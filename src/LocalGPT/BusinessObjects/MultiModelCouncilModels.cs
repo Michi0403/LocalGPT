@@ -64,6 +64,10 @@ namespace LocalGPT.BusinessObjects
         /// <summary>Optional generic count of distinct generated files to verify (0 uses the reviewer's assessment).</summary>
         public int KeyaccountExpectedArtifacts { get; set; }
 
+        /// <summary>Explicit local Chat output selection. Never populated by model tool arguments.</summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        internal string[] ChatFileFormats { get; set; } = [];
+
 
 
         /// <summary>Exact LocalGPT-generated attachment workspace identities attached to this request; these are source provenance, not model claims.</summary>

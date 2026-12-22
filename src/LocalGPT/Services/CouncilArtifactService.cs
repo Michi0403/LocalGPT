@@ -39,7 +39,7 @@ namespace LocalGPT.Services
             try
             {
                 var file = new FileInfo(Path.Combine(ArtifactRoot, fileName));
-                return file.Exists && !file.Attributes.HasFlag(FileAttributes.ReparsePoint) && file.LinkTarget == null;
+                return file.Exists && file.Length > 0 && !file.Attributes.HasFlag(FileAttributes.ReparsePoint) && file.LinkTarget == null;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {

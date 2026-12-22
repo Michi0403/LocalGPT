@@ -118,12 +118,13 @@ public sealed partial class MediaRunService(IDbContextFactory<LocalGptMemoryDbCo
         }
     }
 
-    internal async Task<IReadOnlyList<MediaRun>> HistoryAsync(Guid? conversation, int skip, CancellationToken token)
+    internal async Task<IReadOnlyList<MediaRun>> HistoryAsync(Guid? conversation, int skip, CancellationToken token, Guid? councilRun = null)
     {
         await using var db = await database.CreateDbContextAsync(token);
         var names = Kinds.Select(k => k.Function).Append(GalleryProductionFunction.Name).ToArray();
         var rows = await db.DeferredDxAiInvocations.AsNoTracking()
             .Where(x => names.Contains(x.FunctionName) && (!conversation.HasValue || x.ConversationId == conversation))
+            .Where(x => !councilRun.HasValue || x.CouncilRunId == councilRun)
             .OrderByDescending(x => x.CreatedAtUtc).ThenByDescending(x => x.Id).Skip(skip).Take(21)
             .Select(x => new { x.Id, x.OperationId, x.FunctionName, x.ApprovalRequestId, x.ConversationId, x.CouncilRunId,
                 x.Status, x.ResultStatus, x.ResultSummary, x.ParametersJson, x.AttemptCount, x.CreatedAtUtc, x.LastAttemptAtUtc, x.CompletedAtUtc })

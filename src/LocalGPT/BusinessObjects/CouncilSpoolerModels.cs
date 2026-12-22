@@ -14,6 +14,9 @@ public sealed class CouncilSpoolerSnapshot
     /// </summary>
     /// <value>The run identifier value exposed by <see cref="CouncilSpoolerSnapshot"/>.</value>
     public Guid RunId { get; set; }
+
+    /// <summary>Application-issued links. Recheck availability whenever the transcript is opened.</summary>
+    public List<string> ArtifactLinks { get; set; } = [];
     /// <summary>Correlates delegated runs to the originating chat without merging their execution receipts.</summary>
     /// <value>The originating chat run identifier when recorded.</value>
     public Guid? ChatRunId { get; set; }

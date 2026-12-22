@@ -132,7 +132,7 @@ class PeanutGuide extends HTMLElement {
                 checks.forEach(c=>c.checked=bundle.goals.includes(c.value));
                 render();
                 fileStatus.textContent='Plan checked against this catalog. Review before copying.';
-            } catch { fileStatus.textContent='Choose an unchanged Peanut JSON plan up to 4 KiB from this catalog. Your selections are unchanged.'; }
+            } catch { fileStatus.textContent='Choose an unchanged setup JSON plan up to 4 KiB from this catalog. Your selections are unchanged.'; }
         });
 
         function waiting(value) {

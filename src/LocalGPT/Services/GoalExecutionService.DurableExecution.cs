@@ -13,9 +13,15 @@ public sealed partial class GoalExecutionService
     private GoalExecutionCheckpoint CreateCheckpoint(GoalExecutionRequest request, GoalExecutionResult plan)
     {
         var councilRequest = request.CouncilRequest;
+        using var scope = serviceScopeFactory.CreateScope();
+        var delivery = scope.ServiceProvider.GetRequiredService<ChatDeliveryService>();
         return new GoalExecutionCheckpoint
         {
             GoalId = councilRequest.RunId,
+            DeliveryConversationId = councilRequest.ChatSession?.ConversationId,
+            ChatOutputs = councilRequest.ChatSession?.ConversationId != null && string.IsNullOrEmpty(request.RequestingPeerId)
+                ? delivery.Requested(councilRequest.ChatFileFormats.Length > 0
+                    ? "Create " + string.Join(" ", councilRequest.ChatFileFormats) : councilRequest.GoalText) : [],
             RequestingPeerId = request.RequestingPeerId,
             GoalText = plan.GoalText,
             Prompt = councilRequest.Prompt,
@@ -318,6 +324,7 @@ public sealed partial class GoalExecutionService
                 receipt.ProjectRevisionId = councilResult.ProjectRevisionId;
                 receipt.Answer = councilResult.FinalAnswer;
                 receipt.Evidence = ObserveCouncil(councilResult);
+                var repairDownloads = false;
                 await AttachReadReceiptsAsync(councilResult, receipt, cancellationToken).ConfigureAwait(false);
                 var requiresDevelopmentArtifact = developmentTeam && councilResult.CoordinatedSourceWork;
                 if (requiresDevelopmentArtifact)
@@ -380,11 +387,18 @@ public sealed partial class GoalExecutionService
                         if (safeManifestRetry)
                             keyaccountReview.NextObjective = runtimePolicy.GetString("GoalDevelopmentManifestRetryObjective");
                     }
+                    if (stepIndex == checkpoint.Steps.Count - 1 && !requiresDevelopmentArtifact && !approvalGatedDelivery &&
+                        nativeOutcome is GoalExecutionState.Completed or GoalExecutionState.NeedsVerification &&
+                        (checkpoint.ChatOutputs.Count > 0 || checkpoint.KeyaccountExpectedArtifacts > 0))
+                        repairDownloads = await ReviewDownloadsAsync(request, checkpoint, receipt, councilResult,
+                            keyaccountReview, cancellationToken).ConfigureAwait(false);
                     AnnounceGoalAgent(request, "GoalExecution AI · Keyaccount review", System.Text.Json.JsonSerializer.Serialize(keyaccountReview));
                     checkpoint.KeyaccountReviews.Add(keyaccountReview);
                     checkpoint.KeyaccountPendingObjective = keyaccountReview.Complete
                         ? string.Empty : keyaccountReview.NextObjective;
                 }
+                if (!checkpoint.KeyaccountReviewEnabled && checkpoint.ChatOutputs.Count > 0)
+                    await RefreshChatFilesAsync(checkpoint, cancellationToken).ConfigureAwait(false);
                 if (nativeOutcome == GoalExecutionState.NeedsVerification && !requiresDevelopmentArtifact &&
                     !approvalGatedDelivery && councilResult.Artifacts.Count == 0 && councilResult.ChangeReview is null &&
                     !request.CouncilRequest.GenerateImplementationArtifact &&
@@ -463,7 +477,7 @@ public sealed partial class GoalExecutionService
                             AttemptId = receipt.CouncilRunId,
                             Task = checkpoint.GoalText[..Math.Min(2000, checkpoint.GoalText.Length)],
                             Action = objective.Length == 0 ? "Council goal step" : objective[..Math.Min(500, objective.Length)],
-                            Status = "failed",
+                            Status = "no_progress",
                             CouncilRunId = councilResult.RunId,
                             Error = new AiHelpFailureEvidence
                             {
@@ -483,7 +497,7 @@ public sealed partial class GoalExecutionService
                     }
                     break;
                 }
-                if (receipt.State == GoalExecutionState.NeedsVerification && !approvalGatedDelivery)
+                if (receipt.State == GoalExecutionState.NeedsVerification && !approvalGatedDelivery && !repairDownloads)
                 {
                     checkpoint.State = GoalExecutionState.NeedsVerification;
                     break;
@@ -545,6 +559,12 @@ public sealed partial class GoalExecutionService
                 checkpoint.State = checkpoint.Steps.All(step => checkpoint.Receipts.Any(receipt =>
                     receipt.StepKey == step.Key && receipt.State == GoalExecutionState.Completed))
                     ? GoalExecutionState.Completed : GoalExecutionState.NeedsVerification;
+            if (checkpoint.State == GoalExecutionState.Completed &&
+                (checkpoint.ChatOutputs.Any(item => string.IsNullOrEmpty(item.DownloadUrl)) || MissingCount(checkpoint)))
+            {
+                checkpoint.State = GoalExecutionState.NeedsVerification;
+                outcome.MissingRequirements.Add("RequiredDownloadsMissing");
+            }
             await ledger.SaveAsync(checkpoint, cancellationToken).ConfigureAwait(false);
             if (checkpoint.State == GoalExecutionState.NeedsVerification && IsApprovalGatedDeliveryGoal(checkpoint))
             {
@@ -725,6 +745,9 @@ public sealed partial class GoalExecutionService
     /// <returns>Technical evidence records.</returns>
     private List<GoalExecutionEvidence> ObserveCouncil(MultiModelCouncilResult result)
     {
+        using var scope = serviceScopeFactory.CreateScope();
+        var delivery = scope.ServiceProvider.GetRequiredService<ChatDeliveryService>();
+        var localMedia = scope.ServiceProvider.GetRequiredService<ILocalAiArtifactService>();
         var evidence = result.Steps.Select(step => new GoalExecutionEvidence
         {
             Kind = "CouncilStep", Source = step.WorkflowStepKey + ":" + step.ModelName,
@@ -738,9 +761,11 @@ public sealed partial class GoalExecutionService
             }));
         evidence.AddRange(result.Artifacts.Select(artifact => new GoalExecutionEvidence
         {
-            Kind = "CouncilArtifact", Source = artifact.Name,
-            Succeeded = !string.IsNullOrWhiteSpace(artifact.FilePath) && File.Exists(artifact.FilePath)
-                && artifact.MissingRequirements.Count == 0,
+            Kind = "CouncilArtifact", Source = artifact.DownloadUrl ?? "",
+            Succeeded = artifact.MissingRequirements.Count == 0 && !string.IsNullOrEmpty(artifact.FilePath) &&
+                (delivery.IsCouncilDownload(artifact.DownloadUrl, artifact.FilePath) ||
+                 localMedia.GetChatPreviews(artifact.DownloadUrl).Any(item =>
+                     item.DownloadUrl == artifact.DownloadUrl && item.FullPath == artifact.FilePath)),
             CouncilRunId = result.RunId
         }));
         return evidence;

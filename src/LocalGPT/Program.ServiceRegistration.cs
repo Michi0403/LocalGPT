@@ -497,6 +497,7 @@ namespace LocalGPT
                 builder.Services.AddScoped<IGoalRecoveryHelperService, LocalGPT.Services.GoalExecution.GoalRecoveryHelperService>();
                 builder.Services.AddScoped<IMultiModelCouncilService, MultiModelCouncilService>();
                 builder.Services.AddScoped<GuestRevisionService>();
+                builder.Services.AddScoped<ChatDeliveryService>();
                 builder.Services.AddScoped<IGoalExecutionService, GoalExecutionService>();
                 builder.Services.AddSingleton<IGoalExecutionLedgerService, GoalExecutionLedgerService>();
                 builder.Services.AddScoped<IChatClientFactory, ChatClientFactory>();

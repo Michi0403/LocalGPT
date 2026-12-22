@@ -371,6 +371,7 @@ public sealed class OneWireOperationExecutor(
 /// <param name="publisherMediaDelivery">Streams approved generated media to its requesting peer.</param>
 /// <param name="storyDeliveries">Joins authenticated PublisherStudio outcomes to expected StoryEditor effects.</param>
 /// <param name="documentDeliveries">Joins authenticated document creation receipts to the originating request.</param>
+/// <param name="recoveryConnections">Queries existing approved files when a paired peer renews its capabilities.</param>
 public sealed class OneWireMessageDispatcher(
     IOneWireEnvelopeCodec codec,
     IOneWireCapabilityCatalog capabilities,
@@ -386,7 +387,7 @@ public sealed class OneWireMessageDispatcher(
     ILogger<OneWireMessageDispatcher> logger,
     PublisherMediaDeliveryService publisherMediaDelivery,
     PublisherStoryDeliveryStore storyDeliveries,
-    PublisherDocumentDeliveryStore documentDeliveries) : IOneWireMessageDispatcher
+    PublisherDocumentDeliveryStore documentDeliveries, IOneWireConnectionRegistry? recoveryConnections = null) : IOneWireMessageDispatcher
 {
     /// <summary>
     /// Performs dispatch for <see cref="OneWireMessageDispatcher"/>, keeping the operation consistent with the state and invariants of the surrounding one wire message dispatcher workflow.
@@ -536,6 +537,14 @@ public sealed class OneWireMessageDispatcher(
                         refreshedPeer.Hardware = refreshedHardware ?? [];
                     refreshedPeer.IsConnected = true;
                     peers.Upsert(refreshedPeer);
+                    if (recoveryConnections != null && !context.IsInternal && envelope.MessageType == OneWireMessageType.CapabilityResponse &&
+                        envelope.SecurityMode == OneWireSecurityMode.EncryptedAndSigned &&
+                        refreshedPeer.Capabilities.Any(c => c.Key == PublisherDocumentDeliveryStore.Capability &&
+                            c.IsEnabled && c.IsOnline && c.IsExposedToPeer && c.AllowPeerInvocation))
+                    {
+                        foreach (var order in spooler.GetPendingDocuments(refreshedPeer.PeerId))
+                            await documentDeliveries.RecoverAsync(recoveryConnections, order, cancellationToken).ConfigureAwait(false);
+                    }
                     logger.LogInformation(
                         "Refreshed live 1-Wire directory for peer {PeerId}: {CapabilityCount} capabilities, {SkillCount} skills, {UiFeatureCount} UI features and {HardwareCount} hardware entries.",
                         refreshedPeer.PeerId,

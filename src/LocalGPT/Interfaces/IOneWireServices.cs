@@ -383,6 +383,15 @@ public interface IOneWireWorkSpooler
     /// </summary>
     /// <returns>The collection produced by the operation.</returns>
     IReadOnlyList<OneWireWorkItem> GetSnapshot();
+
+    /// <summary>Returns only work belonging to this chat, independently of the global activity window.</summary>
+    IReadOnlyList<OneWireWorkItem> GetConversation(Guid conversationId) =>
+        GetSnapshot().Where(item => item.DocumentConversationId == conversationId).ToArray();
+
+    /// <summary>Returns outstanding document orders for the authenticated receiver.</summary>
+    IReadOnlyList<OneWireWorkItem> GetPendingDocuments(string peerId) =>
+        GetSnapshot().Where(i => i.DocumentConversationId != null && i.ApprovedDocumentKind != null &&
+            i.Request.TargetPeerId == peerId && i.DocumentBytes == null).ToArray();
     /// <summary>
     /// Performs get for <see cref="IOneWireWorkSpooler"/>, keeping the operation consistent with the state and invariants of the surrounding one wire work spooler workflow.
     /// </summary>

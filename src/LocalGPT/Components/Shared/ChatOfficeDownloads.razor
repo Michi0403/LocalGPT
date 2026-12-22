@@ -1,12 +1,13 @@
 @using LocalGPT.WireProtocol
 @inject IOneWireWorkSpooler WorkSpooler
+@inject ChatDeliveryService Delivery
 @inject ISupervisedTaskRunner TaskRunner
 @inject ILogger<ChatOfficeDownloads> Logger
 @inject INotificationService Notifier
 @inject IComponentActivityService ComponentActivity
 @implements IDisposable
 
-@if (documents.Count > 0)
+@if (documents.Count > 0 || outstanding.Count > 0 || editor != null)
 {
     <div class="razor-component-boundary">
         <DxFormLayout CssClass="razor-component-layout-owner ChatOfficeDownloads">
@@ -14,15 +15,65 @@
                 <Template Context="officeDownloadContext">
                     <div aria-label="PublisherStudio files">
                         <strong>PublisherStudio files</strong>
+                        @if (editor != null)
+                        {
+                            <p role="status">@editor.Request.TargetPeerId · @editor.UpdatedUtc.ToLocalTime().ToString("g") · @Delivery.EditorStatus(editor)</p>
+                        }
+                        @foreach (var item in documents.Concat(outstanding).Where(i => i.CapabilityKey == ChatDeliveryService.Capability))
+                        {
+                            <details open="@(item.DocumentBytes == null)" @key="item.Id">
+                                <summary>@item.ApprovedDocumentKind · @item.Request.TargetPeerId · @item.CreatedUtc.ToLocalTime().ToString("g")</summary>
+                                @foreach (var step in Delivery.Checklist(item))
+                                {
+                                    <div><DxCheckBox ValidationEnabled="false" Checked="@step.Verified" ReadOnly="true">@step.Label</DxCheckBox></div>
+                                }
+                            </details>
+                        }
+                        @foreach (var order in outstanding)
+                        {
+                            <p role="status">@order.CreatedUtc.ToLocalTime().ToString("g") · @Delivery.Progress(order)</p>
+                            @if (order.DocumentTransferId == null && order.Status is not (OneWireWorkStatus.Declined or OneWireWorkStatus.Cancelled))
+                            {
+                                <DxButton Text="Recover existing file" Click="@(() => RecoverAsync(order.Id))"
+                                          Enabled="@(!checking)" RenderStyleMode="ButtonRenderStyleMode.Text" />
+                                @if (checkedId == order.Id) { <span role="status">@recovery</span> }
+                            }
+                        }
                         <ul>
                             @foreach (var document in documents)
                             {
                                 <li @key="document.Id">
+                                    @if (document.Error.Length > 0)
+                                    {
+                                        <p role="alert">Download this file before closing LocalGPT. Chat retention could not be verified.</p>
+                                    }
                                     @{
                                         var mediaUrl = $"/api/onewire/work/{document.Id:D}/media";
                                         var mediaLabel = document.DocumentFileName ?? document.DocumentKind;
                                     }
-                                    @if (document.SupportsImagePreview)
+                                    @if (document.SupportsPdfPreview)
+                                    {
+                                        <DxButton Text="@(previewId == document.Id ? "Close PDF preview" : "Preview PDF")"
+                                                  Click="@(() => previewId = previewId == document.Id ? null : document.Id)"
+                                                  RenderStyleMode="ButtonRenderStyleMode.Text" />
+                                        @if (previewId == document.Id)
+                                        {
+                                            <div style="width:100%;max-height:min(68vh,52rem)">
+                                                <ErrorBoundary @key="document.Id">
+                                                    <ChildContent>
+                                                        <div style="width:100%;height:min(68vh,52rem)">
+                                                            <DxPdfViewer DocumentContent="@document.DocumentBytes" DocumentName="PublisherStudio.pdf"
+                                                                         CssClass="w-100 h-100" />
+                                                        </div>
+                                                    </ChildContent>
+                                                    <ErrorContent Context="previewError">
+                                                        <p>The preview is unavailable. Use the PDF download below.</p>
+                                                    </ErrorContent>
+                                                </ErrorBoundary>
+                                            </div>
+                                        }
+                                    }
+                                    else if (document.SupportsImagePreview)
                                     {
                                         <img src="@mediaUrl" alt="@mediaLabel" loading="lazy" style="display:block;max-width:100%;max-height:70vh;" />
                                     }
@@ -67,7 +118,31 @@
     [Parameter]
     public Guid ConversationId { get; set; }
 
-    private IReadOnlyList<OneWireWorkItem> documents = [];
+    /// <summary>Reconcile the current delivery journal when a file arrives.</summary>
+    [Parameter] public EventCallback OnReturned { get; set; }
+
+    private Guid? previewId;
+    private Guid checkedId;
+    private bool checking;
+    private string recovery = "";
+
+    private async Task RecoverAsync(Guid id)
+    {
+        if (checking) return;
+        checking = true;
+        checkedId = id;
+        try
+        {
+            recovery = await Delivery.RecoverAsync(ConversationId, id, lifetime.Token)
+                ? "Requested the original receipt. No new document will be created."
+                : "Reconnect the same peer and check the original approval. No order was repeated.";
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { checking = false; }
+    }
+
+    private OneWireWorkItem? editor;
+    private IReadOnlyList<OneWireWorkItem> documents = [], outstanding = [];
     private readonly CancellationTokenSource lifetime = new();
 
     /// <summary>Subscribes to Office work results for this component's lifetime.</summary>
@@ -75,16 +150,27 @@
     {
         Logger.LogDebug("Subscribing chat to PublisherStudio document delivery.");
         WorkSpooler.DocumentAvailable += OnDocumentAvailable;
+        WorkSpooler.ExternalResultApplied += OnWorkResult;
     }
 
     /// <summary>Loads completed files for the selected conversation.</summary>
     protected override void OnParametersSet()
     {
         Logger.LogDebug("Loading PublisherStudio documents for the active conversation.");
-        documents = WorkSpooler.GetSnapshot()
+        var orders = WorkSpooler.GetConversation(ConversationId);
+        editor = orders.FirstOrDefault(item => item.CapabilityKey == "publisher.sessions.list");
+        documents = orders
             .Where(item => item.DocumentConversationId == ConversationId &&
-                           item.Status == OneWireWorkStatus.Completed && item.DocumentBytes is not null)
+                           item.Status == OneWireWorkStatus.Completed && item.DocumentBytes is { Length: > 0 } && (item.DocumentKind != "pdf" || item.SupportsPdfPreview))
             .ToArray();
+        outstanding = orders.Where(item => item.CapabilityKey == ChatDeliveryService.Capability &&
+            !documents.Contains(item)).ToArray();
+    }
+
+    private void OnWorkResult(Guid id)
+    {
+        if (WorkSpooler.Get(id) is { DocumentBytes: null, DocumentConversationId: Guid chat })
+            OnDocumentAvailable(chat);
     }
 
     /// <summary>Refreshes this chat when its own approved file arrives.</summary>
@@ -96,9 +182,10 @@
             return;
 
         TaskRunner.Run(nameof(ChatOfficeDownloads), "RefreshOfficeDownloads",
-            _ => InvokeAsync(() =>
+            _ => InvokeAsync(async () =>
             {
                 OnParametersSet();
+                await OnReturned.InvokeAsync();
                 StateHasChanged();
             }), lifetime.Token);
     }
@@ -108,6 +195,7 @@
     {
         Logger.LogDebug("Disposing chat Office download notifications.");
         WorkSpooler.DocumentAvailable -= OnDocumentAvailable;
+        WorkSpooler.ExternalResultApplied -= OnWorkResult;
         lifetime.Cancel();
         lifetime.Dispose();
     }

@@ -1,8 +1,10 @@
 # LocalGPT 9.0.9 · Dizzy Dormouse
 
-**In development** · [Latest published version](https://github.com/Michi0403/LocalGPT/releases/latest) · [9.0.9 changelog](maintenance/changelogs/CHANGELOG-v9.0.9.md)
+**Release candidate** · [Latest published version](https://github.com/Michi0403/LocalGPT/releases/latest) · [9.0.9 changelog](maintenance/changelogs/CHANGELOG-v9.0.9.md)
 
-This cycle covers avatar proposals, specialist reviews, chat drafts, benchmark receipts and Art School delivery through PublisherStudio.
+Check the progress checklist for verified downloads, review a reply as a document, or save a local PDF. PublisherStudio delivery uses both applications’ approvals. Keep the target editor open while it renders and check the returned file in Chat.
+
+This version also brings team recommendations, creature sprites, specialist reviews and a way to postpone unfinished Council meetings. Taco handles setup in the app. Peanut offers scratch help on the project website.
 
 ## LocalGPT 9.0.8 · Muddled Mink
 
