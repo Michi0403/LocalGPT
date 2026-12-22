@@ -12,6 +12,22 @@ public sealed class ChatDeliveryService(ICouncilArtifactService council, ILocalA
     IOneWirePeerRegistry peers, IOneWireConnectionRegistry connections, IOneWireWorkSpooler work,
     IGoalExecutionLedgerService ledger, IServiceScopeFactory scopes, PublisherDocumentDeliveryStore deliveries)
 {
+    internal bool IsLocalTab(string url) => url.StartsWith('/') && !url.StartsWith("//", StringComparison.Ordinal) &&
+        !url.Contains('\\') && !url.Any(char.IsControl);
+
+    internal string? MediaType(ChatUploadWorkspaceInputFile source)
+    {
+        if (source.Data.IsEmpty) return null;
+        return Path.GetExtension(source.Name).ToLowerInvariant() switch
+        {
+            ".pdf" when source.Data.Span.StartsWith("%PDF-"u8) => "application/pdf",
+            ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", ".webp" => "image/webp",
+            ".avif" => "image/avif", ".gif" => "image/gif", ".webm" => "video/webm", ".mp4" => "video/mp4",
+            ".mp3" => "audio/mpeg", ".wav" => "audio/wav", ".flac" => "audio/flac", ".ogg" => "audio/ogg",
+            ".m4a" => "audio/mp4", ".mov" => "video/quicktime", _ => null
+        };
+    }
+
     internal const string Capability = PublisherDocumentDeliveryStore.Capability;
     internal const string Broker = DeferredDxAiInvocationService.OrganicBrokerFunction;
     internal IReadOnlyList<string> Documents { get; } = ["pdf", "text", "rtf", "txt", "html", "csv", "spreadsheet"];
@@ -39,6 +55,38 @@ public sealed class ChatDeliveryService(ICouncilArtifactService council, ILocalA
     internal string[] Publishers() => peers.GetPeers().Where(peer => connections.IsConnected(peer.PeerId) &&
         peer.Capabilities.Any(c => c.Key == Capability && c.IsOnline && c.IsEnabled && c.IsExposedToPeer && c.AllowPeerInvocation))
         .Select(p => p.PeerId).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+
+    internal string[] CapturePeers(bool recording) => peers.GetPeers().Where(peer => connections.IsConnected(peer.PeerId) &&
+        peer.Capabilities.Any(c => c.Key == (recording ? "publisher.screen.record" : "publisher.screen.capture") &&
+            c.IsOnline && c.IsEnabled && c.IsExposedToPeer && c.AllowPeerInvocation)).Select(p => p.PeerId).Distinct().ToArray();
+
+    internal async Task<string> CaptureAsync(Guid chat, string peer, bool recording, bool audio, int seconds, CancellationToken token)
+    {
+        if (chat == Guid.Empty || !CapturePeers(recording).Contains(peer)) return "Connect a PublisherStudio with this capture capability.";
+        await using var scope = scopes.CreateAsyncScope();
+        var operation = Guid.NewGuid();
+        var parameters = new Dictionary<string, object>
+        {
+            ["peerId"] = peer, ["workOrderKey"] = $"chat-capture:{operation:N}",
+            ["reason"] = recording ? "Record the chosen tab for media review in this chat." :
+                "Capture the selected page or video frame for review in this chat."
+        };
+        if (recording)
+        {
+            parameters["maximumSeconds"] = seconds;
+            parameters["includeAudio"] = audio;
+        }
+        var result = await scope.ServiceProvider.GetRequiredService<IDxAiFunctionRegistry>().InvokeAsync(
+            recording ? "publisher.screen.record.request" : "publisher.screen.capture.request",
+            new DxAiFunctionInvocationRequest
+            {
+                OperationId = operation, ConversationId = chat, RequestedBy = "Chat media review",
+                Parameters = JsonSerializer.SerializeToElement(parameters)
+            }, token).ConfigureAwait(false);
+        return result.Status == "HumanApprovalPending" || result.Succeeded
+            ? "Check approvals in both apps. Select just the source tab in PublisherStudio. The result will appear in this chat."
+            : $"Capture request stopped ({result.Status}). Check the original request in Approvals & team.";
+    }
 
     internal async Task<string> GuidanceAsync(string team, CancellationToken token)
     {
@@ -208,7 +256,7 @@ public sealed class ChatDeliveryService(ICouncilArtifactService council, ILocalA
     }
 
     internal async Task<(bool Submitted, string Note)> RequestReviewedAsync(Guid? goalId, Guid conversation, string peerId, string kind,
-        string title, string body, CancellationToken token, Guid? selected = null)
+        string title, string body, CancellationToken token, Guid? selected = null, bool markdown = false)
     {
         var targets = Targets(peerId, conversation);
         var chosen = targets?.SingleOrDefault(t => t.Id == selected);
@@ -234,11 +282,11 @@ public sealed class ChatDeliveryService(ICouncilArtifactService council, ILocalA
                 await ledger.SaveAsync(goal, token).ConfigureAwait(false);
             }
         }
-        return (true, await ProposeAsync(file, conversation, title, body, token, chosen).ConfigureAwait(false));
+        return (true, await ProposeAsync(file, conversation, title, body, token, chosen, markdown).ConfigureAwait(false));
     }
 
     internal async Task<string> ProposeAsync(ChatOutputRequirement file, Guid conversation, string title,
-        string content, CancellationToken token, ChatEditorTarget? chosen = null)
+        string content, CancellationToken token, ChatEditorTarget? chosen = null, bool markdown = false)
     {
         if (!Documents.Contains(file.Kind) || conversation == Guid.Empty || file.OperationId == Guid.Empty ||
             string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(content) || !Publishers().Contains(file.PeerId))
@@ -249,6 +297,7 @@ public sealed class ChatDeliveryService(ICouncilArtifactService council, ILocalA
         {
             ["kind"] = file.Kind, ["title"] = title, ["content"] = content, ["presentation"] = "visible"
         };
+        if (markdown && file.Kind == "text") payload["contentFormat"] = "markdown";
         if (chosen != null)
         {
             payload["sessionId"] = chosen.Id;

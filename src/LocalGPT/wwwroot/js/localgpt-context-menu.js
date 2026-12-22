@@ -7,6 +7,17 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
 };
 (() => { try {
     'use strict';
+    window.localGptMediaTab = {
+        async prepare(stream, type) {
+            try {
+                const bytes = await stream.arrayBuffer();
+                return URL.createObjectURL(new Blob([bytes], { type }));
+            } catch (error) {
+                localGptDiagnostics.report("js/localgpt-context-menu.js:prepare-media", error);
+                throw error;
+            }
+        }
+    };
     const menuId = 'localgpt-context-menu';
     const editableSelector = 'input,textarea,select,[contenteditable="true"],[role="textbox"]';
     const copyableSelector = '[data-localgpt-copyable="true"],.demo-chat-content,.former-thought-content,pre,code';

@@ -1,4 +1,3 @@
-using DevExpress.XtraGauges.Core.Model;
 using LocalGPT.BusinessObjects;
 using LocalGPT.Interfaces;
 using System.Security.Cryptography;

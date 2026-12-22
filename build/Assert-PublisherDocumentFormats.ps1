@@ -5,6 +5,11 @@ $state = [IO.File]::ReadAllText((Join-Path $app 'Services/OneWire/OneWireStateSe
 $controller = [IO.File]::ReadAllText((Join-Path $app 'Controller/OneWireController.cs'))
 $chat = [IO.File]::ReadAllText((Join-Path $app 'Components/Shared/ChatOfficeDownloads.razor'))
 
+if ([regex]::Matches($controller, 'work[.]GetDownload[(]id[)]').Count -ne 2 -or
+    -not $state.Contains('documentDeliveries?.RestoreDownload(id)')) {
+    throw 'Both local download and preview links must resolve saved returns before a conversation opens.'
+}
+
 $formats = [ordered]@{
     spreadsheet = 'xlsx'; text = 'docx'; pdf = 'pdf'; rtf = 'rtf'
     html = 'html'; txt = 'txt'; csv = 'csv'

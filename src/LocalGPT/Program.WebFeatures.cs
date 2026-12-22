@@ -3,7 +3,6 @@ using Azure.AI.OpenAI;
 using DevExpress.AIIntegration.Blazor.Chat;
 using DevExpress.CodeParser;
 using DevExpress.DataProcessing.InMemoryDataProcessor;
-using DevExpress.XtraCharts;
 using LocalGPT.BusinessObjects;
 using LocalGPT.BusinessObjects.EFCore;
 using LocalGPT.Components;
@@ -113,7 +112,6 @@ namespace LocalGPT
                 builder.Services.AddScoped<ControllerRequestLoggingFilter>();
                 builder.Services.AddMvc(options =>
                     options.Filters.AddService<ControllerRequestLoggingFilter>());
-                builder.Services.AddDevExpressServerSideBlazorPdfViewer();
             }
             catch (Exception ex)
             {

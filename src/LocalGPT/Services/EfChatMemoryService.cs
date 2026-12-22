@@ -1,5 +1,4 @@
 using DevExpress.AIIntegration.Blazor.Chat;
-using DevExpress.XtraRichEdit.Import.Html;
 using LocalGPT.BusinessObjects;
 using LocalGPT.BusinessObjects.EFCore;
 using LocalGPT.Interfaces;

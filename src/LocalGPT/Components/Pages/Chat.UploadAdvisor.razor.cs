@@ -8,6 +8,38 @@ namespace LocalGPT.Components.Pages
     /// </summary>
     public partial class Chat
     {
+        private Components.Shared.UploadProcessingAdvisor? mediaAdvisor;
+        private Guid? mediaConversation;
+        private ChatUploadWorkspaceInputFile[] turnMedia = [];
+        private void RememberMedia(Guid? owner, ChatUploadWorkspaceInputFile[] files)
+        {
+            mediaConversation = owner;
+            turnMedia = files.Where(f => MediaDelivery.MediaType(f) != null).Distinct().ToArray();
+        }
+
+        private void ReviewOcrStory(string text)
+        {
+            if (fileDelivery != null && (mediaReviewConversation == null || mediaReviewConversation == ActiveConversationId))
+                fileDelivery.ReviewStory(text);
+            else modelStatus = "Return to the original chat before preparing a Story.";
+        }
+
+        private Guid? mediaReviewConversation;
+        private async Task ReviewCapturedMediaAsync(OneWireWorkItem item)
+        {
+            if (ActiveConversationId is not Guid owner || item.DocumentConversationId != owner ||
+                item.DocumentBytes is not { Length: > 0 } bytes || item.DocumentMimeType == null ||
+                !(item.SupportsImagePreview || item.SupportsAudioPreview || item.SupportsVideoPreview) || mediaAdvisor == null)
+                return;
+            var input = new ChatUploadWorkspaceInputFile($"capture-{item.Id:N}.{item.DocumentKind}",
+                item.DocumentMimeType, bytes.Length, bytes);
+            var workspace = await ChatUploadWorkspaces.CreateWorkspaceAsync("Review approved PublisherStudio media",
+                [input], componentLifetimeToken, owner);
+            if (ActiveConversationId != owner || isDisposed) return;
+            mediaReviewConversation = owner;
+            await mediaAdvisor.ExternalWorkspaceDropAcceptedAsync(workspace.WorkspaceName, 1);
+        }
+
         /// <summary>Sends an advisory upload-processing prompt through the normal DevExpress Chat composer bridge.</summary>
         /// <param name="recommendation">Reviewed advisory recommendation produced from quarantine evidence and approved Knowledge.</param>
         /// <returns>A task that completes when the prompt is submitted or restored into the composer.</returns>

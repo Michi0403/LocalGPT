@@ -57,6 +57,10 @@
                                 }
                                 <span>File format</span>
                                 <DxComboBox Data="@formats" @bind-Value="format" TextFieldName="Value" ValueFieldName="Key" />
+                                @if (format == "text")
+                                {
+                                    <DxCheckBox @bind-Checked="markdown">Format headings, bold and lists from Markdown in Edit Story (PublisherStudio 5.3.8+)</DxCheckBox>
+                                }
                                 <span>Document title</span>
                                 <DxTextBox @bind-Text="title" />
                                 <span>Text to send</span>
@@ -171,7 +175,7 @@
     private IReadOnlyList<ChatOutputRequirement> outputs = [];
     private string[] links = [], receivers = [];
     private string title = "", body = "", answer = "", receiver = "", format = "pdf", note = "";
-    private bool editing, submitted, busy;
+    private bool editing, submitted, busy, markdown;
     private ChatEditorTarget[]? targets;
     private Guid? chosenId;
     private void ChangePeer()
@@ -193,10 +197,25 @@
     /// <summary>Review a specific single-model reply without sending it.</summary>
     public void Review(string value)
     {
+        markdown = false;
         (title, body) = Delivery.Draft(value);
         editing = true;
         submitted = false;
         note = "";
+        Receivers();
+        StateHasChanged();
+    }
+
+    /// <summary>Open a separate review step before sending extracted text to the selected publication.</summary>
+    public void ReviewStory(string text)
+    {
+        var append = editing && markdown && format == "text" && !string.IsNullOrWhiteSpace(body);
+        if (!append) title = "Reviewed Story";
+        body = append ? body + Environment.NewLine + Environment.NewLine + text : text;
+        format = "text";
+        editing = markdown = true;
+        submitted = false;
+        note = "Check your text and choose the publication. Only the reviewed draft will be sent.";
         Receivers();
         StateHasChanged();
     }
@@ -213,7 +232,7 @@
     {
         if (loaded == (RunId, ConversationId, Running)) return;
         loaded = (RunId, ConversationId, Running);
-        submitted = editing = false;
+        submitted = editing = markdown = false;
         localCopy = copyTitle = copyBody = guidance = note = title = body = answer = "";
         format = "pdf";
         outputs = [];
@@ -283,7 +302,7 @@
         try
         {
             var conversation = ConversationId ?? EnsureConversation();
-            (submitted, note) = await Delivery.RequestReviewedAsync(RunId, conversation, receiver, format, title.Trim(), body, lifetime.Token, chosenId);
+            (submitted, note) = await Delivery.RequestReviewedAsync(RunId, conversation, receiver, format, title.Trim(), body, lifetime.Token, chosenId, markdown);
             if (!submitted)
             {
                 submitted = false;

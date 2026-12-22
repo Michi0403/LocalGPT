@@ -521,25 +521,36 @@ public sealed class PublisherDocumentDeliveryStore
         }
     }
 
-    internal IReadOnlyList<OneWireWorkItem> Restore(Guid chat)
+    internal IReadOnlyList<OneWireWorkItem> Restore(Guid chat) => RestoreFiles(chat, null);
+
+    // A native preview tab may reload before its chat. Only recover that exact protected return.
+    internal OneWireWorkItem? RestoreDownload(Guid work)
+    {
+        var matches = RestoreFiles(null, work);
+        return matches.Count == 1 ? matches[0] : null;
+    }
+
+    private IReadOnlyList<OneWireWorkItem> RestoreFiles(Guid? chat, Guid? work)
     {
         var items = new List<OneWireWorkItem>();
-        if (chat == Guid.Empty || !Directory.Exists(directory)) return items;
+        if (chat.HasValue == work.HasValue || chat == Guid.Empty || work == Guid.Empty || !Directory.Exists(directory)) return items;
+        var pattern = chat.HasValue ? $"{chat:N}-*.returned" : $"*-{work:N}.returned";
         try
         {
-            foreach (var path in Directory.EnumerateFiles(directory, $"{chat:N}-*.returned"))
+            foreach (var path in Directory.EnumerateFiles(directory, pattern))
             {
                 try
                 {
                     if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) continue;
                     var saved = JsonSerializer.Deserialize<ReturnedDocument>(downloads.Unprotect(File.ReadAllBytes(path)));
-                    if (saved == null || saved.Chat != chat || saved.Bytes is not { Length: > 0 } ||
-                        Path.GetFileName(path) != $"{chat:N}-{saved.Work:N}.returned") continue;
+                    if (saved == null || saved.Chat == Guid.Empty || saved.Work == Guid.Empty || saved.Bytes is not { Length: > 0 } ||
+                        (chat.HasValue && saved.Chat != chat) || (work.HasValue && saved.Work != work) ||
+                        Path.GetFileName(path) != $"{saved.Chat:N}-{saved.Work:N}.returned") continue;
                     var placement = Read(saved.RequestId)?.Receipt;
                     items.Add(new OneWireWorkItem
                     {
                         Id = saved.Work, CorrelationId = saved.Correlation, SourcePeerId = "localgpt",
-                        CapabilityKey = Capability, RequestType = OneWireMessageType.Invoke, DocumentConversationId = chat,
+                        CapabilityKey = Capability, RequestType = OneWireMessageType.Invoke, DocumentConversationId = saved.Chat,
                         CreatedUtc = saved.Created, UpdatedUtc = saved.Updated, Status = OneWireWorkStatus.Completed,
                         ApprovedDocumentKind = saved.Kind, DocumentKind = saved.Kind, DocumentBytes = saved.Bytes,
                         ResultJson = placement == null ? "" : JsonSerializer.Serialize(placement),

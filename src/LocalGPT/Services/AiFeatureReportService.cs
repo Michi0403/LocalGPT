@@ -1,4 +1,3 @@
-using DevExpress.DataAccess.DataFederation;
 using LocalGPT.Interfaces;
 using Microsoft.Extensions.Options;
 using System.ServiceModel.Channels;

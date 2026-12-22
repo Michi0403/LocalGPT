@@ -591,6 +591,9 @@ public sealed class OneWireWorkSpooler(ILogger<OneWireWorkSpooler> logger, Publi
         workItems.Values.Where(i => i.DocumentConversationId != null && i.ApprovedDocumentKind != null &&
             i.Request.TargetPeerId == peerId && i.DocumentBytes == null).OrderBy(i => i.CreatedUtc).ToArray();
 
+    /// <inheritdoc />
+    public OneWireWorkItem? GetDownload(Guid id) => Get(id) ?? documentDeliveries?.RestoreDownload(id);
+
     private readonly ConcurrentDictionary<Guid, Lazy<bool>> restoredChats = new();
 
     /// <inheritdoc />
@@ -737,7 +740,9 @@ public sealed class OneWireWorkSpooler(ILogger<OneWireWorkSpooler> logger, Publi
     try
     {
             var item = FindByCorrelation(correlationId, peerId);
-            if (item is null || item.CapabilityKey == PublisherDocumentDeliveryStore.Capability &&
+            if (item is null || item.CapabilityKey is "publisher.screen.capture" or "publisher.screen.record" &&
+                item.Status is OneWireWorkStatus.Completed or OneWireWorkStatus.Cancelled or OneWireWorkStatus.Declined ||
+                item.CapabilityKey == PublisherDocumentDeliveryStore.Capability &&
                 (item.DocumentBytes != null || item.DocumentTransferId != null ||
                  item.Status is OneWireWorkStatus.Declined or OneWireWorkStatus.Cancelled))
                 return;
@@ -774,6 +779,13 @@ public sealed class OneWireWorkSpooler(ILogger<OneWireWorkSpooler> logger, Publi
                 resultJson = ReadDocumentResult(item, resultJson);
             else if (item.CapabilityKey.StartsWith("publisher.", StringComparison.OrdinalIgnoreCase))
                 resultJson = ReadPeerFileResult(item, resultJson);
+            if (item.CapabilityKey is "publisher.screen.capture" or "publisher.screen.record" &&
+                item.DocumentBytes == null && item.DocumentTransferId == null)
+            {
+                Fail(item.Id, "PublisherStudio did not return verifiable screen evidence. Select a source and approve a fresh capture.");
+                ExternalResultApplied?.Invoke(item.Id);
+                return;
+            }
             if (item.ApprovedDocumentKind != null && item.DocumentBytes is null)
             {
                 if (item.DocumentTransferId is null)
@@ -958,11 +970,31 @@ public sealed class OneWireWorkSpooler(ILogger<OneWireWorkSpooler> logger, Publi
                 return value;
             }
             var encoded = Take("documentBytes");
+            // Screen evidence predates document transfers. Keep its original result contract for older readers.
+            string? captureExtension = null;
+            if (item.CapabilityKey is "publisher.screen.capture" or "publisher.screen.record" &&
+                Take("dataUrl") is { } data && encoded is null)
+            {
+                var type = Take("mimeType")?.Split(';')[0].Trim().ToLowerInvariant();
+                captureExtension = (item.CapabilityKey, type) switch
+                {
+                    ("publisher.screen.capture", "image/png") => "png",
+                    ("publisher.screen.capture", "image/jpeg") => "jpg",
+                    ("publisher.screen.record", "video/webm") => "webm",
+                    ("publisher.screen.record", "video/mp4") => "mp4",
+                    _ => throw new InvalidDataException("Unexpected screen capture type.")
+                };
+                var marker = data.IndexOf(";base64,", StringComparison.OrdinalIgnoreCase);
+                if (marker < 1 || !data.StartsWith("data:" + type + ";", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("The selected source did not return matching encoded media.");
+                encoded = data[(marker + 8)..];
+                if (encoded.Length == 0) throw new InvalidDataException("The screen capture is empty.");
+            }
             var transferKey = result.Select(property => property.Key).FirstOrDefault(key => string.Equals(key, "transfer", StringComparison.OrdinalIgnoreCase));
             var transfer = transferKey is null ? null : result[transferKey] as JsonObject;
             if (string.IsNullOrEmpty(encoded) && transfer is null)
                 return resultJson;
-            var kind = (Take("kind") ?? string.Empty).Trim().ToLowerInvariant();
+            var kind = captureExtension ?? (Take("kind") ?? string.Empty).Trim().ToLowerInvariant();
             var mimeType = (Take("mimeType") ?? string.Empty).Split(';')[0].Trim().ToLowerInvariant();
             var fileName = Path.GetFileName(Take("fileName") ?? string.Empty);
             foreach (var invalid in Path.GetInvalidFileNameChars())

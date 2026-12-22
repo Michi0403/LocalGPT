@@ -8,6 +8,7 @@
 @using Microsoft.AspNetCore.WebUtilities
 @using Microsoft.JSInterop
 @using System.Text.Json
+@inject ChatDeliveryService MediaDelivery
 @inject CouncilRuntimeService CouncilRuntime
 @inject ICustomVersion ReleaseInfo
 @inject ILocalGptRuntimePolicyDataService RuntimePolicy
@@ -95,7 +96,7 @@
                       IconCssClass="oi oi-sparkles"
                       Click="ToggleAsciiFunModeAsync" />
         </div>
-        <UploadProcessingAdvisor ChatRequested="SubmitUploadRecommendationToChatAsync" CouncilRequested="SubmitUploadRecommendationToCouncilAsync" />
+        <UploadProcessingAdvisor @ref="mediaAdvisor" StoryRequested="ReviewOcrStory" ChatRequested="SubmitUploadRecommendationToChatAsync" CouncilRequested="SubmitUploadRecommendationToCouncilAsync" />
         <details data-companion="chat-configuration" class="chat-configuration-ribbon" data-testid="chat-configuration-ribbon">
             <summary title="Open provider, council, memory, project and architecture controls without taking space from the conversation." @onclick="OnChatConfigurationSummaryClickedAsync">
                 <span>Chat configuration</span>
@@ -892,7 +893,14 @@
             Running="@(ActiveLiveCouncilSession?.IsRunning == true)" Refresh="RefreshHumanCollaborationAsync" />
         @if (ActiveConversationId is Guid conversationId)
         {
-            <ChatOfficeDownloads @key="conversationId" ConversationId="conversationId"
+            @if (mediaConversation == conversationId)
+            {
+                @foreach (var source in turnMedia)
+                {
+                    <BrowserMediaTab @key="source" Upload="@source" />
+                }
+            }
+            <ChatOfficeDownloads @key="conversationId" ConversationId="conversationId" ReviewMedia="ReviewCapturedMediaAsync"
                                  OnReturned="@(() => fileDelivery?.ReloadAsync() ?? Task.CompletedTask)" />
         }
         @if (InlineChatRequests.Count > 0)

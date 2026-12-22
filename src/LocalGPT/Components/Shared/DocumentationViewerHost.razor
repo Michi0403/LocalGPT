@@ -26,7 +26,7 @@
             <header>
                 <h2 id="localgpt-documentation-viewer-title">@Viewer.State.Title</h2>
                 <div>
-                    <a href="@Viewer.State.Url" target="_blank" rel="noopener noreferrer" data-enhance-nav="false">Open in browser tab</a>
+                    <BrowserMediaTab Url="@Viewer.State.Url" Label="Open in browser tab" />
                     <DxButton data-documentation-viewer-close aria-label="Close documentation viewer" Click="Close">Close</DxButton>
                 </div>
             </header>

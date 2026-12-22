@@ -209,6 +209,12 @@ public sealed class OneWireOperationExecutor(
                     ModelName = GetString(parameters, "modelName", string.Empty),
                     MaximumOutputTokens = GetInt(parameters, "maximumOutputTokens", 1600)
                 };
+                if (string.IsNullOrWhiteSpace(request.ModelName))
+                {
+                    var capability = await scope.ServiceProvider.GetRequiredService<IWorkspaceVisionOcrService>()
+                        .GetCapabilityAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+                    if (capability.Available) request.ModelName = capability.ModelName;
+                }
                 var ocrResult = await ocr.RecognizeAsync(request, cancellationToken).ConfigureAwait(false);
                 return JsonSerializer.Serialize(ocrResult, codec.JsonOptions);
             }

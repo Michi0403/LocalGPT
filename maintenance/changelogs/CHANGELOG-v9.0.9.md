@@ -4,6 +4,9 @@ This cycle carries forward the browser setup guide, Council fusion and Art Schoo
 
 ## Delivery and recovery
 
+- Local OCR honors explicit Ollama model tags during both availability checks and recognition. If that size is missing, the check explains why. Image reviews use the configured context setting and show the active model with a stop button.
+- Open PDF and media previews in a separate browser tab. Saved document links work after a restart even before reopening the chat. Ask a paired PublisherStudio for a selected frame or clip, review returned media with local models and send reviewed text to Edit Story. The browser owns source selection. The new tab action needs no Office file API.
+
 - Chat now separates successful model steps from verified downloads. Select required formats or review a reply and print locally to PDF. PublisherStudio requests retain both approvals and return a download and PDF preview to Chat.
 - The delivery checklist separates browser and server work. Choose a publication in a multi-tab session, inspect the inserted object and recover existing files from compatible receivers without repeating the write.
 - The delivery steward checks the actual output, takes missing results to the recovery curator and keeps uncertain writes out of automatic retries. Compare available models with local NUTS results. The calendar can postpone unfinished work for a new time after review.

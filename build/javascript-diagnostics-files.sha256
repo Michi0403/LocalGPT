@@ -11,7 +11,7 @@ a1de67c032fde42e136695efab57cdd2dc24d01bd34f51a5d907e5c0cb86295a  src/LocalGPT/w
 4b77ee3ff6888e7fe790d34ba257ae94bdbf4723ce5aba37d9782d1d97780e60  src/LocalGPT/wwwroot/js/localgpt-bounded-number-editor.js
 45ba736b2eff3101ee3697786cf7ba0c4261270a822a99a6156dca6082b4dd1b  src/LocalGPT/wwwroot/js/localgpt-chat-ui.js
 7983b27c138910b08e216aa8eebf0fa975a3db97865c650c24bd80bf98cbbef5  src/LocalGPT/wwwroot/js/localgpt-companion.js
-a8876a919beb646a4fb786b35b0026318b9aa28c02524f50d5e67c5e182a65eb  src/LocalGPT/wwwroot/js/localgpt-context-menu.js
+7c6d950de8a1b003eb9da78c837c89d828573079e293c2cb69f5dee810537206  src/LocalGPT/wwwroot/js/localgpt-context-menu.js
 c81545a217f5decbad6a69ef396bcf73b3706fb9aee4a550856f4d10b4a13cc7  src/LocalGPT/wwwroot/js/localgpt-e2e.js
 9d0051d46172ffc8cbee194520e081556ef11b50e825a74380bdb0eeea9d2e4d  src/LocalGPT/wwwroot/js/localgpt-game-console.js
 421dce073cdd31c5bd8692c25091c27487edaa4787020c65b9a224fcae2190e4  src/LocalGPT/wwwroot/js/localgpt-game-studio.js

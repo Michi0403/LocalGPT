@@ -16,8 +16,6 @@ using DevExpress.Blazor;
 using DevExpress.Blazor.Office;
 using DevExpress.Blazor.RichEdit;
 using DevExpress.Blazor.PivotTable;
-using DevExpress.Blazor.PdfViewer;
-using DevExpress.Blazor.Reporting.Models;
 using LocalGPT.Interfaces;
 using Microsoft.Extensions.Options;
 using DevExpress.AIIntegration.Blazor.Chat;

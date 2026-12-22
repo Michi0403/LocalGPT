@@ -54,12 +54,25 @@ public sealed class UploadProcessingRecommendationService(
                     || capability.StartsWith("localgpt.vision.", StringComparison.OrdinalIgnoreCase)
                     || capability.StartsWith("vision.", StringComparison.OrdinalIgnoreCase)
                     || capability.EndsWith(".ocr", StringComparison.OrdinalIgnoreCase))).ToList();
+            var family = processingCapabilities.MediaFamily(gate.Files);
+            if (family is "video" or "audio" or "pdf")
+            {
+                var function = family switch
+                {
+                    "pdf" => "publisher.screen.capture.request",
+                    "video" => "publisher.screen.record.request",
+                    _ => "localai.audio.transcribe.workspace"
+                };
+                compatibleTeams = compatibleTeams.Where(team =>
+                    team.PreferredCapabilities.Contains(function, StringComparer.OrdinalIgnoreCase) &&
+                    !team.WorkflowSteps.Any(step => step.IsEnabled && step.RequiresVerifiedWorkspaceFileRead)).ToList();
+            }
             var teamCandidates = RankTeams(gate, compatibleTeams);
             var fallback = BuildFallback(request, gate, relevantKnowledge, teamCandidates, processingRoutes);
             // An image's bytes and SHA-256 do not provide visual semantics. Without an
             // explicit OCR/vision result, a text-only advisor must not invent image context
             // or recommend an unrelated game/source Council workflow from keyword matches.
-            if (imageOnly)
+            if (imageOnly || family.Length > 0)
                 return await PersistAsync(fallback, cancellationToken).ConfigureAwait(false);
 
             try
@@ -265,7 +278,15 @@ public sealed class UploadProcessingRecommendationService(
                     || capability.StartsWith("localgpt.vision.", StringComparison.OrdinalIgnoreCase)
                     || capability.StartsWith("vision.", StringComparison.OrdinalIgnoreCase)
                     || capability.EndsWith(".ocr", StringComparison.OrdinalIgnoreCase))) : null;
-            var team = imageOnly ? imageTeam : workspaceCurationTeam ?? repositoryTeam
+            var family = processingCapabilities.MediaFamily(gate.Files);
+            var team = family.Length > 0
+                ? teamCandidates.FirstOrDefault(candidate => candidate.PreferredCapabilities.Contains(family switch
+                {
+                    "video" => "publisher.screen.record.request",
+                    "audio" => "localai.audio.generate",
+                    _ => "localgpt.vision.ocr"
+                })) ?? (imageOnly ? imageTeam : teamCandidates.FirstOrDefault())
+                : imageOnly ? imageTeam : workspaceCurationTeam ?? repositoryTeam
                 ?? teamCandidates.FirstOrDefault(item => string.Equals(item.Key, "general", StringComparison.OrdinalIgnoreCase))
                 ?? teamCandidates.FirstOrDefault();
             var domains = gate.Domains.Count > 0 ? string.Join(", ", gate.Domains) : "unclassified material";
@@ -285,6 +306,12 @@ public sealed class UploadProcessingRecommendationService(
                     ? "Resolve the quarantine rejection reasons before any processing or promotion."
                     : repositoryDetected
                         ? "Review and promote the repository into its canonical LocalGPT project structure. Promotion records a source snapshot, compares it with the previous revision, and stages source/delta Knowledge plus repository regex candidates for explicit review before they can become trusted runtime knowledge."
+                        : family == "pdf"
+                            ? "Open the PDF in a separate tab. Capture one page at a time, compare the draft with each page and review the formatted Story."
+                        : family == "video"
+                            ? "Choose frame review, editing or audio transcription. Verify the stream and tools before choosing a model."
+                        : family == "audio"
+                            ? "Choose transcription or editing. Check the installed speech tools and review the result before delivery."
                         : imageOnly
                             ? "The upload contains image evidence, not extracted source. Check verified local vision/OCR capabilities, then explicitly choose image inspection, OCR, or a separate image-generation/editing operation."
                             : "Review the quarantined files against the listed evidence and approved knowledge, then choose whether to process them in solo Chat or with the suggested Council team before promotion.",
@@ -480,11 +507,14 @@ public sealed class UploadProcessingRecommendationService(
             var repositoryInstruction = gate.Repositories.Count == 0
                 ? string.Empty
                 : " The upload contains a recognized source repository; preserve its repository root, compare the promoted canonical revision with its previous revision, and keep generated Knowledge/regex evidence review-required.";
-            var imageInstruction = gate.Files.Count > 0 && gate.Files.All(file =>
-                new[] { ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff" }
-                    .Contains(Path.GetExtension(file.RelativePath), StringComparer.OrdinalIgnoreCase))
-                ? " These are images, not source files. Do not run source-code inventory. Probe localgpt.vision.ocr.capability, and only offer OCR if its runtime/model are available. localgpt.vision.ocr.workspace is an explicit bounded image operation; no claim of visual inspection or generation without actual evidence."
-                : string.Empty;
+            var imageInstruction = processingCapabilities.MediaFamily(gate.Files) switch
+            {
+                "image" => " Use the localgpt.vision.ocr.capability probe and localgpt.vision.ocr.workspace only for requested inspection. Compare formatted text against the source before Story delivery.",
+                "pdf" => " Open the selected PDF in a new tab. Ask for the specific pages and user-approved capture. Compare each page with its transcript and check the returned Word Story.",
+                "video" => " Determine the requested clip task. Inspect streams before choosing between visual frame review, media editing and an explicitly requested audio transcript. Never infer visuals from speech.",
+                "audio" => " For requested transcription verify an installed speech model and use localai.audio.transcribe.workspace. For editing check PublisherStudio media capabilities.",
+                _ => string.Empty
+            };
             return $"{goal}. Use quarantined workspace '{gate.WorkspaceName}'. Start from the reviewed evidence and approved knowledge.{repositoryInstruction}{imageInstruction} Do not promote, execute, build, install, publish, network, or write outside the bounded workspace without the corresponding explicit user approval.";
         }
         catch (Exception ex)

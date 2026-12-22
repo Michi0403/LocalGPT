@@ -1,0 +1,64 @@
+@inject ChatDeliveryService Delivery
+@inject IJSRuntime JS
+@inject ILogger<BrowserMediaTab> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+@implements IAsyncDisposable
+@* razor-structural-renderer: Native tab navigation must remain in the original browser gesture. *@
+@if (Upload is { } source && Delivery.MediaType(source) is not null)
+{
+    @if (blobUrl is null)
+    {
+        <DxButton Enabled="@(!busy)" Text="@($"Prepare {source.Name} for preview")" Click="PrepareAsync" RenderStyleMode="ButtonRenderStyleMode.Text" />
+        @if (failed) { <span role="alert">Cannot prepare this attachment. Open the original in your browser.</span> }
+    }
+    else
+    {
+        <a href="@blobUrl" target="_blank" rel="noopener noreferrer" data-enhance-nav="false">Open @source.Name in new tab</a>
+    }
+}
+else if (Delivery.IsLocalTab(Url))
+{
+    <a class="me-2" href="@Url" target="_blank" rel="noopener noreferrer" data-enhance-nav="false" data-companion="chat-download">@Label</a>
+}
+
+@code {
+    /// <summary>Verified same-origin documentation, media or document URL.</summary>
+    [Parameter] public string Url { get; set; } = "";
+    /// <summary>Action text shown at the point of use.</summary>
+    [Parameter] public string Label { get; set; } = "Open in browser tab";
+
+    /// <summary>An attachment from the current user turn. Create a local URL only on demand.</summary>
+    [Parameter] public ChatUploadWorkspaceInputFile? Upload { get; set; }
+    private string? blobUrl;
+    private bool busy, failed, disposed;
+
+    private async Task PrepareAsync()
+    {
+        if (busy || Upload is not { } source || Delivery.MediaType(source) is not string type) return;
+        busy = true;
+        try
+        {
+            using var stream = new DotNetStreamReference(new MemoryStream(source.Data.ToArray(), writable: false));
+            var url = await JS.InvokeAsync<string>("localGptMediaTab.prepare", stream, type);
+            if (disposed) await JS.InvokeVoidAsync("URL.revokeObjectURL", url);
+            else blobUrl = url;
+        }
+        catch (Exception ex)
+        {
+            failed = true;
+            Logger.LogWarning("Cannot preview attachment ({Reason}).", ex.GetType().Name);
+        }
+        finally { busy = false; }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        if (blobUrl is null) return;
+        try { await JS.InvokeVoidAsync("URL.revokeObjectURL", blobUrl); }
+        catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or ObjectDisposedException)
+        { Logger.LogDebug("The attachment tab disconnected."); }
+    }
+}

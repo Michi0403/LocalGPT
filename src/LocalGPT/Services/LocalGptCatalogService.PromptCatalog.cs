@@ -2,7 +2,6 @@ using DevExpress.Blazor;
 using System.Collections.Frozen;
 using DevExpress.ClipboardSource.SpreadsheetML;
 using DevExpress.CodeParser;
-using DevExpress.XtraRichEdit.Import.Html;
 using LocalGPT.BusinessObjects;
 using LocalGPT.Interfaces;
 using System.Net;

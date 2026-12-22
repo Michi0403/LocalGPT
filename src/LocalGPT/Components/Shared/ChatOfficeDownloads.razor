@@ -7,14 +7,42 @@
 @inject IComponentActivityService ComponentActivity
 @implements IDisposable
 
-@if (documents.Count > 0 || outstanding.Count > 0 || editor != null)
+@if (ConversationId != Guid.Empty)
 {
     <div class="razor-component-boundary">
         <DxFormLayout CssClass="razor-component-layout-owner ChatOfficeDownloads">
             <DxFormLayoutItem ColSpanMd="12">
                 <Template Context="officeDownloadContext">
                     <div aria-label="PublisherStudio files">
-                        <strong>PublisherStudio files</strong>
+                        <details class="p-2" data-companion="chat-ocr">
+                            <summary>Capture a tab with PublisherStudio</summary>
+                            <p>Open the PDF or media in a new tab. Fit one page or pause on a frame. Return here to request a capture.
+                            Choose the source tab in PublisherStudio after approval. Review each result before using it.</p>
+                            <DxCheckBox @bind-Checked="recording" @bind-Checked:after="UpdatePeers" Enabled="@(!requesting)">Record a short clip instead of a still</DxCheckBox>
+                            @if (recording)
+                            {
+                                <span>Seconds</span>
+                                <DxSpinEdit @bind-Value="seconds" MinValue="1" MaxValue="15" />
+                                <DxCheckBox @bind-Checked="audio">Include audio if shared</DxCheckBox>
+                            }
+                            <DxComboBox Data="@peers" @bind-Value="peer" NullText="Select a paired PublisherStudio" />
+                            <DxButton Text="Refresh connections" Click="UpdatePeers" RenderStyleMode="ButtonRenderStyleMode.Text" />
+                            <DxButton Text="Request capture approval" Click="RequestCaptureAsync" Enabled="@(!requesting && peers.Contains(peer))" />
+                            @if (peers.Length == 0) { <p>Connect PublisherStudio over 1-Wire and enable screen capture or recording.</p> }
+                            @if (captureNote.Length > 0)
+                            {
+                                <p role="status">@captureNote</p>
+                                <DxButton Text="Review approvals here" data-delivery-approvals="" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                            }
+                        </details>
+                        @if (documents.Count > 0 || captures.Count > 0 || outstanding.Count > 0 || editor != null)
+                        {
+                            <strong>PublisherStudio files</strong>
+                        }
+                        @foreach (var order in captures)
+                        {
+                            <p role="status">@order.CapabilityKey · @order.Request.TargetPeerId · @order.Status</p>
+                        }
                         @if (editor != null)
                         {
                             <p role="status">@editor.Request.TargetPeerId · @editor.UpdatedUtc.ToLocalTime().ToString("g") · @Delivery.EditorStatus(editor)</p>
@@ -51,29 +79,11 @@
                                         var mediaUrl = $"/api/onewire/work/{document.Id:D}/media";
                                         var mediaLabel = document.DocumentFileName ?? document.DocumentKind;
                                     }
-                                    @if (document.SupportsPdfPreview)
+                                    @if (document.SupportsPdfPreview || document.SupportsImagePreview || document.SupportsVideoPreview || document.SupportsAudioPreview)
                                     {
-                                        <DxButton Text="@(previewId == document.Id ? "Close PDF preview" : "Preview PDF")"
-                                                  Click="@(() => previewId = previewId == document.Id ? null : document.Id)"
-                                                  RenderStyleMode="ButtonRenderStyleMode.Text" />
-                                        @if (previewId == document.Id)
-                                        {
-                                            <div style="width:100%;max-height:min(68vh,52rem)">
-                                                <ErrorBoundary @key="document.Id">
-                                                    <ChildContent>
-                                                        <div style="width:100%;height:min(68vh,52rem)">
-                                                            <DxPdfViewer DocumentContent="@document.DocumentBytes" DocumentName="PublisherStudio.pdf"
-                                                                         CssClass="w-100 h-100" />
-                                                        </div>
-                                                    </ChildContent>
-                                                    <ErrorContent Context="previewError">
-                                                        <p>The preview is unavailable. Use the PDF download below.</p>
-                                                    </ErrorContent>
-                                                </ErrorBoundary>
-                                            </div>
-                                        }
+                                        <BrowserMediaTab Url="@mediaUrl" Label="@(document.SupportsPdfPreview ? "Preview PDF in new tab" : "Open media in new tab")" />
                                     }
-                                    else if (document.SupportsImagePreview)
+                                    @if (document.SupportsImagePreview)
                                     {
                                         <img src="@mediaUrl" alt="@mediaLabel" loading="lazy" style="display:block;max-width:100%;max-height:70vh;" />
                                     }
@@ -84,6 +94,10 @@
                                     else if (document.SupportsAudioPreview)
                                     {
                                         <audio src="@mediaUrl" aria-label="@mediaLabel" controls preload="none"></audio>
+                                    }
+                                    @if ((document.SupportsImagePreview || document.SupportsVideoPreview || document.SupportsAudioPreview) && ReviewMedia.HasDelegate)
+                                    {
+                                        <DxButton Text="Review with models" Enabled="@(!busyReview)" Click="@(() => OpenReviewAsync(document))" RenderStyleMode="ButtonRenderStyleMode.Outline" />
                                     }
                                     <a data-companion="chat-download" href="@($"/api/onewire/work/{document.Id:D}/document")">
                                         @(document.DocumentKind switch
@@ -121,7 +135,46 @@
     /// <summary>Reconcile the current delivery journal when a file arrives.</summary>
     [Parameter] public EventCallback OnReturned { get; set; }
 
-    private Guid? previewId;
+    /// <summary>Send selected evidence through the same review path as a chat upload.</summary>
+    [Parameter] public EventCallback<OneWireWorkItem> ReviewMedia { get; set; }
+    private bool recording, requesting, audio;
+    private int seconds = 5;
+    private string[] peers = [];
+    private string peer = "", captureNote = "";
+    private void UpdatePeers()
+    {
+        peers = Delivery.CapturePeers(recording);
+        if (!peers.Contains(peer)) peer = peers.Length == 1 ? peers[0] : "";
+    }
+
+    private async Task RequestCaptureAsync()
+    {
+        if (requesting || !peers.Contains(peer)) return;
+        requesting = true;
+        try { captureNote = await Delivery.CaptureAsync(ConversationId, peer, recording, audio, seconds, lifetime.Token); }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Cannot request tab capture ({Reason}).", ex.GetType().Name);
+            captureNote = "Check your pending approvals and connection before requesting another capture.";
+        }
+        finally { requesting = false; }
+    }
+
+    private bool busyReview;
+    private async Task OpenReviewAsync(OneWireWorkItem document)
+    {
+        if (busyReview || document.DocumentConversationId != ConversationId) return;
+        busyReview = true;
+        try { await ReviewMedia.InvokeAsync(document); }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Cannot review received media ({Reason}).", ex.GetType().Name);
+            Notifier.ShowWarning(nameof(ChatOfficeDownloads), "Check the upload size and workspace availability. Your download is still available.", "Media review");
+        }
+        finally { busyReview = false; }
+    }
     private Guid checkedId;
     private bool checking;
     private string recovery = "";
@@ -142,13 +195,14 @@
     }
 
     private OneWireWorkItem? editor;
-    private IReadOnlyList<OneWireWorkItem> documents = [], outstanding = [];
+    private IReadOnlyList<OneWireWorkItem> documents = [], outstanding = [], captures = [];
     private readonly CancellationTokenSource lifetime = new();
 
     /// <summary>Subscribes to Office work results for this component's lifetime.</summary>
     protected override void OnInitialized()
     {
         Logger.LogDebug("Subscribing chat to PublisherStudio document delivery.");
+        UpdatePeers();
         WorkSpooler.DocumentAvailable += OnDocumentAvailable;
         WorkSpooler.ExternalResultApplied += OnWorkResult;
     }
@@ -163,6 +217,8 @@
             .Where(item => item.DocumentConversationId == ConversationId &&
                            item.Status == OneWireWorkStatus.Completed && item.DocumentBytes is { Length: > 0 } && (item.DocumentKind != "pdf" || item.SupportsPdfPreview))
             .ToArray();
+        captures = orders.Where(item => item.CapabilityKey is "publisher.screen.capture" or "publisher.screen.record" &&
+            !documents.Contains(item)).ToArray();
         outstanding = orders.Where(item => item.CapabilityKey == ChatDeliveryService.Capability &&
             !documents.Contains(item)).ToArray();
     }

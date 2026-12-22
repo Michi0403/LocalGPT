@@ -25,6 +25,32 @@ public sealed class LocalVisionOcrService(
     /// </summary>
     private readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
+    /// <inheritdoc />
+    public string? SelectInstalledModel(IEnumerable<string?> names, string requested)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(requested)) return null;
+            requested = requested.Trim();
+            var family = requested.LastIndexOf(':') <= requested.LastIndexOf('/');
+            string? fallback = null;
+            foreach (var name in names)
+            {
+                if (string.IsNullOrWhiteSpace(name)) continue;
+                if (name.Equals(requested, StringComparison.OrdinalIgnoreCase)) return name;
+                if (family && name.StartsWith(requested + ":", StringComparison.OrdinalIgnoreCase) &&
+                    (fallback is null || name.Equals(requested + ":latest", StringComparison.OrdinalIgnoreCase)))
+                    fallback = name;
+            }
+            return fallback;
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Reading available OCR model names failed.");
+            throw;
+        }
+    }
+
     /// <summary>Recognizes visible text in the supplied browser-rendered image.</summary>
     /// <param name="request">Request containing the caller-supplied values that control this operation.</param>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
@@ -48,6 +74,7 @@ public sealed class LocalVisionOcrService(
             var minimumOutputTokens = Math.Max(1, runtimePolicy.GetInt("LocalVisionMinimumOutputTokens"));
             var maximumOutputTokens = Math.Max(minimumOutputTokens, runtimePolicy.GetInt("LocalVisionMaximumOutputTokens"));
             var requestedOutputTokens = request.MaximumOutputTokens <= 0 ? maximumOutputTokens : request.MaximumOutputTokens;
+            var contextTokens = runtimePolicy.GetInt("DefaultContextTokens");
             var payload = new OllamaChatRequest
             {
                 Model = provider.ModelName,
@@ -66,6 +93,7 @@ public sealed class LocalVisionOcrService(
                 ],
                 Options = new OllamaRequestOptions
                 {
+                    NumCtx = contextTokens > 0 ? contextTokens : null,
                     NumPredict = Math.Clamp(requestedOutputTokens, minimumOutputTokens, maximumOutputTokens),
                     Temperature = 0
                 }
@@ -154,10 +182,7 @@ public sealed class LocalVisionOcrService(
                     using var response = await probe.GetAsync("api/tags", cancellationToken).ConfigureAwait(false);
                     if (!response.IsSuccessStatusCode) continue;
                     var tags = await response.Content.ReadFromJsonAsync<OllamaTagsResponse>(JsonOptions, cancellationToken).ConfigureAwait(false);
-                    var installed = tags?.Models.Select(model => model.Name ?? model.Model)
-                        .FirstOrDefault(name => !string.IsNullOrWhiteSpace(name) &&
-                            (string.Equals(name, requested, StringComparison.OrdinalIgnoreCase) ||
-                             (!requested.Contains(':') && name.StartsWith(requested + ":", StringComparison.OrdinalIgnoreCase))));
+                    var installed = SelectInstalledModel(tags?.Models.Select(model => model.Name ?? model.Model) ?? [], requested);
                     if (string.IsNullOrWhiteSpace(installed)) continue;
                     return new OllamaCoreOptions
                     {

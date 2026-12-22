@@ -186,7 +186,7 @@ public sealed class WorkspaceVisionOcrService(
                 return Unavailable(requestedModel, $"Ollama at {host} did not return its installed model list.", host, versionText);
             using var tagsDocument = JsonDocument.Parse(await tagsResponse.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
             var installedModels = ReadInstalledModelNames(tagsDocument.RootElement);
-            var installed = installedModels.FirstOrDefault(model => ModelMatches(model, requestedModel));
+            var installed = ocr.SelectInstalledModel(installedModels, requestedModel);
             if (string.IsNullOrWhiteSpace(installed))
                 return new LocalVisionOcrCapability
                 {
@@ -294,26 +294,6 @@ public sealed class WorkspaceVisionOcrService(
     }
 
     /// <summary>
-    /// Performs model matches as part of the workspace vision OCR service workflow, applying the service's runtime policy, state management, and diagnostics as required.
-    /// </summary>
-    /// <param name="installed">Installed value supplied to the workspace vision OCR operation and used when producing its result.</param>
-    /// <param name="requested">Requested value supplied to the workspace vision OCR operation and used when producing its result.</param>
-    /// <returns>A value indicating whether the requested condition or operation succeeded.</returns>
-    private bool ModelMatches(string installed, string requested)
-    {
-        try
-        {
-            return string.Equals(installed, requested, StringComparison.OrdinalIgnoreCase)
-                   || string.Equals(RemoveModelTag(installed), RemoveModelTag(requested), StringComparison.OrdinalIgnoreCase);
-        }
-        catch (Exception exception)
-        {
-            logger.LogError(exception, "Comparing OCR model identities failed.");
-            throw;
-        }
-    }
-
-    /// <summary>
     /// Removes model tag as part of the workspace vision OCR service workflow, applying the service's runtime policy, state management, and diagnostics as required.
     /// </summary>
     /// <param name="modelName">Model name value supplied to the workspace vision OCR operation and used when producing its result.</param>
@@ -323,7 +303,7 @@ public sealed class WorkspaceVisionOcrService(
         try
         {
             var separator = modelName.LastIndexOf(':');
-            return separator > 0 ? modelName[..separator] : modelName;
+            return separator > modelName.LastIndexOf('/') ? modelName[..separator] : modelName;
         }
         catch (Exception exception)
         {

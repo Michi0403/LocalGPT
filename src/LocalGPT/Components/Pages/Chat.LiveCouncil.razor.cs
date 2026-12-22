@@ -15,8 +15,6 @@ using DevExpress.Blazor;
 using DevExpress.Blazor.Office;
 using DevExpress.Blazor.RichEdit;
 using DevExpress.Blazor.PivotTable;
-using DevExpress.Blazor.PdfViewer;
-using DevExpress.Blazor.Reporting.Models;
 using LocalGPT.Interfaces;
 using Microsoft.Extensions.Options;
 using DevExpress.AIIntegration.Blazor.Chat;
@@ -806,6 +804,7 @@ namespace LocalGPT.Components.Pages
                     workspaceInputs,
                     componentLifetimeToken,
                     conversationId).ConfigureAwait(false);
+                if (ActiveConversationId == conversationId) RememberMedia(conversationId, workspaceInputs);
                 deliveredContent = $"{normalizedContent}\n\n{CouncilText.BuildUploadWorkspaceSystemPrompt(uploadWorkspace, Logger)}";
             }
 

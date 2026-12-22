@@ -1,4 +1,3 @@
-using DevExpress.XtraRichEdit.Import.Html;
 using LocalGPT.BusinessObjects;
 using LocalGPT.Interfaces;
 using Microsoft.Data.Sqlite;

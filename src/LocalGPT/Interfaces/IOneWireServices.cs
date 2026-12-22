@@ -199,6 +199,12 @@ public interface IOneWireRuntimeSecurityService
 /// </summary>
 public interface ILocalVisionOcrService
 {
+    /// <summary>Finds an installed OCR model without substituting a different requested variant.</summary>
+    /// <param name="names">Model names advertised by one configured host.</param>
+    /// <param name="requested">Model family or exact tagged name selected for this review.</param>
+    /// <returns>The installed name, or null when the variant is unavailable.</returns>
+    string? SelectInstalledModel(IEnumerable<string?> names, string requested);
+
     /// <summary>
     /// Performs recognize as part of the local vision OCR service workflow, applying the service's runtime policy, state management, and diagnostics as required.
     /// </summary>
@@ -398,6 +404,10 @@ public interface IOneWireWorkSpooler
     /// <param name="id">Identifier of the resource to use for this operation.</param>
     /// <returns>The one wire work item produced by the operation.</returns>
     OneWireWorkItem? Get(Guid id);
+    /// <summary>Resolves a local download even before its conversation is opened after restart.</summary>
+    /// <param name="id">Original work item identifier.</param>
+    /// <returns>The live item or its matching verified return when retained.</returns>
+    OneWireWorkItem? GetDownload(Guid id);
     /// <summary>
     /// Performs mark running for <see cref="IOneWireWorkSpooler"/>, keeping the operation consistent with the state and invariants of the surrounding one wire work spooler workflow.
     /// </summary>

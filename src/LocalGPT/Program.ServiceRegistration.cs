@@ -4,7 +4,6 @@ using DevExpress.AIIntegration.Blazor.Chat;
 using DevExpress.AIIntegration.Chat;
 using DevExpress.CodeParser;
 using DevExpress.DataProcessing.InMemoryDataProcessor;
-using DevExpress.XtraCharts;
 using LocalGPT.BusinessObjects;
 using LocalGPT.BusinessObjects.EFCore;
 using LocalGPT.Components;

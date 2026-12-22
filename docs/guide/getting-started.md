@@ -185,5 +185,14 @@ A downloaded creature contains only its appearance. A reviewed text report conta
 
 1. Open the main publication and choose a page. In Chat, choose **Check open publications**. If an approval appears, review the receiver and the read-only request. Select the destination by title, page and tab.
 2. Review the content and format. The delivery card reports which renderer the connected version advertises. Keep older PublisherStudio tabs visible for a PDF. Newer receivers can use a server renderer while the main publication still owns the editable object.
-3. Approve the exact order in LocalGPT and in PublisherStudio. **Preview PDF** and **Download PDF** become available when the file arrives. Check the publication again to compare the returned object and page with the actual layout.
+3. Approve the exact order in LocalGPT and in PublisherStudio. **Preview PDF in new tab** and **Download PDF** become available when the file arrives. Check the publication again to compare the returned object and page with the actual layout.
 4. After disconnection, reconnect to the same peer. **Recover existing file** requests a receipt without inserting another object. Older receivers may only return a receipt. Check the original page before issuing another order. LocalGPT keeps verified documents protected with the chat in its local profile.
+
+### From a page or frame to Edit Story
+
+1. Open a returned PDF or media file in a new browser tab. For a supported attachment from the current message, select **Prepare** first. Fit the page in the viewer or pause on the frame you want.
+2. In the same chat, expand **Capture a tab with PublisherStudio**. Choose the paired app and request one still. To review movement, request a clip instead. Audio is optional. Review both approval prompts and select just the intended tab in the browser picker. Anything visible there can appear in the capture.
+3. Choose **Review with models** on the returned file. This creates a quarantined workspace. For a still, check the installed vision model, read the text or describe the frame, and correct the draft. Choose **Compare image and format Story** for a second pass. Review uncertain words against the visible page. For video, choose editing, frame review or transcription of an available audio track.
+4. Choose **Review for Edit Story**. Additional reviewed pages append to the open formatted Word draft. Check page order, select the publication and approve the Word document. PublisherStudio 5.3.8 can apply headings, emphasis and lists. Check the returned DOCX and the new Story in the main publication. Tables, exact typography and page geometry require manual review.
+
+You can also start in PublisherStudio 5.3.8. In Picture Studio, choose **Tab or screen** to add a still as a layer. Review the visible canvas before requesting local OCR. Choose **Add reviewed Story to publication**, then finish or close Picture Studio to edit the text. Keep the original file for comparison.

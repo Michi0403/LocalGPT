@@ -12,6 +12,10 @@
     {
         continue;
     }
+    @if (item.SupportsImagePreview || item.SupportsVideoPreview || item.SupportsAudioPreview)
+    {
+        <BrowserMediaTab Url="@item.DownloadUrl" Label="Open media in new tab" />
+    }
     <details data-companion="chat-download" class="localgpt-artifact-preview" @key="item.ArtifactId"
              open="@(ExpandMedia && (item.SupportsImagePreview || item.SupportsVideoPreview || item.SupportsAudioPreview))">
         <summary>Preview @item.FileName</summary>

@@ -1142,7 +1142,7 @@ public sealed class PublisherInteractionDxSupport(
                 peer.PeerId, capability, payload, OneWireExecutionMode.SequentialSpool,
                 organicSupport.GetString(request.Parameters, "workOrderKey", $"{capabilityKey}:{Guid.NewGuid():N}"),
                 null, request.UserConfirmed, payload.GetRawText());
-            var work = spooler.Enqueue(envelope);
+            var work = spooler.Enqueue(envelope, request.ConversationId);
             if (!await connections.SendAsync(peer.PeerId, envelope, cancellationToken).ConfigureAwait(false))
             {
                 spooler.Fail(work.Id, "PublisherStudio disconnected before the request was sent.");

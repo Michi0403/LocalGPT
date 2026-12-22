@@ -141,7 +141,7 @@ public sealed class OneWireController(
     {
         if (!transportSecurityPolicy.IsLoopback(HttpContext.Connection.RemoteIpAddress))
             return NotFound();
-        if (work.Get(id) is not { Status: OneWireWorkStatus.Completed, DocumentBytes: { Length: > 0 } bytes } item ||
+        if (work.GetDownload(id) is not { Status: OneWireWorkStatus.Completed, DocumentBytes: { Length: > 0 } bytes } item ||
             (item.DocumentKind == "pdf" && !item.SupportsPdfPreview))
             return NotFound();
 
@@ -173,12 +173,13 @@ public sealed class OneWireController(
     public IActionResult WorkMedia(Guid id)
     {
         if (!transportSecurityPolicy.IsLoopback(HttpContext.Connection.RemoteIpAddress) ||
-            work.Get(id) is not { Status: OneWireWorkStatus.Completed, DocumentBytes: { Length: > 0 } bytes } item ||
+            work.GetDownload(id) is not { Status: OneWireWorkStatus.Completed, DocumentBytes: { Length: > 0 } bytes } item ||
             !(item.SupportsPdfPreview || item.SupportsImagePreview || item.SupportsVideoPreview || item.SupportsAudioPreview))
             return NotFound();
 
         Response.Headers["Cache-Control"] = "private, no-store";
         Response.Headers["X-Content-Type-Options"] = "nosniff";
+        if (item.SupportsPdfPreview) Response.Headers["Content-Disposition"] = "inline; filename=\"PublisherStudio.pdf\"";
         return File(bytes, item.SupportsPdfPreview ? "application/pdf" : item.DocumentMimeType!, enableRangeProcessing: true);
     }
 

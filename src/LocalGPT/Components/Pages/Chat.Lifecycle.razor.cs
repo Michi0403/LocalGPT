@@ -15,8 +15,6 @@ using DevExpress.Blazor;
 using DevExpress.Blazor.Office;
 using DevExpress.Blazor.RichEdit;
 using DevExpress.Blazor.PivotTable;
-using DevExpress.Blazor.PdfViewer;
-using DevExpress.Blazor.Reporting.Models;
 using LocalGPT.Interfaces;
 using Microsoft.Extensions.Options;
 using DevExpress.AIIntegration.Blazor.Chat;
@@ -207,10 +205,12 @@ namespace LocalGPT.Components.Pages
         pendingSavedProvider = null;
         ActiveConversationId ??= Guid.NewGuid();
         SessionContext.SetConversation(ActiveConversationId);
-        SessionContext.CaptureOutgoingUploads(ActiveConversationId.Value, args.Files?
+        var turnFiles = args.Files?
             .Where(file => !file.Data.IsEmpty)
             .Select(file => new ChatUploadWorkspaceInputFile(file.Name, file.Type, file.Data.Length, file.Data))
-            .ToArray() ?? []);
+            .ToArray() ?? [];
+        SessionContext.CaptureOutgoingUploads(ActiveConversationId.Value, turnFiles);
+        RememberMedia(ActiveConversationId, turnFiles);
     }
 
     /// <summary>

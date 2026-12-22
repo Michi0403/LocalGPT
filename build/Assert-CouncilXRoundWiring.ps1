@@ -137,6 +137,8 @@ $required = @(
     @{ Path = 'src/LocalGPT/Components/Pages/Chat.Lifecycle.razor.cs'; Tokens = @('await LoadCouncilHistoryReceiptAsync(rejoinRunId', 'openedCouncilArchive = archive', 'localGptReconnect.clearCouncilRun') }
     @{ Path = 'src/LocalGPT/Services/UploadProcessingRecommendationService.cs'; Tokens = @('imageOnly', 'RequiresVerifiedWorkspaceFileRead', 'localgpt.vision.ocr.capability') }
     @{ Path = 'src/LocalGPT/Components/Shared/UploadProcessingAdvisor.razor'; Tokens = @('Check local OCR availability', 'Run OCR on quarantined image', 'RecognizeWorkspaceImageAsync') }
+    @{ Path = 'src/LocalGPT/Services/OneWire/LocalVisionOcrService.cs'; Tokens = @('SelectInstalledModel(tags?.Models', 'if (family && name.StartsWith', 'name.Equals(requested, StringComparison.OrdinalIgnoreCase)') }
+    @{ Path = 'src/LocalGPT/Services/WorkspaceVisionOcrService.cs'; Tokens = @('ocr.SelectInstalledModel(installedModels, requestedModel)') }
     @{ Path = 'src/LocalGPT/Services/WorkspaceVisionOcrService.cs'; Tokens = @('normalizedRelative = "original/" + normalizedRelative;', 'segment is "." or ".."', 'FileAttributes.ReparsePoint', 'ResolveWorkspaceFile(workspaceRoot, normalizedRelative, logger)') }
     @{ Path = 'src/LocalGPT/Services/UploadProcessingRecommendationService.cs'; Tokens = @('if (imageOnly)', 'return await PersistAsync(fallback, cancellationToken).ConfigureAwait(false);', 'capability.StartsWith("localgpt.vision."', 'capability.EndsWith(".ocr"') }
     # 6.8.5: source-level negative controls for missing Council transcript, ASCII lanes,
