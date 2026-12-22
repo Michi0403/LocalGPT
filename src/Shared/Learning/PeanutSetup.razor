@@ -31,7 +31,7 @@
                 </div>
                 <details class="nut-extra">
                     <summary>Optional local chat model</summary>
-                    <p>Choose a reviewed GGUF from the <a href="@(Website ? "#taco-models" : "https://localgptbymichi0403.legendarymichi.eu/#taco-models")">model library</a>.
+                    <p>Invite a third voter to suggest help topics. Only reviewed answers appear. Choose a GGUF from the <a href="@(Website ? "#taco-models" : "https://localgptbymichi0403.legendarymichi.eu/#taco-models")">model library</a>.
                         Smallest option · SmolLM2 135M Q2_K. Allow about 2 GiB free memory. We verify its hash and load it into this tab only.</p>
                     <label>Open GGUF <input data-model type="file" accept=".gguf" /></label>
                     <div hidden>
@@ -44,6 +44,22 @@
                     <p role="status" data-runtime>Optional. No download starts automatically.</p>
                 </details>
                 <small>Chat stays in this tab. The guide cannot run commands or read other files.</small>
+                @if (!Website)
+                {
+                    <details class="nut-extra" data-practice>
+                        <summary>Train and compare Peanut’s voters</summary>
+                        <p>Teach both voters how you ask for help. The 20 fixed setup questions measure topic selection. The optional GGUF stays out of this check.</p>
+                        <label>Help topic <select data-topic></select></label>
+                        <label>Your phrase <input data-example type="text" maxlength="240" autocomplete="off" spellcheck="false" /></label>
+                        <div class="nut-chips">
+                            <button type="button" data-teach>Teach and compare</button>
+                            <button type="button" data-retrain>Restore original voters</button>
+                        </div>
+                        <p role="status" data-report></p>
+                        <p data-misses></p>
+                        <small>Up to 32 examples in this tab. Closing the guide clears them. No downloaded model changes.</small>
+                    </details>
+                }
             </div>
             <div class="nut-plan">
                 <strong>Build a model set</strong>

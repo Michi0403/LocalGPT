@@ -1,12 +1,13 @@
 // Two-stage sparse MoE. Train the gate on specialities and one independent
 // linear softmax head per speciality. A prediction carries no tool arguments.
 const key = 'localgpt.expert.weights.v1';
-const features = text => {
+const features = (text,wholeWordsOnly=false) => {
     const tokens = text.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
     const result = new Map();
     for (const word of tokens) {
         if (word.length < 3) continue;
         result.set(word, 1);
+        if (wholeWordsOnly) continue;
         for (let i=0; i+3<word.length; ++i) result.set('~'+word.slice(i,i+4), .34);
     }
     return result;
@@ -49,7 +50,7 @@ function fit(rows,labels,size) {
     for (const w of layer.weights) for (let i=0;i<w.length;i++) w[i]=Math.round(w[i]*10000)/10000;
     return layer;
 }
-export function train(lessons,corrections=[]) {
+export function train(lessons,corrections=[],{wholeWordsOnly=false}={}) {
     if (lessons.length<2 || lessons.length>64 || corrections.length>64) throw new RangeError();
     const groups = [...new Set(lessons.map(l=>l[0]))];
     if (groups.length<2) throw new RangeError('Choose two specialities');
@@ -57,7 +58,7 @@ export function train(lessons,corrections=[]) {
     for (const [area,tool,examples] of lessons) {
         const texts=[...examples,...corrections.filter(c=>c.tool===tool).map(c=>c.example)];
         for (const text of new Set(texts)) {
-            const words=features(text);
+            const words=features(text,wholeWordsOnly);
             data.push({area,tool,words});
             for (const word of words.keys()) df.set(word,1+(df.get(word) ?? 0));
         }

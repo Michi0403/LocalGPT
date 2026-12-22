@@ -211,8 +211,10 @@ function beginReply({context, task, question, previous, intent, contextSize, cha
             'Explain this software answer in plain language for a beginner.') +
             '\nAnswer to explain:\n' + clean(previous.reply.slice(-520), 520)
         : question ? 'LocalGPT help:\n' + clean(context, previous ? 640 : 1200) + '\n\n' + request : clean(context, 1800);
-    const identity = task === 'peanut' ? 'You are Peanut, a local setup guide. Use the supplied guide. Give a brief explanation without commands, links or code. ' : 'You are Taco Gent, a friendly LocalGPT helper. ';
-    const prompt = turn('system', identity + 'Be patient and respectful. Offer one helpful step without blaming the user. If unsure, ask a gentle question. ' +
+    const prompt = task === 'peanut'
+        ? turn('system', 'Choose one relevant help topic. Reply with just its label, one word. No explanations.') +
+          turn('user', clean(context, 850) + '\nUser question: ' + clean(question, 320) + '\nTopic:') + '<|im_start|>assistant\n'
+        : turn('system', 'You are Taco Gent, a friendly LocalGPT helper. Be patient and respectful. Offer one helpful step without blaming the user. If unsure, ask a gentle question. ' +
         'Never claim to run actions or grant permission.' + (question ? '' : ' ' + instruction)) +
         history + turn('user', user) + '<|im_start|>assistant\n';
     const result = engine.ccall('meowreal_llama_prompt', 'number', ['string'], [prompt]);

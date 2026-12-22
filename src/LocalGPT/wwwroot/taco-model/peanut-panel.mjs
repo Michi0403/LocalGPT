@@ -29,13 +29,20 @@ class PeanutGuide extends HTMLElement {
         const preview=get('[data-commands]'), copy=get('[data-copy]'), save=get('[data-save]'), open=get('[data-open]');
         const field=get('[type=text]'), send=get('[data-send]'), history=get('.nut-history'), runtime=get('[data-runtime]');
         const input=get('[data-model]'), stop=get('[data-stop]'), speak=get('[data-speak]');
-        let data,plan,reply,previous,worker,busy=false,audio,url,timer,deadline;
+        let data,plan,reply,previous,topic,worker,busy=false,audio,url,timer,deadline;
         engine.textContent='Starting in this tab…';
-        const {adviser,recommendPlan,openPlan,commands,roles,help}=await import('./peanut-plan.mjs');
+        const {adviser,recommendPlan,openPlan,commands,roles,help,topics,topicPrompt,readVote}=await import('./peanut-plan.mjs');
         if(signal.aborted) return;
         let classify;
         try { classify=adviser(); engine.textContent='Two local voters · WebAssembly'; }
         catch { engine.textContent='Manual planner · WebAssembly unavailable'; }
+        const training=get('[data-practice]');
+        if(training) {
+            training.hidden=!classify;
+            if(classify) import('./peanut-practice.mjs').then(({practice})=>{
+                if(!signal.aborted) practice(training,signal,next=>{classify=next;});
+            }).catch(()=>{ if(!signal.aborted) get('[data-report]').textContent='Training unavailable. Reopen to retry.'; });
+        }
         const silence=()=>{
             clearInterval(timer);
             if(audio) audio.pause();
@@ -157,14 +164,18 @@ class PeanutGuide extends HTMLElement {
                     waiting(false);
                     if(!message.loaded) { unload('The GGUF could not be verified or loaded. Check the version and available memory.'); return; }
                     runtime.textContent=message.status;
-                    if(message.response) {
-                        // Model output is never a command, a URL, a plan or HTML.
-                        const text=message.response.trim();
-                        if(/(?:https?:|www\.|[\x00-\x08<>$;|'\x60]|(?:^|\s)(?:ollama\s+\w+|sudo|curl|wget|powershell|bash|cmd\.exe)\b)/i.test(text))
-                            runtime.textContent='The optional reply included instructions I could not verify. Use the reviewed guide above.';
-                        else {
-                            line('model','Local model · '+text);
-                            previous={question:previous.question,reply:text};
+                    if('response' in message) {
+                        // Accept one exact label only. Generated instructions never enter the page or plan.
+                        const vote=readVote(message.response,classify,topic);
+                        runtime.textContent=!vote ? 'The model abstained. Try the suggested questions.' :
+                            vote===topic ? 'The local model matched the topic.' : 'The local model suggested another help topic.';
+                        if(vote && vote!==topic) {
+                            const button=document.createElement('button');
+                            button.type='button';
+                            button.textContent='Suggested · '+topics[vote];
+                            on(button,'click',()=>{ if(!busy) { line('peanut',answerFor(vote)); previous=vote; button.remove(); } });
+                            history.append(button);
+                            history.scrollTop=history.scrollHeight;
                         }
                     }
                 };
@@ -172,21 +183,23 @@ class PeanutGuide extends HTMLElement {
                 worker.postMessage({action:'peanut',file,bytes:file.size,sha256:match.dataset.sha});
             } catch { unload('The browser could not start a local worker.'); }
         });
+        function answerFor(id) {
+            const recommendation=roles[id] && data ? recommendPlan(data,{
+                platform:platform.value,limit:Number(limit.value),goals:[id]}).choices[0] : null;
+            return help[id]+(recommendation?' For this reference, try '+recommendation.tag+'.':'');
+        }
         function ask(question) {
             if(busy || !question) return;
             field.value='';
             line('you',question);
-            const topic=classify?.(question) ?? 'uncertain';
-            const recommendation=roles[topic] && data ? recommendPlan(data,{
-                platform:platform.value,limit:Number(limit.value),goals:[topic]}).choices[0] : null;
-            const answer=help[topic]+(recommendation?' For this reference, try '+recommendation.tag+'.':'');
-            line('peanut',answer);
+            topic=classify?.(question) ?? 'uncertain';
+            line('peanut',answerFor(topic));
             if(worker) {
                 waiting(true);
                 runtime.textContent='Thinking in this tab…';
-                worker.postMessage({action:'ask',task:'peanut',question,context:answer,previous:previous?.reply ? previous : null,tokens:96,contextSize:1024});
-                previous={question};
+                worker.postMessage({action:'ask',task:'peanut',question,context:topicPrompt(previous),tokens:12,contextSize:1024});
             }
+            if(topic!=='uncertain') previous=topic;
         }
         on(field,'keydown',event=>{
             if(event.key==='Enter' && !event.isComposing) { event.preventDefault(); ask(field.value.trim()); }

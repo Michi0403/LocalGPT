@@ -3,15 +3,15 @@ import {train,route} from './expert-mixture.mjs';
 // The question classifier names a topic. It never supplies a model tag or a shell argument.
 const curriculum = [
     ['Install','ollama',['Install Ollama on my computer','Where to get Ollama','Do I need Ollama for local models','Ollama installieren','How do I start the Ollama server']],
-    ['Install','version',['Which LocalGPT installer should I download','Find latest release for Windows Mac Linux','LocalGPT version update','Install LocalGPT package','Which installer for Apple silicon or Intel']],
-    ['Install','browser',['How do I chat in this browser','What is a GGUF file','Load the optional Peanut model','Use WebAssembly chat','browser helper without downloads']],
+    ['Install','version',['Which LocalGPT installer should I download','Find latest release for Windows Mac Linux','LocalGPT version update','Install LocalGPT package','Which installer for Apple silicon or Intel','Download Windows setup for desktop PC','Mac installer download']],
+    ['Install','browser',['How do I chat in this browser','What is a GGUF file','Load the optional Peanut model','Use WebAssembly chat','browser helper without downloads','WebAssembly support','Questions about GGUF files']],
     ['Roles','general',['General conversation model','Pick a chat model for everyday questions','Build a general team','General chat','normaler Chat']],
     ['Roles','code',['Help with coding','Write C# code','Develop a dotnet application','Programming in CSharp','Code schreiben','Software development']],
     ['Roles','web',['Design a website','Create a PublisherStudio website','Web layout','Build a web page','Webseite erstellen']],
-    ['Roles','sheet',['Work on spreadsheets','Excel formulas','Check my workbook','Edit spreadsheet cells','Tabellen und Excel']],
+    ['Roles','sheet',['Work on spreadsheets','Excel formulas','Check my workbook','Edit spreadsheet cells','Tabellen und Excel','Spreadsheets model choice','Models for Excel']],
     ['Plan','size',['How much memory is needed','RAM and disk space','Size in GB','How big is the model download','Will this fit my hardware']],
-    ['Plan','bundle',['Save my bundle','Download commands to pull the models','Open a plan file','Copy the commands','Export my plan']],
-    ['Plan','after',['What next after downloading','I installed the models now what','Refresh and configure my teams','How do I connect LocalGPT to models','Find teams for my models']]
+    ['Plan','bundle',['Save my bundle','Download commands to pull the models','Open a plan file','Copy the commands','Export my plan','Pull multiple models in one go','Model set JSON download','Batch pull several Ollama tags']],
+    ['Plan','after',['What next after downloading','I installed the models now what','Refresh and configure my teams','How do I connect LocalGPT to models','Find teams for my models','Already installed Ollama and models','After Ollama is installed what next']]
 ];
 export const roles = {
     general:['Chat','council/general/Council participant'],
@@ -32,6 +32,25 @@ export const help = {
     sheet:'Choose Spreadsheets for formula help. Review changes in the workbook before saving.',
     uncertain:'I can help with setup, choosing a model, or saving a plan. Try “Which installer?” or choose tasks in the planner.'
 };
+export const topics = {
+    ollama:'Do I need Ollama?', version:'Which installer should I download?', browser:'Use a browser model',
+    general:'Choose a general chat model', code:'Coding with C#', web:'Build a website', sheet:'Excel workbooks',
+    size:'How much memory?', bundle:'Save a plan and copy commands', after:'What next after installation?'
+};
+export function topicPrompt(last) {
+    const recent=Object.hasOwn(topics,last) ? '\nPrevious topic: '+last : '';
+    return 'Choose the label on the left.\n'+Object.entries(topics).map(([id,title])=>id+' = '+title).join('\n')+recent;
+}
+export function readVote(text,classify,expected) {
+    const id=typeof text==='string' ? text.trim().toLowerCase().replace(/[.!?]$/,'') : '';
+    if(Object.hasOwn(topics,id)) return id;
+    // Some small models answer instead of classifying. A sentence may confirm the current
+    // topic only when both the primary router and the combined vote agree. Never show it.
+    if(classify && Object.hasOwn(topics,expected) && id.length<=160 &&
+        /^[\p{L}\p{M}\p{N} ,.'’?!-]+$/u.test(id) &&
+        classify(id,true)===expected && classify(id)===expected) return expected;
+    return null;
+}
 
 // Fixed local WebAssembly kernel for gate and expert logits. Each pair is a
 // weight and its sparse input. No imports, strings, model code or host calls.
@@ -68,27 +87,31 @@ export function wasmDot() {
 // A second independent voter learns short follow-ups. Disagreement returns to the user.
 const hints={
     ollama:['Ollama','Ollama download','Set up the Ollama runtime'],
-    version:['installer','latest release','version','update LocalGPT','Mac package','Windows setup'],
-    browser:['browser','GGUF','private browser chat','WASM'],
+    version:['installer','installers','latest release','releases','version','update LocalGPT','Mac package','Windows setup','Windows download','Linux download'],
+    browser:['browser','GGUF','private browser chat','WASM','WebAssembly'],
     general:['general chat','chat model','everyday conversation'],
     code:['coding model','coding','CSharp','dotnet','programming'],
     web:['website','web site','site design','PublisherStudio layout'],
-    sheet:['spreadsheet','Excel','workbook','formulas'],
-    size:['RAM','memory','disk size','will it fit'],
-    bundle:['save plan','export bundle','model pulls','copy commands'],
-    after:['next step','what comes next','after install','connect models','set up teams']
+    sheet:['spreadsheet','spreadsheets','Excel','workbook','formulas'],
+    size:['RAM','memory','disk size','will it fit','how big','size of download','big download'],
+    bundle:['save plan','export bundle','model pulls','copy commands','pull models','save JSON','pull several tags'],
+    after:['next step','what comes next','after install','connect models','set up teams','Ollama already installed','installed now']
 };
-export function adviser() {
-    const model=train(curriculum);
-    const reviewer=train(curriculum.map(([area,goal])=>[area,goal,hints[goal]]));
+export function adviser({shortPrimary=true,shortReviewer=true,examples=[]}={}) {
+    if(!Array.isArray(examples) || examples.length>32 || examples.some(row=>!Object.hasOwn(topics,row?.tool) ||
+        typeof row.example!=='string' || row.example.length>240 || !row.example.trim())) throw TypeError('Invalid lesson');
+    const model=train(curriculum,examples,{wholeWordsOnly:shortPrimary});
+    const reviewer=train(curriculum.map(([area,goal])=>[area,goal,hints[goal]]),examples,{wholeWordsOnly:shortReviewer});
     const dot=wasmDot();
-    return (question,solo=false)=>{
+    const classify=(question,solo=false)=>{
         const topic=route(model,question,dot)?.tool;
         if(solo) return topic ?? 'uncertain';
         const vote=route(reviewer,question,dot)?.tool;
         if(topic && vote && topic!==vote) return 'uncertain';
         return topic ?? vote ?? 'uncertain';
     };
+    classify.parameters=[model,reviewer].map(m=>m.vocabulary.length*(m.gate.labels.length+curriculum.length));
+    return classify;
 }
 
 // The curated set is independent of benchmark inputs and imported files.

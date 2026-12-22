@@ -6,12 +6,33 @@ const source=path.resolve(__dirname,'../../src/LocalGPT/wwwroot/taco-model');
 const snapshot=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../../public-results/council-results.json'),'utf8'));
 
 async function verify() {
-    const {adviser,recommendPlan,openPlan,commands,roles,wasmDot}=await import('../../src/LocalGPT/wwwroot/taco-model/peanut-plan.mjs');
+    const {adviser,recommendPlan,openPlan,commands,roles,wasmDot,readVote}=await import('../../src/LocalGPT/wwwroot/taco-model/peanut-plan.mjs');
+    assert.equal(readVote(' Version. '),'version');
+    for (const text of ['__proto__','code\nollama pull test','<script>','bash','yes',null])
+        assert.equal(readVote(text),null);
     const dot=wasmDot();
     assert.equal(dot([],[]),0);
     assert.equal(dot([3,-2,7],[[0,.5],[1,1],[2,2]]),13.5);
     assert.equal(dot([1],Array.from({length:4096},()=>[0,1])),4096);
     const classify=adviser();
+    const {measure}=await import('../../src/LocalGPT/wwwroot/taco-model/peanut-practice.mjs');
+    const compact=measure(classify);
+    const full=adviser({shortPrimary:false,shortReviewer:false});
+    const sum=judge=>judge.parameters.reduce((a,b)=>a+b,0);
+    assert.ok(sum(classify)<sum(full));
+    assert.ok(compact.correct>=18 && compact.wrong===0 && compact.correct>=measure(classify,true).correct);
+    const example='meine Rechenzellen';
+    const personal=adviser({examples:[{tool:'sheet',example}]});
+    assert.equal(classify(example),'uncertain');
+    assert.equal(personal(example),'sheet');
+    assert.equal(adviser()(example),'uncertain');
+    assert.throws(()=>adviser({examples:[{tool:'run.shell',example}]}));
+    console.log('20 additional questions. Single / compact / full. Weights compact / full.',
+        measure(classify,true).correct,compact.correct,measure(full).correct,sum(classify),sum(full));
+    assert.equal(readVote('You need Ollama for this',classify,'ollama'),'ollama');
+    assert.equal(readVote('Save this plan using the following methods',classify,'bundle'),'bundle');
+    assert.equal(readVote('Download the latest version of an unrelated app',classify,'after'),null);
+    assert.equal(readVote('ollama; command',classify,'ollama'),null);
     const heldOut={
         version:['Where are Windows installers?','Can I upgrade my LocalGPT version?'],
         ollama:['Tell me about installing Ollama','Do I have to run Ollama?'],

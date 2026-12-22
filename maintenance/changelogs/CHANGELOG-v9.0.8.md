@@ -2,7 +2,8 @@
 
 ## Ask Peanut
 
-- Get setup advice in the browser from two small classifiers. They choose a topic and show reviewed guidance. Select a compatible GGUF for optional local conversation.
+- Get setup advice in the browser from two small classifiers. They choose a topic and show reviewed guidance. Select a compatible GGUF to suggest related topics in the same chat.
+- In LocalGPT, teach both voters a phrase and compare their results with a single voter on 20 setup questions. Personal examples last until you close the guide.
 - Compare chat, C# development, website design and spreadsheet roles on three reference systems. Save a JSON plan or copy a deduplicated list of Ollama pulls. The planner checks imported plans against its own catalog and never runs a shell.
 
 ## Specialists and evidence

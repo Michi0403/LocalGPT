@@ -32,5 +32,7 @@ localgpt-peanut[data-talking] .peanut-mouth{display:block}
 .nut-open:focus-within{outline:2px solid currentColor}
 .nut-extra input{max-width:100%}
 .nut-extra summary{cursor:pointer}
+.nut-extra[open]{display:grid;gap:.55rem}
+.nut-extra [data-misses]{font-size:.92em}
 .nut-body small,.nut-chips{font-size:.91em}
 @media(prefers-reduced-motion:no-preference){localgpt-peanut[data-talking] svg{animation:nut-hello .32s ease-in-out alternate infinite}@keyframes nut-hello{to{transform:rotate(-7deg) translateY(-4px)}}}

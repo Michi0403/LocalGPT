@@ -151,7 +151,9 @@ Continue with [Chat and AI Council](chat-and-council.md), or jump to [Projects a
 4. Choose **Save plan** to download a small JSON file. **Open plan** recalculates the selections using the current catalog. Rebuild stale plans by selecting your tasks again. Files, questions and replies stay in the browser.
 5. To use the commands, install and start [Ollama](https://ollama.com/download). Inspect each [model pull](https://docs.ollama.com/cli) and run only the commands you want in your terminal. Return to LocalGPT to detect Ollama, refresh models and choose **Find teams for my models**.
 
-For optional free-form explanations, select a reviewed GGUF under **Optional local chat model**. Its size and SHA-256 must match a supported entry. The browser loads it with llama.cpp in a WebAssembly worker. Treat its replies as suggestions. They cannot modify the plan or execute commands. Close the guide to unload the model or use **Clear chat** to remove the transcript.
+To invite a third voter, select a reviewed GGUF under **Optional local chat model**. Its size and SHA-256 must match a supported entry. The browser loads it with llama.cpp in a WebAssembly worker. It can suggest one of the reviewed topics. Open a suggestion to read its answer. The model cannot modify the plan or execute commands. Close the guide to unload the model or use **Clear chat** to remove the transcript.
+
+Open **Train and compare Peanut’s voters** inside LocalGPT to try a phrase in your own words. Pick the matching topic, enter a short example and choose **Teach and compare**. Review any misses and try another new question in chat. Both classifiers retrain in the current tab. Closing the guide discards your examples. Frequent tuning against the fixed questions may improve that score without helping with new requests.
 
 ## Build a specialist and review its evidence
 
