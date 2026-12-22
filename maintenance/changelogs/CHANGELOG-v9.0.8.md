@@ -1,5 +1,9 @@
 # LocalGPT 9.0.8 · Muddled Mink
 
+## Art School
+
+Choose **Art School** in Council Teams for a shared draft, critique and one revision. Request an illustration, reading, video, PDF, editable document or gallery website in the brief. The producer uses installed models and connected PublisherStudio capabilities with the usual approvals. The editor separates verified files from pending or unavailable formats.
+
 ## Ask Peanut
 
 - Get setup advice in the browser from two small classifiers. They choose a topic and show reviewed guidance. Select a compatible GGUF to suggest related topics in the same chat.

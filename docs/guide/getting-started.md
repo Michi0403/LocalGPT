@@ -155,6 +155,12 @@ To invite a third voter, select a reviewed GGUF under **Optional local chat mode
 
 Open **Train and compare Peanut’s voters** inside LocalGPT to try a phrase in your own words. Pick the matching topic, enter a short example and choose **Teach and compare**. Review any misses and try another new question in chat. Both classifiers retrain in the current tab. Closing the guide discards your examples. Frequent tuning against the fixed questions may improve that score without helping with new requests.
 
+## Make a first piece with Art School
+
+In **Council Teams**, choose **Art School** and assign your available models. Start a Council chat with a brief such as “Write a twelve-line poem about the last tram in Dortmund. Keep it in chat.” The studio artist drafts, the critics respond, and the creative editor revises once.
+
+For a second run, ask for a PDF and a spoken reading. Connect PublisherStudio for documents and select a compatible speech model for narration. Review requests in **Approvals & team** and in the connected editor. An illustration, short film or editable gallery website needs its own compatible capabilities. Check the returned files in the conversation. A missing model or declined request can leave an edition unfinished. The text remains available and the team does not deploy websites.
+
 ## Build a specialist and review its evidence
 
 1. Open **Install → Council fusion**. Choose a pack and **Build in this browser**. The small mixture learns a gate and separate tool classifiers from example phrases. It leaves the original language model files intact.

@@ -6,6 +6,8 @@ Open **Install → AI providers → Ask Peanut** to plan a small set of Ollama m
 
 Use **Council fusion** to train a tool selector, compare measured combinations and create a signed text report. In **Council Teams**, let each member propose a creature or choose another local designer. You stay in control of which proposals to save and which tool requests to submit.
 
+Try **Art School** for a poem, illustration, reading, short film or gallery website. Ask for the formats you want. The team keeps one shared draft, reviews it once and tracks each requested output.
+
 ## LocalGPT 9.0.7 · Stumbling Stoat
 
 [Download the published version](https://github.com/Michi0403/LocalGPT/releases/latest) or [read the 9.0.7 changelog](maintenance/changelogs/CHANGELOG-v9.0.7.md).

@@ -113,6 +113,7 @@ public sealed partial class OrganicCouncilBlueprintSeedDataService : IOrganicCou
         },
         CreateInitialSetupAssistantTeam(),
         CreateWhisperAssistantTeam(),
+        CreateArtSchoolTeam(),
         CreatePublisherMediaTeam("image", "publisher-image"),
         CreateGalleryTeam(),
         CreatePublisherMediaTeam("video", "publisher-video"),
