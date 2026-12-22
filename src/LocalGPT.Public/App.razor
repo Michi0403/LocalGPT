@@ -46,10 +46,10 @@
     @* The DevExpress preload module registers with Blazor. The read-only site has no interactive circuits. *@
     <script src="/_framework/blazor.web.js" autostart="false"></script>
     @DxResourceManager.RegisterTheme(DevExpress.Blazor.Themes.OfficeWhite)
-    <link rel="stylesheet" href="/site.css?v=1.6.8" />
+    <link rel="stylesheet" href="/site.css?v=1.6.8-experts" />
     <link rel="stylesheet" href="/docfx-stars.css?v=1.6.8" />
     <link rel="stylesheet" href="/sky.css?v=1.6.8" />
-    <script type="module" src="/site.js?v=1.6.8"></script>
+    <script type="module" src="/site.js?v=1.6.8-experts"></script>
 </head>
 <body>
     <a class="skip" href="@(currentPage + "#content")">Skip to content</a>
@@ -110,6 +110,7 @@
         else if (training)
         {
             <TrainingDownloads />
+            <LocalGPT.PublicSite.Components.Training.ExpertIndex />
             <TrainingEvidence />
             @if (!publisher)
             {

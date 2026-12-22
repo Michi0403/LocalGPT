@@ -1,0 +1,160 @@
+@namespace LocalGPT.Components.Shared
+@using LocalGPT.Learning.Exchange
+@using System.Text.Json
+@inject CouncilExchange Exchange
+@inject LocalGPT.Services.Benchmarking.ExpertCouncilService Experts
+@inject ILogger<ExpertExchangePanel> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+@implements IDisposable
+
+<details class="border rounded-3 p-3 my-2" open="@(Card!=null)">
+    <summary>Collection · @catalog.Length community entries · verify a text file</summary>
+    <p>Inspect a shared report before reusing its appearance. No weights, commands or permissions are imported.</p>
+    <DxTextBox @bind-Text="filter" BindValueMode="BindValueMode.OnInput" NullText="Find a model, team, training pack or avatar" />
+    <div class="d-flex flex-wrap gap-2 my-2">
+        @foreach (var entry in catalog.Where(c=>Experts.Matches(c,filter)))
+        {
+            <DxButton Text="@($"{entry.Avatar.Crest} {entry.Name} · {entry.Suite}")" Enabled="@(!busy)" Click="@(()=>Selected.InvokeAsync(entry))" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+        }
+    </div>
+    <a href="https://localgptbymichi0403.legendarymichi.eu/training#expert-index" target="_blank" rel="noopener noreferrer">Community collection ↗</a>
+    <div class="d-flex flex-wrap gap-2 my-2">
+        <label>Signed report <InputFile OnChange="OpenAsync" accept=".json,.txt" disabled="@busy" /></label>
+        @if (raw is not null)
+        {
+            <label>Optional certificate proof <InputFile OnChange="WitnessAsync" accept=".json" disabled="@busy" /></label>
+        }
+    </div>
+    @if (Card is { } source)
+    {
+        <h4>@source.Name · @source.Suite</h4>
+        <p>@source.Platform · @Experts.List(source.Members)</p>
+        @if (source.Partners is { Length: >0 } partners) { <p>Planned partners · @Experts.List(partners) · untested</p> }
+        <code style="overflow-wrap:anywhere">@source.ModelSha256</code>
+        @foreach (var prior in source.Predecessors)
+        {
+            <p>Previous form · <code style="overflow-wrap:anywhere">@prior</code></p>
+        }
+        <details>
+            <summary>@source.Results.Sum(r=>r.Passed) passed · @source.Results.Sum(r=>r.Failed) failed · @source.Results.Sum(r=>r.Ungraded) ungraded</summary>
+            @foreach (var record in source.Results)
+            {
+                <p>@record.Task · @record.Passed passed / @record.Failed failed / @record.Ungraded ungraded</p>
+            }
+        </details>
+        <h4>Review and prepare a contribution</h4>
+        <p>Choose local models above. Ordered reviews use prior replies. Independent reviews can overlap evidence and translation after security checks. A hold stays visible in the final report.</p>
+        <DxFormLayout CssClass="razor-component-layout-owner ExpertExchangePanel" CaptionPosition="CaptionPosition.Vertical">
+            <DxFormLayoutItem Caption="Delivery" ColSpanMd="4">
+                <DxComboBox Data="@modes" @bind-Value="delivery" Enabled="@(!busy)" />
+            </DxFormLayoutItem>
+            <DxFormLayoutItem Caption="Review language" ColSpanMd="4">
+                <DxComboBox Data="@languages" @bind-Value="language" Enabled="@(!busy)" />
+            </DxFormLayoutItem>
+            <DxFormLayoutItem Caption="Time zone" ColSpanMd="4">
+                <DxComboBox Data="@zones" @bind-Value="zone" Enabled="@(!busy)" SearchMode="ListSearchMode.AutoSearch" ListRenderMode="ListRenderMode.Virtual" />
+            </DxFormLayoutItem>
+            @foreach (var route in Exchange.Routes(language))
+            {
+                <DxFormLayoutItem Caption="@route" ColSpanMd="6" @key="route">
+                    <DxComboBox Data="@Models" @bind-Value="members[route]" TextFieldName="DisplayName" NullText="Assign local reviewer" Enabled="@(!busy)" />
+                </DxFormLayoutItem>
+            }
+        </DxFormLayout>
+        <p>Reviewers see the card and aggregate results, with up to 12 task rows. Review the public reasons before sharing. The key is generated for one file and is never exported.</p>
+        <DxButton Text="Run local review and seal" Click="ReviewAsync" Enabled="@(!busy && Exchange.Routes(language).All(r=>members[r]!=null))" />
+        <DxButton Text="Stop" Click="@(()=>running?.Cancel())" Enabled="@busy" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+    }
+    <p role="status">@status</p>
+    @if (packet is { } file)
+    {
+        <h4>Signed snapshot · @file.Header.Card.Name · @file.Header.Delivery</h4>
+        <p>Run @file.Header.Run · @file.Header.Language · @file.Header.TimeZone · LocalGPT @file.Header.Build</p>
+        <p>Run key <code style="overflow-wrap:anywhere">@file.Header.KeyId</code></p>
+        @foreach (var row in file.Rows)
+        {
+            <p>@row.Sequence · @row.Utc.ToString("u") · @row.Review.Route · @row.Review.Member · <strong>@row.Review.Verdict</strong> · @row.Review.Reason</p>
+        }
+        <p>A valid chain checks internal consistency. Scores, software identity and review decisions remain self-reported.</p>
+        @if (raw is not null)
+        {
+            <a download="@($"council-{file.Header.Run:N}.json")" href="@("data:application/json;base64,"+Convert.ToBase64String(raw))">Download signed text</a>
+            <DxButton Text="Use appearance and card as a draft" Click="@(()=>AdoptAsync(file))" Enabled="@(!busy)" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+        }
+    }
+</details>
+@code {
+    [Parameter] public ExpertCard? Card { get; set; }
+    [Parameter] public MultiModelCouncilModelCandidate[] Models { get; set; }=[];
+    [Parameter] public EventCallback<ExpertCard> Selected { get; set; }
+    private ExpertCard[] catalog=[];
+    private string filter="",status="",delivery="ordered",language="en",zone=TimeZoneInfo.Local.Id;
+    private readonly string[] modes=["ordered","independent"];
+    private readonly string[] languages=CultureInfo.GetCultures(CultureTypes.NeutralCultures).Select(c=>c.Name).Where(s=>s.Length>0).Order().ToArray();
+    private readonly string[] zones=TimeZoneInfo.GetSystemTimeZones().Select(z=>z.Id).Append(TimeZoneInfo.Local.Id).Distinct().ToArray();
+    private readonly Dictionary<string,MultiModelCouncilModelCandidate?> members=new();
+    private CouncilPacket? packet;
+    private byte[]? raw;
+    private bool busy;
+    private CancellationTokenSource? running;
+    private ExpertCard? prior;
+
+    protected override void OnInitialized()
+    {
+        catalog=Exchange.Index();
+        foreach (var route in Exchange.Routes("de")) members[route]=null;
+    }
+    protected override void OnParametersSet()
+    {
+        if (Card!=prior) { prior=Card; running?.Cancel(); packet=null; raw=null; status=""; }
+        foreach (var route in members.Keys.ToArray())
+            if (members[route] is { } model && !Models.Contains(model)) members[route]=null;
+    }
+    private Task AdoptAsync(CouncilPacket file)=>Selected.InvokeAsync(file.Header.Card);
+    private async Task RunAsync(Func<CancellationToken,Task> action)
+    {
+        if (busy) return;
+        busy=true;
+        status="Checking…";
+        using var source=new CancellationTokenSource();
+        running=source;
+        try { await action(source.Token); }
+        catch (OperationCanceledException) { status="Stopped. No new report issued."; }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Council packet operation rejected ({Type})",ex.GetType().Name);
+            status="Could not complete the review. Check the models, file format, signature and size.";
+        }
+        finally { busy=false; running=null; }
+    }
+    private Task ReviewAsync()=>RunAsync(async token=>{
+        packet=null; raw=null;
+        var complete=await Experts.ReviewAsync(Card!,delivery,language,zone,new(members),token);
+        token.ThrowIfCancellationRequested();
+        raw=Exchange.Write(complete);
+        packet=complete;
+        status="Chain checked. Nothing uploaded.";
+    });
+    private async Task<byte[]> ReadAsync(InputFileChangeEventArgs e,CancellationToken token)
+    {
+        await using var stream=e.File.OpenReadStream(CouncilExchange.Limit,token);
+        using var bytes=new MemoryStream();
+        await stream.CopyToAsync(bytes,token);
+        token.ThrowIfCancellationRequested();
+        return bytes.ToArray();
+    }
+    private Task OpenAsync(InputFileChangeEventArgs e)=>RunAsync(async token=>{
+        raw=null; packet=null;
+        var bytes=await ReadAsync(e,token);
+        var next=Exchange.Read<CouncilPacket>(bytes);
+        Exchange.Verify(next);
+        raw=bytes; packet=next;
+        status="Chain intact · community report. Compare the key with a known fingerprint.";
+    });
+    private Task WitnessAsync(InputFileChangeEventArgs e)=>RunAsync(async token=>{
+        var proof=await ReadAsync(e,token);
+        status="Countersignature valid. Compare signer key independently · "+Exchange.CheckWitness(raw!,proof);
+    });
+    public void Dispose()=>running?.Cancel();
+}

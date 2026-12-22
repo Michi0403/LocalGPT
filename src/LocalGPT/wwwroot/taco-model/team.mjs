@@ -1,6 +1,7 @@
 // A portable Council contains only role assignments to known SHA-256 identities.
 // Notes, file paths, executable actions and tool permissions are never part of a recipe.
 import {bindCraft,readAvatar,showAvatar,appearance} from './craft.mjs';
+import {collection} from './expert-mixture.mjs';
 const storageKey = 'localgpt.advisers.team.v1';
 const tasks = new Map([['install','Setup'], ['application','Connected app'], ['check','Review'], ['summary','Summary']]);
 
@@ -24,7 +25,7 @@ export function savedCreatures() {
     return Object.entries(team.roles).flatMap(([role,ids])=>{
         const avatar=readAvatar(role,ids);
         return avatar ? [appearance(role,avatar)] : [];
-    });
+    }).concat(collection());
 }
 
 // Render only palette cells. No image URLs, external resources or user markup are needed.

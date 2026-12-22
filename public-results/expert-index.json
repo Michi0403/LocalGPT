@@ -1,0 +1,92 @@
+[
+  {
+    "name": "DX selector + qwen2.5:0.5b",
+    "members": [
+      "Setup",
+      "Learning",
+      "Documents",
+      "Studio",
+      "qwen2.5:0.5b"
+    ],
+    "predecessors": [],
+    "avatar": {
+      "role": "application",
+      "name": "Muddled Mink",
+      "color": "#FFC0CB",
+      "crest": "♂",
+      "icon": "🎥",
+      "prop": "Camera"
+    },
+    "suite": "dx-routing-v1 · synthetic local drafts",
+    "platform": "macOS · Apple Silicon · Ollama",
+    "modelSha256": "9edb5635460eab6eb599900aa841f7c261c0330798c89b024f9fb5ab587aa734",
+    "results": [
+      {
+        "task": "Selector only · example routes",
+        "passed": 12,
+        "failed": 0,
+        "ungraded": 0
+      },
+      {
+        "task": "Draft · council.teams.list",
+        "passed": 1,
+        "failed": 0,
+        "ungraded": 0
+      },
+      {
+        "task": "Draft · publisher.spreadsheet.inspect",
+        "passed": 0,
+        "failed": 1,
+        "ungraded": 0
+      }
+    ],
+    "generation": "Qwen 2.5",
+    "variant": "0.5B",
+    "form": 1
+  },
+  {
+    "name": "DX selector + qwen3:8b",
+    "members": [
+      "Setup",
+      "Learning",
+      "Documents",
+      "Studio",
+      "qwen3:8b"
+    ],
+    "predecessors": [],
+    "avatar": {
+      "role": "application",
+      "name": "MuddledMink",
+      "color": "#8B4513",
+      "crest": "✧",
+      "icon": "🎥",
+      "prop": "Camera"
+    },
+    "suite": "dx-routing-v1 · synthetic local drafts",
+    "platform": "macOS · Apple Silicon · Ollama",
+    "modelSha256": "9edb5635460eab6eb599900aa841f7c261c0330798c89b024f9fb5ab587aa734",
+    "results": [
+      {
+        "task": "Selector only · example routes",
+        "passed": 12,
+        "failed": 0,
+        "ungraded": 0
+      },
+      {
+        "task": "Draft · council.teams.list",
+        "passed": 1,
+        "failed": 0,
+        "ungraded": 0
+      },
+      {
+        "task": "Draft · publisher.spreadsheet.inspect",
+        "passed": 1,
+        "failed": 0,
+        "ungraded": 0
+      }
+    ],
+    "generation": "Qwen 3",
+    "variant": "8B",
+    "form": 3
+  }
+]

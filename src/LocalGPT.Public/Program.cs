@@ -1,6 +1,13 @@
 using DevExpress.Blazor;
 using Microsoft.AspNetCore.DataProtection;
 using LocalGPT.PublicSite;
+using LocalGPT.Learning.Exchange;
+
+if (args is ["--verify-report", ..])
+{
+    Environment.ExitCode = await new LocalGPT.PublicSite.Services.Training.ReportIntake(new CouncilExchange()).CheckAsync(args);
+    return;
+}
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
@@ -12,17 +19,21 @@ var products = new Products(await ProductSite.ReadAsync(false, builder.Configura
 var settings = await SiteSettings.ReadAsync();
 var library = new PublicTraining();
 var gallery = new GalleryExample();
+var exchange = new LocalGPT.Learning.Exchange.CouncilExchange();
+var expertIndex = exchange.Index();
 await gallery.VerifyAsync();
 var council = CouncilSnapshot.Read(await File.ReadAllBytesAsync(
     Path.Combine(AppContext.BaseDirectory, "wwwroot", "council-results.json")));
 if (args is ["--verify"])
 {
+    Console.WriteLine($"Validated {expertIndex.Length} curated specialist cards.");
     foreach (var product in new[] { products.Local, products.Publisher })
         Console.WriteLine($"Verified {product.Name}, {product.Catalog.Downloads.Length} downloads and {product.Docs?.Count ?? 0} bundled documentation files.");
     return;
 }
 
 builder.Services.AddSingleton(products);
+builder.Services.AddSingleton(exchange);
 builder.Services.AddSingleton(library);
 builder.Services.AddSingleton(gallery);
 builder.Services.AddSingleton(settings);

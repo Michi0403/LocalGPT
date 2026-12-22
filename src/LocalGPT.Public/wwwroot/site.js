@@ -454,3 +454,13 @@ if (cardBuilder) {
     cardBuilder.hidden = false;
     updateModelCard();
 }
+
+document.querySelector('#find-expert')?.addEventListener('input', event => {
+    const term = event.target.value.trim().toLowerCase();
+    let matches = 0;
+    for (const card of document.querySelectorAll('[data-expert-card]')) {
+        card.hidden = !card.textContent.toLowerCase().includes(term);
+        if (!card.hidden) ++matches;
+    }
+    document.getElementById('expert-count').textContent = matches + (matches === 1 ? ' combination' : ' combinations');
+});

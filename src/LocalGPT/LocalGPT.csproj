@@ -50,6 +50,9 @@
     <EmbeddedResource Include="../../maintenance/validation/NUTS-ACORN-WORKBOOK-STOCK-V1.json" LogicalName="LocalGPT.Nuts.StockV1.json" />
     <EmbeddedResource Include="../../maintenance/validation/NUTS-ACORN-WORKBOOK-STOCK-V2.json" LogicalName="LocalGPT.Nuts.StockV2.json" />
     <EmbeddedResource Include="Resources/Benchmark/StockLedger.json" LogicalName="LocalGPT.Nuts.StockLedger.json" />
+    <Compile Include="../Shared/Learning/CouncilExchange.cs" Link="Learning/CouncilExchange.cs" />
+    <Compile Include="../Shared/Learning/ExpertPortrait.cs" Link="Learning/ExpertPortrait.cs" />
+    <EmbeddedResource Include="../../public-results/expert-index.json" LogicalName="LocalGPT.ExpertIndex.json" />
     <Compile Include="../Shared/Learning/TrainingCatalog.cs" Link="Learning/TrainingCatalog.cs" />
     <Compile Include="../Shared/Learning/BrowserHelperModelCatalog.cs" Link="Learning/BrowserHelperModelCatalog.cs" />
     <Compile Include="../LocalGPT.Public/CouncilSnapshot.cs" Link="Learning/CouncilSnapshot.cs" />

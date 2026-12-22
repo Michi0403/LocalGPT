@@ -1,0 +1,17 @@
+{
+  "suite": "dx-routing-v1",
+  "lessons": [
+    ["Setup","initial.setup.provider.list",["Which AI providers are configured?","Show provider connections","List my AI hosts"],"Show configured providers"],
+    ["Setup","initial.setup.provider.models.list",["List installed models for this provider","What models are available?","Show the model inventory"],"List available models"],
+    ["Setup","council.teams.list",["Show my Council teams","List team presets","Which teams can I use?"],"What Council teams are available?"],
+    ["Learning","localgpt.training.gaps.list",["Find gaps in training results","Which training cases are missing?","Look for training gaps"],"Show missing training cases"],
+    ["Learning","localgpt.training.catalog",["Browse the training catalog","Find available training packs","List training packages"],"Open the catalog of training packs"],
+    ["Learning","localgpt.knowledge.list",["List knowledge base entries","Show articles in the knowledge database","Which knowledge sources do I have?"],"Show knowledge articles"],
+    ["Documents","publisher.spreadsheet.inspect",["Inspect a PublisherStudio spreadsheet","Read workbook cells","Check spreadsheet rows"],"Inspect the workbook rows"],
+    ["Documents","publisher.text.proposal.request",["Propose inserting text in PublisherStudio","Draft a paragraph for insertion","Suggest new text for a document"],"Propose a new paragraph"],
+    ["Documents","publisher.text.feedback.request",["Ask PublisherStudio for text feedback","Review the existing text","Get feedback about my paragraph"],"Give feedback on existing text"],
+    ["Studio","publisher.screen.capture.request",["Capture a screenshot","Grab a still image of the screen","Take a screenshot of the tab"],"Take a screen capture"],
+    ["Studio","publisher.screen.record.request",["Record a video of the screen","Start tab recording","Record screen activity"],"Start a screen recording"],
+    ["Studio","publisher.website.content.request",["Inspect website content","Read the web page","Show the website content from PublisherStudio"],"Read website content"]
+  ]
+}

@@ -385,3 +385,12 @@ dialog img{max-height:78vh;max-width:90vw;display:block}
 .evidence .verified{color:var(--mint)}
 .evidence .observed{color:var(--blue)}
 @media(max-width:620px){.evidence-list article{grid-template-columns:minmax(0,1fr)}}
+
+.expert-index { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr)); gap:1rem }
+.expert-index article { padding:1.2rem; border-radius:1.5rem; border:1px solid color-mix(in srgb,currentColor 18%,transparent); background:color-mix(in srgb,currentColor 4%,transparent); overflow-wrap:anywhere }
+.expert-index article[hidden] { display:none }
+.expert-index h3 { margin:.1rem 0 }
+.expert-face { position:relative; height:6rem; display:grid; place-items:center; isolation:isolate }
+.expert-face img { filter:drop-shadow(0 0 .45rem var(--glow)) }
+.expert-face i,.expert-face b { position:absolute; font-size:1.4rem; bottom:0; right:0 }
+.expert-face b { top:0; left:0; right:auto; color:var(--glow) }

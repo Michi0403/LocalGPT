@@ -1,0 +1,18 @@
+.expert-lab {
+    padding:clamp(.85rem,2vw,1.8rem);
+    border-radius:1.55rem;
+    border:1px solid color-mix(in srgb,var(--learn-accent,currentColor) 35%,transparent);
+    background:linear-gradient(130deg,color-mix(in srgb,var(--learn-accent,currentColor) 10%,transparent),transparent 80%);
+    overflow-wrap:anywhere;
+}
+.identity,.actions{display:flex;flex-wrap:wrap;align-items:center;gap:.8rem;margin-block:.6rem}
+.identity>div:last-child{flex:1 1 17rem}
+.emblem{width:clamp(5rem,9vw,9rem);aspect-ratio:1;position:relative;border-radius:50%;
+    background:radial-gradient(circle,color-mix(in srgb,var(--aura) 36%,transparent),transparent 72%)}
+.emblem img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 0 .6rem var(--aura))}
+.emblem span,.emblem b{position:absolute;font-size:1.7rem;right:0;bottom:0}
+.emblem span{top:0;left:0;right:auto;color:var(--aura)}
+.emblem span,.emblem b{pointer-events:none}
+@media(prefers-reduced-motion:no-preference){.emblem{animation:appear .63s ease-out}@keyframes appear{from{transform:scale(.75) rotate(-8deg);opacity:.2}}}
+.expert-lab details{padding-block:.65rem}
+.expert-lab summary {font-weight:600;cursor:pointer}

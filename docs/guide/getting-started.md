@@ -142,3 +142,13 @@ The documentation theme selector supports **Light**, **Dark**, and **Auto**. The
 ## Next step
 
 Continue with [Chat and AI Council](chat-and-council.md), or jump to [Projects and workspaces](projects-and-workspaces.md) when your goal is code, documents, firmware, or another maintained artifact.
+
+## Build a specialist and review its evidence
+
+1. Open **Install → Council fusion**. Choose a pack and **Build in this browser**. The small mixture learns a gate and separate tool classifiers from example phrases. It leaves the original language model files intact.
+2. Try your own requests and inspect the predicted function. To teach a missing phrase, select the expected function first. Keep sensitive words out of training because the weight file includes the vocabulary.
+3. Choose **Use in Taco tools**. In Chat, open **Taco tools**, review the tool scope and choose **Suggest a tool**. You can draft a question for the chat model or let an active Taco model propose arguments. Check every field and the approval request before sending.
+4. Choose **Load local designers and reviewers** to propose a creature, assign reviewers and export a signed text report. For an existing model, choose a saved NUTS run. Council Teams also lets each assigned local member choose an appearance with help from a teammate.
+5. Inspect the model names, scores, public reasons and time zone before sharing. Ordered reviews use prior replies. Independent review can overlap translation with evidence checks. Both wait for the security review and finish with a decision. A hold needs human attention. A signature protects the record, but the stated scores and build still require independent checks.
+
+A downloaded creature contains only its appearance. A reviewed text report contains no model weights, provider addresses, prompts or tool permissions. Nothing uploads automatically.

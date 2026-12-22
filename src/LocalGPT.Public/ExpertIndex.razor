@@ -1,0 +1,55 @@
+@namespace LocalGPT.PublicSite.Components.Training
+@using DevExpress.Blazor
+@using LocalGPT.Learning.Exchange
+@inject CouncilExchange Exchange
+
+<section class="surface" id="expert-index" aria-labelledby="expert-title">
+    <span class="kicker">Model combinations · reviewed files</span>
+    <h2 id="expert-title">Specialist collection</h2>
+    <p>Find an avatar, model or training pack. Each card separates selecting a tool from drafting its arguments.
+        A correct draft still needs permission and a successful run. These small samples are community reports.</p>
+    <div class="filters"><label>Search <input id="find-expert" type="search" placeholder="Model, role or avatar" /></label></div>
+    <p role="status" id="expert-count">@cards.Length combinations</p>
+    <div class="expert-index">
+        @foreach (var card in cards)
+        {
+            <article data-expert-card>
+                <DxGridLayout ColumnSpacing="1rem">
+                    <Rows><DxGridLayoutRow Height="auto" Areas="face title" /></Rows>
+                    <Columns><DxGridLayoutColumn Width="6rem" /><DxGridLayoutColumn Width="minmax(0,1fr)" /></Columns>
+                    <Items>
+                        <DxGridLayoutItem Area="face"><Template>
+                            <div class="expert-face" style="@($"--glow:{card.Avatar.Color}")">
+                                <img src="@(new ExpertPortrait(card).Image())" alt="@(new ExpertPortrait(card).Trait)" width="92" height="92" /><b>@card.Avatar.Crest</b><i>@card.Avatar.Icon</i>
+                            </div>
+                        </Template></DxGridLayoutItem>
+                        <DxGridLayoutItem Area="title"><Template>
+                            <h3>@card.Name</h3><span>@card.Avatar.Name · @card.Avatar.Prop</span>
+                        </Template></DxGridLayoutItem>
+                    </Items>
+                </DxGridLayout>
+                <p>@card.Generation · @card.Variant · form @card.Form</p>
+                <p>@card.Suite · @card.Platform</p>
+                <p>@string.Join(" · ",card.Members)</p>
+                @foreach (var row in card.Results)
+                {
+                    <p><strong>@row.Passed / @(row.Passed + row.Failed)</strong> @row.Task
+                        @if(row.Ungraded>0){<small> · @row.Ungraded ungraded</small>}
+                    </p>
+                }
+                <details><summary>Model fingerprint and evolution</summary>
+                    <code>@card.ModelSha256</code>
+                    @foreach (var previous in card.Predecessors){<p>Previous form · <code>@previous</code></p>}
+                </details>
+                <a class="jump" href="@("data:application/json;base64,"+Convert.ToBase64String(Exchange.Write(card.Avatar)))" download="council-creature.json">Save creature ↓</a>
+            </article>
+        }
+    </div>
+    <p>Have results for another model? In LocalGPT 9.0.8 development builds, use Install → Council fusion to review a NUTS report and export signed text.
+        Check every field and <a href="https://github.com/Michi0403/LocalGPT/blob/main/public-results/README.md">submit a reviewed contribution</a>.
+        No automatic uploads. A signature checks the file. It cannot certify the model’s performance.</p>
+</section>
+@code {
+    private ExpertCard[] cards=[];
+    protected override void OnInitialized()=>cards=Exchange.Index();
+}

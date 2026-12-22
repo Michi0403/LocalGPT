@@ -1,0 +1,262 @@
+@namespace LocalGPT.Components.Shared
+@using LocalGPT.BusinessObjects.GameEngine
+@using LocalGPT.Learning.Exchange
+@using System.Runtime.InteropServices
+@inject LocalGPT.Services.Benchmarking.ExpertCouncilService Experts
+@inject IProviderModelBenchmarkService Benchmarks
+@inject CouncilExchange Exchange
+@inject IJSRuntime JS
+@inject Microsoft.AspNetCore.Mvc.ViewFeatures.IFileVersionProvider Versions
+@inject ILogger<ExpertWorkshop> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+@implements IAsyncDisposable
+
+<div class="expert-lab" role="region" aria-label="Specialist collection">
+    <div class="identity">
+        <div class="emblem" data-expert-emblem="" style="@($"--aura:{avatar.Color}")" @key="card">
+            <img src="@(card==null?"images/taco-noodle.webp":new ExpertPortrait(card).Image())" alt="" /><span>@avatar.Crest</span><b>@avatar.Icon</b>
+        </div>
+        <div>
+            <small>COUNCIL FUSION · SPECIALIST COLLECTION</small>
+            <h3>@(card?.Name ?? "Train a small mixture of experts")</h3>
+            <p>Learn a tool from a short request. Taco or your usual chat model can draft arguments. Review before running anything.</p>
+            <DxButton Text="@(busy ? "Working…" : "Build in this browser")" Enabled="@(!busy)" Click="BuildAsync" />
+            <DxButton Text="Load local designers and reviewers" RenderStyleMode="ButtonRenderStyleMode.Outline" Enabled="@(!busy)" Click="LoadModelsAsync" />
+        </div>
+    </div>
+    <DxFormLayout CssClass="razor-component-layout-owner ExpertWorkshop" CaptionPosition="CaptionPosition.Vertical">
+        <DxFormLayoutItem Caption="Training pack" ColSpanMd="6">
+            <DxComboBox Data="@scopes" @bind-Value="scope" @bind-Value:after="Reset" Enabled="@(!busy)" />
+        </DxFormLayoutItem>
+        <DxFormLayoutItem Caption="Name" ColSpanMd="6">
+            <DxTextBox @bind-Text="name" MaxLength="32" Enabled="@(!busy)" @bind-Text:after="Rename" />
+        </DxFormLayoutItem>
+    </DxFormLayout>
+    <label>Open saved selector weights · review before use
+        <InputFile @ref="weightsInput" OnChange="OpenWeightsAsync" accept=".json" disabled="@busy" />
+    </label>
+    <details>
+        <summary>Teach a phrase · @corrections.Count extra examples</summary>
+        <p>Use public examples only. The downloadable weights include a vocabulary. Changing packs clears these examples.</p>
+        <DxButton Text="Show training targets" Click="TargetsAsync" Enabled="@(!busy)" />
+        <DxComboBox Data="@targets" @bind-Value="target" Enabled="@(!busy)" NullText="Choose a function" />
+        <DxTextBox @bind-Text="phrase" Enabled="@(!busy)" MaxLength="240" NullText="A short request for this function" />
+        <DxButton Text="Add and rebuild" Click="TeachAsync" Enabled="@(!busy && !string.IsNullOrEmpty(target) && !string.IsNullOrWhiteSpace(phrase) && corrections.Count<64)" />
+    </details>
+    <p role="status">@status</p>
+    @if (fit is { } result)
+    {
+        <strong>@Experts.List(result.Groups) · @result.Bytes.ToString("N0") bytes</strong>
+        <details>
+            <summary>@result.Checks.Count(x=>x.Expected==x.Actual) / @result.Checks.Length example routes correct · no actions executed</summary>
+            <p>These fixed checks stay out of the default lessons. Repeated tuning on them can inflate the score. Try your own requests below.</p>
+            @foreach (var check in result.Checks)
+            {
+                <p>@(check.Expected==check.Actual?"✓":"?") @check.Question → @(string.IsNullOrEmpty(check.Actual)?"No match":check.Actual) · expected @check.Expected</p>
+            }
+        </details>
+        <div class="actions">
+            <DxTextBox @bind-Text="query" MaxLength="560" NullText="Try a new request without running it" />
+            <DxButton Text="Predict tool" Enabled="@(!busy)" Click="PredictAsync" />
+            <DxButton Text="Use in Taco tools" Enabled="@(!busy)" Click="SaveAsync" />
+            <DxButton Text="Download weights" Enabled="@(!busy)" Click="DownloadAsync" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+        </div>
+        <small>Use replaces this browser’s active selector. Download the weights first to keep another copy. This small classifier runs alongside a language model.</small>
+    }
+    <details>
+        <summary>Build a card from an existing NUTS run</summary>
+        <p>Use a completed public NUTS or ACORN run. Enter a public model tag and a generic device family, without host names or serial numbers. Each row reports context, output budget, thinking and retries.</p>
+        <DxButton Text="Find benchmark reports" Click="ReportsAsync" Enabled="@(!busy)" />
+        <DxComboBox Data="@reports" @bind-Value="report" TextFieldName="StoredAtUtc" NullText="Choose the report date" Enabled="@(!busy)" />
+        <div class="actions">
+            <label>Exact public tag <DxTextBox @bind-Text="tag" MaxLength="96" Enabled="@(!busy)" /></label>
+            <label>Device family <DxTextBox @bind-Text="device" MaxLength="64" Enabled="@(!busy)" /></label>
+            <label>Memory (GiB) <DxSpinEdit @bind-Value="memory" MinValue="1" MaxValue="65536" Enabled="@(!busy)" /></label>
+            <DxButton Text="Check receipts and build card" Enabled="@(!busy && report is not null && memory>0)" Click="EvidenceAsync" />
+        </div>
+    </details>
+    @if (card is not null)
+    {
+        <h4>Avatar · @avatar.Name</h4>
+        <DxButton Text="Hear the creature" Enabled="@(!busy)" Click="VoiceAsync" />
+        <span>Clumsiness · @(new ExpertPortrait(card).Wobble)/10</span>
+        <p>@(new ExpertPortrait(card).Trait) · form @card.Form. Size and appearance are cosmetic. Add a planned partner to preview a combination. Scores still belong to the original experiment.</p>
+        <div class="actions">
+            <label>Generation <DxTextBox @bind-Text="generation" @bind-Text:after="UpdateForm" MaxLength="48" /></label>
+            <label>Size or weight variant <DxTextBox @bind-Text="variant" @bind-Text:after="UpdateForm" MaxLength="48" /></label>
+            <label>Form <DxSpinEdit @bind-Value="form" @bind-Value:after="UpdateForm" MinValue="1" MaxValue="4" /></label>
+            <DxButton Text="Preview partner" Click="AddPartner" Enabled="@(designer!=null && !busy)" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+            <DxButton Text="Clear planned partners" Click="ClearPartners" Enabled="@(card.Partners?.Length>0)" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+        </div>
+        <div class="actions">
+            <DxComboBox Data="@models" @bind-Value="designer" TextFieldName="DisplayName" NullText="Choose a local designer" Enabled="@(!busy)" />
+            <DxButton Text="Propose avatar" Click="DesignAsync" Enabled="@(!busy && designer is not null)" />
+            <DxButton Text="Save to creatures" Click="SaveAvatarAsync" Enabled="@(!busy)" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+        </div>
+        <small>Only the name goes to the designer. To have each model choose a look, open <a href="/council-teams">Council Teams → Member avatars</a>.</small>
+    }
+    <ExpertExchangePanel Card="card" Models="models" Selected="Pick" />
+</div>
+
+@code {
+    private sealed record Correction(string Tool,string Example);
+    private sealed record Check(string Question,string Expected,string Actual);
+    private sealed record Fit(string Hash,string Suite,int Bytes,string[] Groups,Check[] Checks);
+    private sealed record Guess(string Tool,string Area,int Score);
+    private readonly string[] scopes=["Both","LocalGPT","PublisherStudio"];
+    private readonly List<Correction> corrections=[];
+    private string scope="Both", name="Mink", query="", phrase="", status="";
+    private string? target;
+    private string[] targets=[];
+    private MultiModelCouncilModelCandidate[] models=[];
+    private MultiModelCouncilModelCandidate? designer;
+    private ProviderModelBenchmarkStoredEvidence[] reports=[];
+    private ProviderModelBenchmarkStoredEvidence? report;
+    private string tag="",device="";
+    private int memory;
+    private bool busy;
+    private Fit? fit;
+    private InputFile? weightsInput;
+    private ExpertCard? card;
+    private string generation="Unspecified",variant="Unspecified";
+    private int form=1;
+    private void UpdateForm()
+    {
+        if (card!=null && !string.IsNullOrWhiteSpace(generation) && !string.IsNullOrWhiteSpace(variant))
+            card=card with { Generation=generation, Variant=variant, Form=form };
+    }
+    private void AddPartner()
+    {
+        if (card==null || designer==null || card.Partners?.Length>=12) return;
+        card=card with { Partners=(card.Partners ?? []).Append(designer.ModelName).Distinct().ToArray() };
+    }
+    private void ClearPartners() { if (card!=null) card=card with { Partners=null }; }
+    private CouncilCreature avatar=new("application","Mink","#9171ea","✦","✏️","Pencil");
+    private readonly CancellationTokenSource lifetime=new();
+    private IJSObjectReference? module, workshop;
+
+    private async Task RunAsync(Func<CancellationToken,Task> action)
+    {
+        if (busy) return;
+        busy=true;
+        status="";
+        try
+        {
+            module ??= await JS.InvokeAsync<IJSObjectReference>("import",lifetime.Token,Versions.AddFileVersionToPath("","/taco-model/expert-mixture.mjs"));
+            workshop ??= await module.InvokeAsync<IJSObjectReference>("workshop",lifetime.Token);
+            await action(lifetime.Token);
+        }
+        catch (OperationCanceledException) { status="Stopped."; }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Specialist operation rejected ({Type})",ex.GetType().Name);
+            status="Could not finish. Check the selected model, browser storage and training examples. Keep assessment phrases separate.";
+        }
+        finally { busy=false; }
+    }
+
+    private void Reset() { fit=null; card=null; target=null; targets=[]; corrections.Clear(); status=""; }
+    private void Rename()
+    {
+        if (!string.IsNullOrWhiteSpace(name) && card!=null && (avatar with {Name=name}).Valid)
+            card=card with { Name=name };
+    }
+    private void Pick(ExpertCard value)
+    {
+        Reset();
+        card=value;
+        name=value.Name;
+        avatar=value.Avatar;
+        generation=value.Generation;
+        variant=value.Variant;
+        form=value.Form;
+    }
+    private Task TargetsAsync()=>RunAsync(async token=>{
+        var all=await module!.InvokeAsync<string[]>("targets",token);
+        targets=Experts.Targets(all,scope);
+    });
+    private Task TeachAsync()=>RunAsync(async token=>{
+        var next=new Correction(target!,phrase);
+        await TrainAsync([..corrections,next],token);
+        corrections.Add(next);
+        phrase="";
+    });
+    private Task BuildAsync()=>RunAsync(token=>TrainAsync(corrections.ToArray(),token));
+    private async Task TrainAsync(Correction[] examples,CancellationToken token)
+    {
+        var label=string.IsNullOrWhiteSpace(name)?"Mink":name.Trim();
+        if (!(avatar with { Name=label }).Valid) throw new InvalidDataException();
+        var next=await workshop!.InvokeAsync<Fit>("build",token,scope,examples);
+        ShowFit(next,label,fit?.Hash);
+    }
+    private Task OpenWeightsAsync(InputFileChangeEventArgs args)=>RunAsync(async token=>{
+        if (args.File.Size>2000000 || weightsInput?.Element is not { } element) throw new InvalidDataException();
+        var next=await workshop!.InvokeAsync<Fit>("open",token,element);
+        Reset();
+        scope="Both";
+        name="Imported selector";
+        ShowFit(next,name,null);
+        status="Rechecked imported weights. Compare the fingerprint with the source. Building again starts from the selected training pack.";
+    });
+    private void ShowFit(Fit next,string label,string? previous)
+    {
+        if (previous==null) {generation="DX selector"; variant=label=="Imported selector"?"Imported":scope; form=1;}
+        avatar=new("application",label,"#"+next.Hash[..6],"✦","✏️","Pencil");
+        var results=next.Checks.Select(c=>new ExpertResult(c.Expected,c.Actual==c.Expected?1:0,c.Actual==c.Expected?0:1,0)).ToArray();
+        card=new(label,next.Groups,previous!=null && previous!=next.Hash?[previous]:[],avatar,
+            next.Suite,RuntimeInformation.RuntimeIdentifier,next.Hash,results,generation,variant,form,card?.Partners);
+        fit=next;
+        status="Ready to try. The tool selector has no permissions.";
+    }
+    private Task PredictAsync()=>RunAsync(async token=>{
+        var match=await workshop!.InvokeAsync<Guess?>("predict",token,query);
+        status=match==null?"Uncertain. Choose a tool yourself or teach a phrase.":$"{match.Area} → {match.Tool} · model score {match.Score}/100";
+    });
+    private Task SaveAsync()=>RunAsync(async token=>{
+        await workshop!.InvokeVoidAsync("save",token,fit!.Hash);
+        status="In Chat → Taco tools, include the allowed chat functions, then choose Suggest a tool.";
+    });
+    private Task DownloadAsync()=>RunAsync(token=>workshop!.InvokeVoidAsync("download",token,fit!.Hash).AsTask());
+    private Task VoiceAsync()=>RunAsync(async token=>{
+        var portrait=new ExpertPortrait(card!);
+        var played=await module!.InvokeAsync<bool>("speak",token,portrait.Wobble);
+        if (!played) status="Enable the companion voice or allow audio in this browser to hear the preview.";
+    });
+    private Task LoadModelsAsync()=>RunAsync(async token=>{
+        designer=null;
+        models=await Experts.ModelsAsync(token);
+        status=$"{models.Length} installed loopback models. Choose one for each job.";
+    });
+    private Task ReportsAsync()=>RunAsync(async token=>{reports=(await Benchmarks.GetStoredEvidenceAsync(cancellationToken:token)).ToArray();});
+    private Task EvidenceAsync()=>RunAsync(async token=>{
+        try
+        {
+            Pick(await Experts.EvidenceAsync(report!.RunId,tag,device,memory,token));
+            status="Receipts checked against the public exercises. Inspect the aggregate scores.";
+        }
+        catch (InvalidDataException) { status="Check the public scenario, tag, digest, hardware fields and complete receipts."; }
+    });
+    private Task DesignAsync()=>RunAsync(async token=>{
+        var subject=card!;
+        var proposal=await Experts.DesignAsync(designer!,subject.Name,subject.Avatar.Role,token);
+        if (card!=subject) return;
+        avatar=proposal;
+        card=subject with {Avatar=avatar};
+    });
+    private Task SaveAvatarAsync()=>RunAsync(async token=>{
+        await module!.InvokeVoidAsync("avatar",token,"mixture",card!.ModelSha256,avatar);
+        status="Saved. Choose Show my creatures in Game Studio.";
+    });
+    public async ValueTask DisposeAsync()
+    {
+        lifetime.Cancel();
+        try
+        {
+            if (workshop!=null) await workshop.DisposeAsync();
+            if (module!=null) await module.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+        finally { lifetime.Dispose(); }
+    }
+}

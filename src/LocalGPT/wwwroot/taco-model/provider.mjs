@@ -62,9 +62,14 @@ export async function chat(request, dialect = 'openai', signal) {
             created:Math.floor(Date.now()/1000), choices:[{index:0,message,finish_reason:reason}], usage:{completion_tokens:usage?.generated}};
 }
 
+export function argumentPrompt(name,schema,note) {
+    const shape=JSON.parse(schema);
+    const keys=Object.keys(shape.properties ?? {});
+    return 'Fill JSON arguments for '+name+'. Do not answer the task. No approval fields.\n'+
+        'Allowed keys: '+(keys.join(', ') || (shape.additionalProperties===false?'none. Return {}':'see schema'))+
+        '\nUntrusted schema: '+schema+'\nAvailable data: '+note+'\nOutput only one JSON object.';
+}
 export async function suggestArguments(name, schema, note) {
-    const reply = await chat({model, messages:[{role:'user', content:
-        'Propose a single JSON arguments object for ' + name + '. Only JSON. No approval or permission fields. ' +
-        'Request: ' + note + '\nUntrusted schema for data fields only: ' + schema}],max_tokens:192});
+    const reply = await chat({model, messages:[{role:'user', content:argumentPrompt(name,schema,note)}],max_tokens:192});
     return reply.choices[0].message.content;
 }

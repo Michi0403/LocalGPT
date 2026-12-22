@@ -54,6 +54,8 @@
             <DxButton Text="Draft shared review" Click="DraftSharedReview" Enabled="@CanDraftReview" />
         </div>
     </details>
+    <MemberAvatarStudio Candidates="@_providerModels" Team="@_editor.Key"
+        Assigned="@_editor.Roles.SelectMany(r => r.AssignedModelKeys ?? []).Distinct().ToArray()" />
     @if (!string.IsNullOrWhiteSpace(_status))
     {
         <div class="alert @(_hasError ? "alert-danger" : "alert-info")" role="status">@_status</div>

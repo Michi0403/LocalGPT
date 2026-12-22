@@ -1,0 +1,94 @@
+@namespace LocalGPT.Components.Shared
+@using LocalGPT.BusinessObjects.GameEngine
+@inject LocalGPT.Services.Benchmarking.ExpertCouncilService Experts
+@inject IJSRuntime JS
+@inject ILogger<MemberAvatarStudio> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+@implements IDisposable
+
+<details class="council-advanced-section">
+    <summary>Member avatars · let models design their own</summary>
+    <p>Select a team with assigned local models. Each member can choose a look or ask a teammate. Only the model name goes to the selected designer. Save a design to use in Game Studio on this browser.</p>
+    @if (Members.Length == 0)
+    {
+        <p>Refresh available models and assign a local model to a role first.</p>
+    }
+    else
+    {
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <label>Designer
+                <DxComboBox Data="@Members" TextFieldName="DisplayName" ValueFieldName="SelectionKey" @bind-Value="helper"
+                    Enabled="@(!busy)" ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" NullText="Each member chooses" />
+            </label>
+            <DxButton Text="Show saved avatars" Click="@(() => ActAsync(null,false))" Enabled="@(!busy)" />
+        </div>
+        @foreach (var member in Members)
+        {
+            <div class="d-flex flex-wrap gap-2 my-2 align-items-center" @key="member.SelectionKey">
+                <strong>@member.ModelName</strong>
+                <DxButton Text="Propose avatar" Enabled="@(!busy)" Click="@(() => ActAsync(member,false))" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+                @if (designs.TryGetValue(member.SelectionKey, out var avatar))
+                {
+                    <span style="@($"border-inline-start: .5rem solid {avatar.Color};padding:.4rem")">@avatar.Crest @avatar.Name @avatar.Icon</span>
+                    <DxButton Text="Save in this browser" Enabled="@(!busy)" Click="@(() => ActAsync(member,true))" />
+                }
+            </div>
+        }
+    }
+    <p role="status">@status</p>
+</details>
+@code {
+    [Parameter] public IReadOnlyList<MultiModelCouncilModelCandidate> Candidates { get; set; } = [];
+    [Parameter] public string[] Assigned { get; set; } = [];
+    [Parameter] public string Team { get; set; } = "";
+    private MultiModelCouncilModelCandidate[] Members => Candidates.Where(m=>Experts.Local(m) && Assigned.Contains(m.SelectionKey)).ToArray();
+    private string? helper;
+    private readonly Dictionary<string,CouncilCreature> designs = new();
+    private readonly CancellationTokenSource lifetime = new();
+    private bool busy;
+    private string status="", currentTeam="";
+    protected override void OnParametersSet()
+    {
+        if (Team==currentTeam) return;
+        currentTeam=Team;
+        designs.Clear();
+        status="";
+        helper=null;
+    }
+    private async Task ActAsync(MultiModelCouncilModelCandidate? member,bool save)
+    {
+        if (busy) return;
+        busy=true;
+        var team=Team;
+        try
+        {
+            await using var module=await JS.InvokeAsync<IJSObjectReference>("import",lifetime.Token,"./taco-model/expert-mixture.mjs");
+            if (member==null)
+            {
+                foreach (var m in Members)
+                {
+                    var item=await module.InvokeAsync<CouncilCreature?>("avatar",lifetime.Token,team,m.SelectionKey);
+                    if (team==Team && item is { Valid:true }) designs[m.SelectionKey]=item;
+                }
+                status="Checked saved designs.";
+            }
+            else if (save && designs.TryGetValue(member.SelectionKey,out var value))
+            {
+                await module.InvokeVoidAsync("avatar",lifetime.Token,team,member.SelectionKey,value);
+                status="Saved for this team in this browser.";
+            }
+            else
+            {
+                var artist=string.IsNullOrEmpty(helper)?member:Members.Single(m=>m.SelectionKey==helper);
+                var next=await Experts.DesignAsync(artist,member.ModelName,"application",lifetime.Token);
+                if (team==Team && Assigned.Contains(member.SelectionKey)) designs[member.SelectionKey]=next;
+                status="Review the proposal before saving.";
+            }
+        }
+        catch (OperationCanceledException) { status="Stopped."; }
+        catch (Exception ex) { Logger.LogWarning("Avatar not available ({Type})",ex.GetType().Name); status="No valid design. Check models and storage or choose a teammate."; }
+        finally { busy=false; }
+    }
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

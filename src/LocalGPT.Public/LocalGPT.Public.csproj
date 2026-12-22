@@ -8,6 +8,10 @@
     <Version>1.6.8</Version>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/Learning/CouncilExchange.cs" Link="Learning/CouncilExchange.cs" />
+    <Compile Include="../Shared/Learning/ExpertPortrait.cs" Link="Learning/ExpertPortrait.cs" />
+    <EmbeddedResource Include="../../public-results/expert-index.json" LogicalName="LocalGPT.ExpertIndex.json" />
+    <Compile Include="../LocalGPT/BusinessObjects/GameEngine/CouncilCreature.cs" Link="BusinessObjects/CouncilCreature.cs" />
     <Compile Include="../Shared/Learning/TrainingCatalog.cs" Link="Learning/TrainingCatalog.cs" />
     <Compile Include="../Shared/Learning/BrowserHelperModelCatalog.cs" Link="Learning/BrowserHelperModelCatalog.cs" />
     <Compile Include="../Shared/Learning/TrainingModelGuidance.cs" Link="Learning/TrainingModelGuidance.cs" />
