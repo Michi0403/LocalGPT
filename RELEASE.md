@@ -1,4 +1,8 @@
-# LocalGPT 9.0.9 · Dizzy Dormouse
+# LocalGPT 9.1.0 · Baffled Bandicoot
+
+**In development.** [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.1.0.md)
+
+## LocalGPT 9.0.9 · Dizzy Dormouse
 
 **Release candidate** · [Latest published version](https://github.com/Michi0403/LocalGPT/releases/latest) · [9.0.9 changelog](maintenance/changelogs/CHANGELOG-v9.0.9.md)
 
