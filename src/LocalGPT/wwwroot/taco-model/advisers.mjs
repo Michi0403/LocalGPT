@@ -1,3 +1,4 @@
+import {consultWorker} from './browser-council.mjs';
 import { bindTeam } from './team.mjs';
 import {chat,model,models,subscribe} from './provider.mjs';
 import { readProfile } from './reply-settings.mjs';
@@ -78,31 +79,10 @@ export function attach(panel) {
             return chat({model, messages},'ollama',signal)
                 .then(reply=>({text:reply.message.content, reason:reply.done_reason}));
         }
-        return new Promise((resolve, reject) => {
-            const worker = new Worker(new URL('./model-worker.mjs', import.meta.url), {type:'module'});
-            const stop = () => {
-                worker.terminate();
-                signal.removeEventListener('abort', stop);
-                reject(new Error('Adviser stopped.'));
-            };
-            signal.addEventListener('abort', stop, {once:true});
-            worker.onerror = stop;
-            let asked = false;
-            worker.onmessage = ({data}) => {
-                if (!asked && data.loaded) {
-                    asked = true;
-                    const {tokens, contextSize, charactersPerToken} =
-                        readProfile(document.querySelector('#peanut [data-agent-budget]'), data.profile);
-                    worker.postMessage({action:'ask', context, task, previous, tokens, contextSize, charactersPerToken});
-                    return;
-                }
-                worker.terminate();
-                signal.removeEventListener('abort', stop);
-                if (asked && data.response) resolve({text:data.response, reason:data.usage?.reason});
-                else reject(new Error('Adviser unavailable.'));
-            };
-            worker.postMessage(entry);
-        });
+        return consultWorker(entry,profile=>{
+            const {tokens,contextSize,charactersPerToken}=readProfile(document.querySelector('#peanut [data-agent-budget]'),profile);
+            return {context,task,previous,tokens,contextSize,charactersPerToken};
+        },signal);
     }
 
     function entryFor(button) {

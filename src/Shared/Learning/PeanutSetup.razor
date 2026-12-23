@@ -1,7 +1,7 @@
 @namespace LocalGPT.Learning
 
 @* Native controls have no server bindings. A single browser component owns the transcript and files. *@
-<localgpt-peanut id="peanut-setup" data-voice="@(Website ? "/peanut.js" : "/js/peanut.js")">
+<localgpt-peanut id="peanut-setup" data-persona="@Helper" data-product="@(Publisher ? "publisher" : "localgpt")" data-voice="@(Website ? "/peanut.js" : "/js/peanut.js")">
     <details class="nut-guide">
         <summary>
             @if (Website)
@@ -12,36 +12,42 @@
             {
                 <img src="/images/taco-noodle.webp" alt="" />
             }
-            <span><strong>Ask @Helper</strong><small>Plan your Ollama downloads · private browser chat</small></span>
+            <span><strong>Ask @Helper</strong><small>@(Publisher ? "PublisherStudio and FFmpeg" : "LocalGPT and Ollama") · private browser chat</small></span>
             <span class="nut-toggle" aria-hidden="true">＋</span>
         </summary>
         <div class="nut-body">
             <div class="nut-talk">
                 <small>LOCAL SETUP COUNCIL · <span data-engine>Open to start</span></small>
+                <fieldset class="nut-members" data-members hidden aria-label="Council members"></fieldset>
                 <div class="nut-history" role="log" aria-label="@Helper chat" aria-live="polite">
-                    <p>Hi, I’m @(Helper). Want help choosing a model, installing Ollama, or saving a plan?</p>
+                    <p>Hi, I’m @(Helper). With a saved model you can chat about anything. I can also help with @(Publisher ? "PublisherStudio or FFmpeg" : "LocalGPT or Ollama"), and model bundles.</p>
                 </div>
                 <div class="nut-chips">
+                    <button type="button" data-ask>Write a tiny poem about stars</button>
                     <button type="button" data-ask>Which installer?</button>
+                    <button type="button" data-ask>Build a coding bundle</button>
+                    <button type="button" data-ask>Install PublisherStudio</button>
+                    <button type="button" data-ask>Set up FFmpeg</button>
                     <button type="button" data-ask>How much RAM?</button>
                     <button type="button" data-ask>What next?</button>
                     <button type="button" data-ask>Provider offline?</button>
                     <button type="button" data-ask>Verify a file</button>
                 </div>
                 <div class="nut-ask">
-                    <input type="text" aria-label="Ask @Helper" placeholder="Ask a setup question…" maxlength="320" autocomplete="off" spellcheck="false" />
+                    <input type="text" aria-label="Ask @Helper" placeholder="Ask anything or build a model set…" maxlength="560" autocomplete="off" spellcheck="false" />
                     <button type="button" data-send>Ask</button>
                 </div>
+                <small role="status" data-runtime>Saved models take turns in this browser. Check generated advice against the guide.</small>
                 <div class="nut-chips">
                     <button type="button" data-speak>Hear reply</button>
                     <button type="button" data-reset>Clear chat</button>
                     <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">Get Ollama ↗</a>
-                    <a href="@(Website ? "#downloads" : "https://github.com/Michi0403/LocalGPT/releases/latest")">LocalGPT @Version ↓</a>
+                    <a href="@(Website ? "#downloads" : "https://github.com/Michi0403/LocalGPT/releases/latest")">@(Publisher ? "PublisherStudio" : "LocalGPT") @Version ↓</a>
                 </div>
                 <div class="nut-model" role="group" aria-label="Browser model">
                     <label>Setup council
                         <select data-catalog>
-                            <option value="">Built-in council · no download</option>
+                            <option value="">Choose a model to manage</option>
                             @foreach (var family in BrowserHelperModelCatalog.Models.Where(BrowserHelperModelCatalog.MayMirror).GroupBy(m => m.Name))
                             {
                                 <optgroup label="@family.Key">
@@ -55,11 +61,11 @@
                             }
                         </select>
                     </label>
-                    <small data-fit>Two compact voters choose a setup topic. Add a GGUF to suggest a second opinion.</small>
+                    <small data-fit>Select a model to download. Each checked model answers in turn.</small>
                     <div class="nut-chips">
                         <button type="button" data-fit-small>Smallest model</button>
                         <button type="button" data-fit-code>Coding help</button>
-                        <a href="@(Website ? "#taco-models" : "https://localgptbymichi0403.legendarymichi.eu/#taco-models")">Model library ↗</a>
+                        <a href="@(Website ? "/#taco-models" : "https://localgptbymichi0403.legendarymichi.eu/#taco-models")">Model library ↗</a>
                     </div>
                     <div data-transfer hidden>
                         <label data-source-label>Download from
@@ -81,7 +87,6 @@
                         <label class="nut-open">Open GGUF <input data-model type="file" accept=".gguf" /></label>
                         <button type="button" data-stop disabled>Stop and unload</button>
                     </div>
-                    <p role="status" data-runtime>Choose a model to see the size. Downloads start only on request.</p>
                 </div>
                 <small>Chat stays in this tab. The guide cannot run commands or read other files.</small>
                 @if (!Website)
@@ -144,6 +149,7 @@
     /// <summary>Tracks the selected browser installation helper.</summary>
     private string Helper => Website ? "Peanut" : "Taco";
     [Parameter] public IReadOnlyCollection<string>? Mirrored { get; set; }
+    [Parameter] public bool Publisher { get; set; }
     [Parameter] public bool Website { get; set; }
     [Parameter] public string Version { get; set; } = "";
 }

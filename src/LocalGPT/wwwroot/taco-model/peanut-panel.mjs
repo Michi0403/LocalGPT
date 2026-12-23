@@ -1,3 +1,5 @@
+import {catalogEntries,consultWorker,councilRound,expertQuestion} from './browser-council.mjs';
+import {downloadPlan,setupRequest,readCall,showSetup,toolInstruction} from './setup-tools.mjs';
 import {readLibrary} from './library.mjs';
 
 // Only a requested catalog transfer contacts the selected model host. Chat stays in this tab.
@@ -31,12 +33,12 @@ class PeanutGuide extends HTMLElement {
         const preview=get('[data-commands]'), copy=get('[data-copy]'), save=get('[data-save]'), open=get('[data-open]');
         const field=get('[type=text]'), send=get('[data-send]'), history=get('.nut-history'), runtime=get('[data-runtime]');
         const input=get('[data-model]'), stop=get('[data-stop]'), speak=get('[data-speak]');
-        let data,plan,reply,previous,topic,worker,busy=false,audio,url,timer,deadline;
+        let data,plan,reply,previous,round,loadedEntry,worker,busy=false,audio,url,timer,deadline;
         engine.textContent='Starting in this tab…';
-        const {adviser,recommendPlan,openPlan,commands,roles,help,topics,topicPrompt,readVote}=await import('./peanut-plan.mjs');
+        const {adviser,recommendPlan,openPlan,commands,roles,help}=await import('./peanut-plan.mjs');
         if(signal.aborted) return;
         let classify;
-        try { classify=adviser(); engine.textContent='Two local voters · WebAssembly'; }
+        try { classify=adviser(); engine.textContent='Setup guide · loading saved models'; }
         catch { engine.textContent='Manual planner · WebAssembly unavailable'; }
         const training=get('[data-practice]');
         if(training) {
@@ -56,10 +58,10 @@ class PeanutGuide extends HTMLElement {
         const line=(who,text)=>{
             silence();
             const p=document.createElement('p');
-            p.textContent=text;
+            p.textContent=who==='you' ? text : who+' · '+text;
             p.dataset.by=who;
             history.append(p);
-            while(history.children.length>12) history.firstElementChild.remove();
+            while(history.children.length>48) history.firstElementChild.remove();
             history.scrollTop=history.scrollHeight;
             if(who!=='you') reply=p;
         };
@@ -116,10 +118,7 @@ class PeanutGuide extends HTMLElement {
         });
         on(save,'click',()=>{
             if(!plan) return;
-            const link=document.createElement('a');
-            link.download='peanut-plan.json';
-            link.href=URL.createObjectURL(new Blob([JSON.stringify(plan,null,2)],{type:'application/json'}));
-            try { link.click(); } finally { setTimeout(()=>URL.revokeObjectURL(link.href),1000); }
+            downloadPlan(plan);
         });
         on(open,'change',async()=>{
             const file=open.files[0];
@@ -148,16 +147,39 @@ class PeanutGuide extends HTMLElement {
             const saved=localStorage.getItem(choiceKey) ?? localStorage.getItem('localgpt.gent.selection');
             if(saved==='' || options.some(o=>o.value===saved)) picker.value=saved;
         } catch { /* Preferences are optional. */ }
+        const thisGuide=this, members=get('[data-members]'), excluded=new Set();
+        function participants() {
+            const saved=catalogEntries(options,inventory).filter(m=>m.sha256!==loadedEntry?.sha256);
+            return loadedEntry ? [loadedEntry,...saved] : saved;
+        }
+        function showMembers() {
+            const entries=participants();
+            members.hidden=!entries.length;
+            members.replaceChildren();
+            for(const member of entries) {
+                const label=document.createElement('label'), check=document.createElement('input');
+                check.type='checkbox';
+                check.checked=!excluded.has(member.sha256);
+                check.addEventListener('change',()=>{
+                    if(check.checked) excluded.delete(member.sha256);
+                    else excluded.add(member.sha256);
+                    previous=null;
+                });
+                label.append(check,member.name);
+                members.append(label);
+            }
+            engine.textContent=entries.length ? 'Saved models take turns · uncheck to skip' : 'Setup guide · no model selected';
+        }
         function showSelection() {
             const entry=selected(), meta=entry?.dataset;
             transfer.hidden=!entry;
             if(!entry) {
-                get('[data-fit]').textContent='Two built-in voters choose a setup topic. Add a GGUF for a second opinion.';
+                get('[data-fit]').textContent='Select a GGUF to add a voice to your council. The guide works without a download.';
                 return;
             }
             const stored=inventory.catalog.get(entry.value)===Number(meta.bytes);
             get('[data-fit]').textContent=[meta.use,meta.memory,stored?'Saved in this browser · verified again on load':
-                inventory.available?'Optional third voter':'Browser storage unavailable · save manually and use Open GGUF'].join(' · ');
+                inventory.available?'Optional local language model':'Browser storage unavailable · save manually and use Open GGUF'].join(' · ');
             get('[data-upstream]').href=meta.url+'?download=true';
             source.options[0].disabled=meta.mirror!=='yes';
             if(source.options[0].disabled) source.value='upstream';
@@ -169,17 +191,22 @@ class PeanutGuide extends HTMLElement {
             const next=await readLibrary();
             if(signal.aborted || id!==generation) return;
             inventory=next;
+            showMembers();
             for(const o of options) o.textContent=(next.catalog.get(o.value)===Number(o.dataset.bytes)?'✓ ':'')+o.dataset.label;
             showSelection();
         }
         function waiting(value) {
-            busy=value;
+            busy=members.disabled=value;
             send.disabled=field.disabled=input.disabled=picker.disabled=source.disabled=value;
             for(const el of [load,download,remove,get('[data-fit-small]'),get('[data-fit-code]')]) el.disabled=value;
             clearTimeout(deadline);
-            if(value) deadline=setTimeout(()=>unload('No response. Retry or use the built-in council.'),90000);
+            if(value) deadline=setTimeout(()=>unload('No response. Try again with fewer models.'),90000);
         }
         function unload(message) {
+            round?.abort();
+            round=null;
+            loadedEntry=null;
+            showMembers();
             worker?.terminate();
             worker=null; previous=null; pending='';
             stop.disabled=progress.hidden=true;
@@ -188,7 +215,7 @@ class PeanutGuide extends HTMLElement {
             runtime.textContent=message;
         }
         function choose() {
-            unload(selected()?'Select a source or load a saved copy.':'Built-in council ready.');
+            unload(selected()?'Select a source or load a saved copy.':'Setup guide ready.');
             try { localStorage.setItem(choiceKey,picker.value); } catch { /* Optional preference. */ }
             showSelection();
         }
@@ -252,20 +279,10 @@ class PeanutGuide extends HTMLElement {
                     }
                     pending='';
                     runtime.textContent=entry.value+' · CPU WebAssembly ready';
-                    if('response' in message) {
-                        // Accept one exact label only. Generated instructions never enter the page or plan.
-                        const vote=readVote(message.response,classify,topic);
-                        runtime.textContent=!vote ? 'The model abstained. Try the suggested questions.' :
-                            vote===topic ? 'The local model matched the topic.' : 'The local model suggested another help topic.';
-                        if(vote && vote!==topic) {
-                            const button=document.createElement('button');
-                            button.type='button';
-                            button.textContent='Suggested · '+topics[vote];
-                            on(button,'click',()=>{ if(!busy) { line('peanut',answerFor(vote)); previous=vote; button.remove(); } });
-                            history.append(button);
-                            history.scrollTop=history.scrollHeight;
-                        }
-                    }
+                    loadedEntry={name:entry.value,action:file?'peanut':'load-catalog',file:file ?? entry.value,
+                        bytes:request.bytes,sha256:request.sha256};
+                    excluded.delete(entry.dataset.sha);
+                    showMembers();
                 };
                 waiting(true);
                 current.postMessage({...request,action,file:file ?? request.file});
@@ -287,23 +304,74 @@ class PeanutGuide extends HTMLElement {
             choose();
             startWorker('peanut',match,file);
         });
-        function answerFor(id) {
-            const recommendation=roles[id] && data ? recommendPlan(data,{
-                platform:platform.value,limit:Number(limit.value),goals:[id]}).choices[0] : null;
-            return help[id]+(recommendation?' For this reference, try '+recommendation.tag+'.':'');
-        }
-        function ask(question) {
-            if(busy || !question) return;
+        async function ask(question) {
+            if(busy || !question || signal.aborted) return;
             field.value='';
             line('you',question);
-            topic=classify?.(question) ?? 'uncertain';
-            line('peanut',answerFor(topic));
-            if(worker) {
-                waiting(true);
-                runtime.textContent='Thinking in this tab…';
-                worker.postMessage({action:'ask',task:'peanut',question,context:topicPrompt(previous),tokens:12,contextSize:1024});
+            const current=round=new AbortController();
+            stop.disabled=false;
+            waiting(true);
+            try {
+                await refresh();
+                current.signal.throwIfAborted();
+                const team=participants().filter(m=>!excluded.has(m.sha256));
+                const topic=classify?.(question) ?? 'uncertain';
+                const preferences={platform:platform.value,limit:Number(limit.value),goals:checks.filter(c=>c.checked).map(c=>c.value)};
+                const setup=setupRequest(question,topic,data,preferences,thisGuide.dataset.product==='publisher');
+                let delivered=false;
+                function deliver(source,card) {
+                    if(delivered || !card) return;
+                    delivered=true;
+                    if(card.bundle) {
+                        platform.value=card.bundle.platform;
+                        limit.value=String(card.bundle.limit);
+                        checks.forEach(c=>c.checked=card.bundle.goals.includes(c.value));
+                        fileStatus.textContent='Plan prepared in chat. Check the reference hardware before copying.';
+                        render();
+                    }
+                    reply=showSetup(history,card,source);
+                }
+                if (!team.length) {
+                    if(setup) deliver('Setup guide',setup.review());
+                    else line('Guide','For open chat, select Smallest model below and choose Download & load, or check a saved model above. '+help.uncertain);
+                    runtime.textContent='Guide only · select a saved model for generated replies.';
+                    return;
+                }
+                if(worker && team[0].sha256!==loadedEntry?.sha256) {
+                    worker.terminate();
+                    worker=null;
+                }
+                const result=await councilRound({members:team,question,previous,signal:current.signal,
+                    onStart(member,index,total) {
+                        runtime.textContent=(index+1)+'/'+total+' · '+member.name+(index?' · reviewing…':' · answering…');
+                        waiting(true);
+                    },
+                    ask(member,handoff,index) {
+                        const ready=worker;
+                        worker=null;
+                        return consultWorker(member,()=>({task:'chat',persona:thisGuide.dataset.persona,context:expertQuestion(question,toolInstruction(setup),index>0),
+                            previous:handoff,tokens:128,contextSize:1024}),current.signal,ready);
+                    },
+                    onReply(member,response) {
+                        const call=readCall(response.text,setup);
+                        if(call.text) line(member.name,call.text+(response.reason==='length'?' … [reply limit]':''));
+                        else if(call.called) line(member.name,'Requested the '+setup.tool+' helper.');
+                        if(call.called) deliver(member.name+' requested',setup.invoke(response.text));
+                    },
+                    onFailure(member) { line('status',member.name+' could not answer. Check the saved file and available memory.'); }
+                });
+                if(result.last) previous={question,reply:result.last.text.slice(-520)};
+                if(!delivered && setup) deliver('Setup guide',setup.review());
+                runtime.textContent=result.completed+'/'+result.expected+' models replied · generated locally. Small models can make mistakes.';
+            } catch {
+                if(!current.signal.aborted) runtime.textContent='Could not finish the round. Check your model selection and retry.';
+            } finally {
+                if(current===round) {
+                    round=null;
+                    waiting(false);
+                    stop.disabled=!worker && !loadedEntry;
+                }
             }
-            if(topic!=='uncertain') previous=topic;
         }
         on(field,'keydown',event=>{
             if(event.key==='Enter' && !event.isComposing) { event.preventDefault(); ask(field.value.trim()); }
@@ -315,7 +383,7 @@ class PeanutGuide extends HTMLElement {
             previous=null;
             field.value='';
             history.replaceChildren();
-            line('peanut','Ready for a new setup question.');
+            line('Guide','Ready for a new setup question.');
         });
         signal.addEventListener('abort',()=>{
             silence();

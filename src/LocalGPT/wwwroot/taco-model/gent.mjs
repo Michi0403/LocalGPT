@@ -1,4 +1,8 @@
-import {replySettings} from './reply-settings.mjs';
+import {catalogEntries,consultWorker,councilRound,expertQuestion} from './browser-council.mjs';
+import {setupRequest,readCall,setupIntent,showSetup,toolInstruction} from './setup-tools.mjs';
+import {adviser,help} from './peanut-plan.mjs';
+import {readLibrary} from './library.mjs';
+import {readProfile,replySettings} from './reply-settings.mjs';
 import {register} from './provider.mjs';
 import {transcript} from './taco-logs.mjs';
 
@@ -35,39 +39,131 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
         tools.focus();
         tools.click();
     }, {signal});
-    // Installation help is an explicit local route. It never grants a tool or
-    // sends the transcript to the setup guide, model host or Council server.
-    let setupGuide;
-    get('setup')?.addEventListener('click',async()=>{
-        const input=question(), text=input?.value.trim();
-        if(!text || get('send').disabled) {
-            get('status').textContent='Enter a setup question, for example “Which installer?”';
-            return;
-        }
-        const current=revision;
+    // The active model retains its continuation state. Each reviewer uses a
+    // short-lived worker and the preceding reply, never the main Chat transcript.
+    let setupGuide, activeProfile, round, savedMembers=[];
+    function library(inventory) {
+        savedMembers=catalogEntries(panel.querySelectorAll('[data-taco-stored]'),inventory);
+        if(!unregister && !round) state(false,panel.getAttribute('aria-busy')==='true');
+    }
+    get('setup')?.addEventListener('click',()=>void ask('setup'),{signal});
+    async function runCouncil(text,settings,previous,explicit) {
+        const current=round=new AbortController();
+        const abort=current.signal;
+        const status=get('status');
+        state(!!unregister,true);
+        const first={name:box.querySelector('[data-taco-active]').textContent,sha256:activeProfile};
+        let primary;
         try {
-            const {adviser,help}=await import('./peanut-plan.mjs');
-            if(signal.aborted || current!==revision || get('send').disabled || input.value.trim()!==text) return;
-            setupGuide ??= adviser();
-            const answer=help[setupGuide(text)] ?? help.uncertain;
+            const saved=!unregister || get('council')?.checked
+                ? catalogEntries(panel.closest('#peanut').querySelectorAll('[data-taco-stored]'),await readLibrary())
+                : [];
+            abort.throwIfAborted();
+            let topic;
+            try { setupGuide ??= adviser(); topic=setupGuide(text); } catch { topic='uncertain'; }
+            const tool=setupIntent(text,topic);
+            let data;
+            if(tool==='bundle') {
+                try {
+                    const response=await fetch(new URL('../council-results.json',import.meta.url),{credentials:'omit',signal:abort});
+                    if(response.ok) data=await response.json();
+                } catch { /* The guide explains when reference data is missing. */ }
+            }
+            abort.throwIfAborted();
+            const setup=setupRequest(text,topic,data);
+            const team=unregister ? [first,...saved.filter(m=>m.sha256!==first.sha256 && m.name!==first.name)]
+                : get('council')?.checked ? saved : saved.slice(0,1);
+            if(!team.length) {
+                status.textContent='No saved model found. Refresh the browser library and try again.';
+                return;
+            }
+            const transcript=[];
+            let delivered;
+            function deliver(source,card) {
+                if(delivered || !card) return;
+                delivered=card;
+                showSetup(history,card,source);
+                transcript.push(source+' · '+card.text);
+            }
             append('You',text);
-            append('Setup council',answer);
-            log.update(text,'[Setup council] '+answer,false);
-            remember(text,answer);
-            input.value='';
-            input.dispatchEvent(new Event('input',{bubbles:true}));
-            get('status').textContent='Built-in setup council · use the install plan to review downloads.';
-            speak?.(answer);
-        } catch {
-            if(!signal.aborted) get('status').textContent='Setup help unavailable. Open the install plan or ask Taco Gent.';
+            get('history').open=true;
+            const input=question();
+            if(input?.value.trim()===text) {
+                input.value='';
+                input.dispatchEvent(new Event('input',{bubbles:true}));
+            }
+            const result=await councilRound({members:team,question:text,previous,signal:abort,
+                onStart(member,index,total) {
+                    status.textContent=(index+1)+'/'+total+' · '+member.name+(index?' · reviewing…':' · answering…');
+                },
+                async ask(member,handoff,index) {
+                    const context=setup || index ? expertQuestion(text,toolInstruction(setup),index>0) : text;
+                    if(member===first) {
+                        primary=await client(context,signal,true,undefined,handoff,settings);
+                        sizing.recommend(primary.usage);
+                        return {text:primary.response,usage:primary.usage};
+                    }
+                    const response=await consultWorker(member,id=>{
+                        const profile=readProfile(get('budget'),id);
+                        return {task:'chat',context,previous:handoff,contextSize:profile.contextSize,
+                            tokens: selected('short') ? Math.min(48,profile.tokens) : profile.tokens,
+                            charactersPerToken:profile.charactersPerToken};
+                    },abort);
+                    if(!index) primary=response;
+                    return response;
+                },
+                onReply(member,response) {
+                    const call=readCall(response.text,setup);
+                    if(call.text) {
+                        append(member.name,call.text);
+                        transcript.push(member.name+' · '+call.text);
+                    }
+                    if(call.called) {
+                        if(!call.text) {
+                            const notice='Requested the '+setup.tool+' helper.';
+                            append(member.name,notice);
+                            transcript.push(member.name+' · '+notice);
+                        }
+                        deliver(member.name+' requested',setup.invoke(response.text));
+                    }
+                },
+                onFailure(member) {
+                    const failed='No answer. Check the file, available memory and context window.';
+                    append(member.name,failed);
+                    transcript.push(member.name+' · '+failed);
+                }
+            });
+            if(!delivered) deliver('Setup guide',setup?.review());
+            if(explicit && !setup) append('Setup guide',help.uncertain);
+            const last=result.last && readCall(result.last.text,setup).text || delivered?.text;
+            if(last) {
+                remember(text,last);
+                speak?.(last);
+            }
+            // Only the active worker can continue its generation.
+            get('continue').hidden=!primary?.limited || team.length>1 || !!setup;
+            if(!get('continue').hidden) turn[1].content=primary.response;
+            log.update(text,transcript.join('\n\n'),false,primary?.usage);
+            status.textContent=result.completed+'/'+result.expected+' models replied. '+
+                (primary?.usage ? 'Prompt ≈'+primary.usage.estimatedPrompt+' · Generated '+primary.usage.generated+
+                ' · Context '+primary.usage.context+' tokens for '+team[0].name+'. ' : '')+
+                (primary?.limited ? 'Section limit reached. See Context and reply length. ' : '')+
+                'In memory until you clear, switch models, unload or reload.';
+        } finally {
+            if(round===current) {
+                round=null;
+                state(!!unregister,!!pending);
+            }
         }
-    },{signal});
+    }
     function remember(text, response) {
         turn = [{role:'user', content:text}, {role:'assistant',content:response}];
         get('continue').hidden = true;
         get('simple').disabled = get('example').disabled = false;
     }
     function clear() {
+        round?.abort();
+        round=null;
         reset?.();
         get('continue').hidden = true;
         get('simple').disabled = get('example').disabled = true;
@@ -100,7 +196,7 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
     }
     function client(context, cancellation, personal, intent, previous, settings) {
         return new Promise((resolve,reject) => {
-            if (pending || panel.getAttribute('aria-busy') === 'true') return reject(Error('Taco is busy.'));
+            if ((!personal && round) || pending || panel.getAttribute('aria-busy') === 'true') return reject(Error('Taco is busy.'));
             const cancel = () => {
                 if (pending?.resolve === resolve) stop();
             };
@@ -118,8 +214,21 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
             panel.closest('#peanut').setAttribute('data-agent-ready','');
             box.hidden = false;
         }
+        const available=loaded || savedMembers.length>0;
+        if(!loaded && !round) {
+            box.hidden=!available;
+            if(available) {
+                const lead=savedMembers[0];
+                if(activeProfile!==lead.sha256) sizing.select(lead.sha256);
+                activeProfile=lead.sha256;
+                box.querySelector('[data-taco-active]').textContent=lead.name+' · loaded on Send';
+            }
+        }
+        busy ||= !!round;
+        if(get('setup')) get('setup').disabled=busy || !available;
+        if(get('council')) get('council').disabled=busy;
         get('badge').textContent = busy ? 'Thinking…' : 'On this device';
-        get('send').disabled = busy || !loaded;
+        get('send').disabled = busy || !available;
         get('clear').disabled = busy;
         get('simple').disabled = get('example').disabled = busy || !turn;
         get('continue').disabled = busy;
@@ -150,12 +259,16 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
         const settings = sizing.request();
         const current = revision;
         const user = {role:'user', content:text};
-        const previous = intent !== 'continue' && (intent || selected('memory')) && turn
+        const previous = intent !== 'continue' && ((intent && intent!=='setup') || selected('memory')) && turn
             ? {question:turn[0].content.slice(-320),reply:turn[1].content.slice(-520)} : undefined;
         const context = intent === 'continue' ? '' : text;
         get('status').textContent = 'Thinking on this device…';
         try {
             if (new TextEncoder().encode((previous?.question ?? '') + (previous?.reply ?? '') + context).length > 1800) throw RangeError();
+            if(!intent || intent==='setup' || !unregister) {
+                await runCouncil(text,settings,previous,intent==='setup');
+                return;
+            }
             const {response:content, usage, status} = await client(context,signal,true,intent,previous,settings);
             if (current !== revision) return;
             sizing.recommend(usage);
@@ -197,5 +310,5 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
         }
     },{signal});
     signal.addEventListener('abort',release,{once:true});
-    return {state,accept,release,remember,name:(value,id)=>{ sizing.select(id ?? value); box.querySelector('[data-taco-active]').textContent = value; }};
+    return {state,accept,release,remember,library,name:(value,id)=>{ activeProfile=id; sizing.select(id ?? value); box.querySelector('[data-taco-active]').textContent = value; }};
 }

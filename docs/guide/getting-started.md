@@ -161,7 +161,11 @@ On the project website, Peanut offers the same setup planner. Drag the paw acros
 4. Choose **Save plan** to download a small JSON file. **Open plan** recalculates the selections using the current catalog. Rebuild stale plans by selecting your tasks again. Files, questions and replies stay in the browser.
 5. To use the commands, install and start [Ollama](https://ollama.com/download). Inspect each [model pull](https://docs.ollama.com/cli) and run only the commands you want in your terminal. Return to LocalGPT to detect Ollama, refresh models and choose **Find teams for my models**.
 
-To invite a third voter, select a reviewed GGUF under **Optional local chat model**. Its size and SHA-256 must match a supported entry. The browser loads it with llama.cpp in a WebAssembly worker. It can suggest one of the reviewed topics. Open a suggestion to read its answer. The model cannot modify the plan or execute commands. Close the guide to unload the model or use **Clear chat** to remove the transcript.
+For open chat, select **Smallest model** and **Download & load**. Add a second model and ask “Write a tiny poem about stars.” Each checked catalog model answers in turn. The next one sees the question and a short excerpt of the preceding answer. Check the names and reply count. Uncheck models to skip them. Close the guide to stop a round or choose **Clear chat** to clear its transcript. Saved models belong to the browser profile and site where you downloaded them. The worker checks their size and SHA-256 before use.
+
+Try “Build a coding and spreadsheet bundle for RTX 3060, 8B”. A model can request a matching helper. If it does not, the **Setup guide** can still prepare the same reviewed plan. Only the plan card uses measured scores and approved tags. Treat free-form answers as suggestions. No chat reply runs a command. Ask about PublisherStudio or FFmpeg for installation steps.
+
+In the Taco Gent popup, **Send** also uses saved browser models. Uncheck **Include saved browser models** to use the active model or the first available one. Use **Review a tool request** in Chat for actions that require permission.
 
 Open **Train and compare Taco’s voters** inside LocalGPT to try a phrase in your own words. Pick the matching topic, enter a short example and choose **Teach and compare**. Review any misses and try another new question in chat. Both classifiers retrain in the current tab. Closing the guide discards your examples. Frequent tuning against the fixed questions may improve that score without helping with new requests.
 

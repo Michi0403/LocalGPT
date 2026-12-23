@@ -32,7 +32,7 @@ export const help = {
     pair:"Open PublisherStudio and LocalGPT. Start the LocalGPT connection in PublisherStudio, verify the pairing request in LocalGPT and complete MFA yourself. Review each requested action before approving it. Never paste an MFA code into chat.",
     ollama:'For this bundle, install Ollama from its official download page, start it, then use the reviewed pull commands. LocalGPT also supports other providers.',
     version:'Use the latest LocalGPT release in Downloads. Choose Apple silicon or Intel for Mac, or match the Windows or Linux package to your processor. Check the SHA-256 before installing.',
-    browser:'The guide works without a GGUF. Pick Smallest model to try an optional third voter, then Download & load. Choose a saved model to load it again. Closing the guide unloads the worker.',
+    browser:'The guide works without a GGUF. Pick Smallest model, then Download & load. Each checked model answers in this browser and reviews the previous reply. Closing the guide unloads the worker.',
     size:'B means billions of parameters. Quantization, context and runtime overhead affect memory. Use the smallest class first and check device fit in LocalGPT. Download sizes vary by tag.',
     bundle:'Choose your tasks, check the reference scores, then save the plan. Open its JSON here to check it again. Copy the reviewed commands into your own terminal only when ready.',
     after:'Open Install in LocalGPT, detect the running Ollama provider and refresh available models. Choose Find teams for my models and review the assignments before saving.',

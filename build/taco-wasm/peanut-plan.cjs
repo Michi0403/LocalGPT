@@ -92,7 +92,54 @@ async function verify() {
     const polluted=structuredClone(snapshot);
     polluted.models.forEach(m=>m.model='custom:1b');
     assert.equal(recommendPlan(polluted,bundle).choices.every(x=>x===null),true);
-    const bytes=['peanut-panel.mjs','peanut-panel.css','library.mjs','peanut-plan.mjs','expert-mixture.mjs']
+    const {catalogEntries,councilRound,expertQuestion,consultWorker}=await import('../../src/LocalGPT/wwwroot/taco-model/browser-council.mjs');
+    const {prepareSetup,readCall,setupIntent,setupRequest,toolInstruction}=await import('../../src/LocalGPT/wwwroot/taco-model/setup-tools.mjs');
+    const files=[{value:'a',dataset:{bytes:'20',sha:'a'.repeat(64)}},
+        {dataset:{tacoStored:'b',size:'18',digest:'b'.repeat(64)}},
+        {value:'c',dataset:{bytes:'40',sha:'c'.repeat(64)}}];
+    const members=catalogEntries([...files,files[0]],{catalog:new Map([['a',20],['b',18],['c',35]])});
+    assert.deepEqual(members.map(x=>x.name),['a','b']);
+    const request='Build a coding and spreadsheet bundle for RTX 3060, 8B';
+    const setup=prepareSetup(request,setupIntent(request,classify(request)),snapshot);
+    const tools=setupRequest(request,classify(request),snapshot);
+    assert.deepEqual(tools.invoke('[[tool:bundle]]'),setup);
+    assert.equal(tools.invoke('[[tool:bundle]] --unreviewed'),null);
+    assert.equal(tools.invoke('[[tool:ffmpeg]]'),null);
+    assert.deepEqual(setup.bundle.goals,['code','sheet']);
+    assert.equal(openPlan(JSON.stringify(setup.bundle),snapshot).bundle.platform,'RTX');
+    assert.match(toolInstruction(setup),/\[\[tool:bundle\]\]/);
+    assert.equal(readCall('[[tool:bundle]]\nCheck the tags.',setup).called,true);
+    for(const text of ['[[tool:ffmpeg]]','[[tool:shell]]','[[tool:bundle]]; echo bad','ok\n[[tool:bundle]]'])
+        assert.equal(readCall(text,setup).called,false);
+    assert.equal(setupIntent('Install PublisherStudio','version'),'publisher');
+    assert.equal(setupIntent('Which installer?','version',true),'publisher');
+    assert.equal(setupIntent('Install FFmpeg','version',true),'ffmpeg');
+    assert.equal(setupIntent('Pair PublisherStudio','version',true),'pair');
+    assert.equal(prepareSetup('build a bundle','bundle',null).bundle,undefined);
+    assert.equal(prepareSetup('build a bundle 100B','bundle',snapshot).bundle,undefined);
+    assert.equal(prepareSetup('build a bundle','bundle',polluted).bundle,undefined);
+    const ctrl=new AbortController(), seen=[];
+    const one=await councilRound({members,question:request,signal:ctrl.signal,
+        ask:async(m,handoff,index)=>{
+            seen.push([m.name,handoff?.reply,index]);
+            if(index) assert.match(expertQuestion(request,'',true),/previous/);
+            return {text:'answer '+m.name};
+        }});
+    assert.deepEqual(seen,[['a',undefined,0],['b','answer a',1]]);
+    assert.equal(one.completed,2);
+    const partial=await councilRound({members,question:request,signal:ctrl.signal,
+        ask:async m=>{ if(m===members[0]) throw Error(); return {text:'ok'}; }});
+    assert.equal(partial.completed,1);
+    assert.equal(partial.expected,2);
+    const mock={terminate(){this.closed=true;},postMessage(request){this.request=request;}};
+    const wait=consultWorker(members[0],()=>({task:'chat'}),ctrl.signal,mock);
+    assert.equal(mock.request.action,'ask');
+    ctrl.abort();
+    await assert.rejects(wait);
+    assert.equal(mock.closed,true);
+    await assert.rejects(councilRound({members,question:request,signal:ctrl.signal,ask:()=>assert.fail()}));
+    console.log('Council handoff, partial failure, cancellation, reviewed helper calls and model plans passed.');
+    const bytes=['setup-tools.mjs','browser-council.mjs','peanut-panel.mjs','peanut-panel.css','library.mjs','peanut-plan.mjs','expert-mixture.mjs']
         .reduce((n,file)=>n+zlib.gzipSync(fs.readFileSync(path.join(source,file))).length,0);
     console.log({valid,held,compressedPanelAndRouterBytes:bytes});
 }

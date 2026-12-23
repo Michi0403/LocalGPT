@@ -14,6 +14,8 @@
                 <small data-taco-active></small>
                 <span data-agent-badge></span>
                 <p>Ask a question or review a tool request in Chat. Your replies stay in this tab until you choose to share them.</p>
+                <label><input type="checkbox" data-agent-council checked /> Include saved browser models on Send</label>
+                <small>Each model reviews the preceding reply locally. Only use commands from the reviewed setup card.</small>
                 <div data-agent-question>
                     @* The browser-only question must stay outside the InteractiveServer transport. *@
                     <input data-taco-prompt type="text" autocomplete="off" spellcheck="false" maxlength="560" aria-label="Ask Taco Gent" placeholder="Ask Taco Gent…" />

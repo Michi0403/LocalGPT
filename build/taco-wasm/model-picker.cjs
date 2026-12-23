@@ -129,19 +129,20 @@ async function checkPicker(page, origin, extra) {
         // A spoken turn makes changing models refresh the bubble during teardown.
         await page.locator('#peanut [data-taco-prompt]').fill('Hello. Can you help me get started?');
         await page.locator('#peanut [data-agent-send]').click();
-        await page.locator('#peanut [data-agent-history] li').nth(1).waitFor({state:'attached', timeout:90000});
+        await page.locator('#peanut [data-agent-status]').filter({hasText:'2/2 models replied'}).waitFor({state:'attached',timeout:180000});
+        for (const name of [first,second]) assert.equal(await page.locator('#peanut [data-agent-history] li').filter({hasText:name}).count(),1);
         assert.match(await page.locator('#peanut-task').innerText(), /Taco Gent/);
         const agent = page.locator('#peanut [data-taco-agent]');
         const history = agent.locator('[data-agent-history]');
         await agent.locator('[data-agent-short]').click();
-        await history.locator('summary').click();
+        if(!await history.evaluate(el=>el.open)) await history.locator('summary').click();
         // Do not touch the user's clipboard. Verify the text handed to the browser.
         await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
             configurable: true, value: {writeText: async value => { window.fixtureTranscript = value; }}
         }));
         await history.locator('[data-agent-copy]').click();
         assert.ok(await history.locator('li').evaluateAll(lines =>
-            lines.length === 2 && lines.every(line => window.fixtureTranscript.includes(line.textContent))));
+            lines.length >= 3 && lines.filter(line=>!line.classList.contains('nut-tool')).every(line => window.fixtureTranscript.includes(line.textContent))));
         await page.evaluate(() => { delete navigator.clipboard; delete window.fixtureTranscript; });
         await history.locator('[data-agent-save]').click();
         await agent.locator('[data-agent-status]').filter({hasText:'Snapshot saved'}).waitFor();
@@ -256,7 +257,10 @@ async function checkPicker(page, origin, extra) {
     if (extra) {
         await saved(install, second).waitFor({ state: 'attached' });
         await selected(second).waitFor({state:'attached'});
-        assert.ok(await page.locator('#peanut [data-taco-agent]').evaluate(el => el.hidden));
+        // Saved catalog models are ready on Send without loading weights during navigation.
+        await page.locator('#peanut [data-taco-active]').filter({hasText:'loaded on Send'}).waitFor({state:'attached'});
+        assert.ok(await page.locator('#peanut [data-agent-council]').isChecked());
+        assert.equal(await page.locator('#peanut').getAttribute('data-agent-ready'),null);
     }
     assert.deepEqual(delivered, [first, second]);
     console.log('Taco model picker passed: pointer selection, two attempts, narrow re-selection and saved files after reload.');

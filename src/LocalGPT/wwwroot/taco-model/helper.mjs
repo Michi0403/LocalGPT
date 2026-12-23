@@ -142,9 +142,11 @@ function bindModelControls(panel, getContext, speak) {
     async function refreshImports(preferred) {
         if (!imports) return;
         const version = ++generation;
-        const {imports: saved} = await readLibrary();
+        const library = await readLibrary();
+        const saved = library.imports;
         if (version !== generation || listeners.signal.aborted) return;
         const key = preferred ?? imported[currentImport]?.[0];
+        gent.library?.(library);
         imported = Array.from(saved);
         selectImport(Math.max(0, imported.findIndex(([id]) => id === key)));
         render();

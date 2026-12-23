@@ -183,9 +183,9 @@ async function load(file, remember) {
     }
 }
 
-function beginReply({context, task, question, previous, intent, contextSize, charactersPerToken}) {
+function beginReply({context, task, question, previous, intent, contextSize, charactersPerToken, persona}) {
     resizeContext(contextSize);
-    const instruction = task === 'chat' ? 'Answer the software question directly in the user’s language. Feedback about your replies is for you. Ask what to improve. Do not assess the person or give personal advice.' :
+    const instruction = task === 'chat' ? 'Answer the user’s question or creative request directly in their language. Feedback about your replies is for you. Ask what to improve. Do not assess the person or give personal advice.' :
         task === 'avatar' ? 'Design a friendly fictional Taco avatar. Reply on one line with name|#RRGGBB|one symbol|prop. Use a listed prop.' :
         task === 'creature' ? 'Play a fictional turn-based game. Reply with exactly one move: ATTACK, GUARD, RECOVER or WAIT.' :
         task === 'summary' ? 'Summarize the note for review in one sentence.' :
@@ -214,7 +214,7 @@ function beginReply({context, task, question, previous, intent, contextSize, cha
     const prompt = task === 'peanut'
         ? turn('system', 'Choose one relevant help topic. Reply with just its label, one word. No explanations.') +
           turn('user', clean(context, 850) + '\nUser question: ' + clean(question, 320) + '\nTopic:') + '<|im_start|>assistant\n'
-        : turn('system', 'You are Taco Gent, a friendly LocalGPT helper. Be patient and respectful. Offer one helpful step without blaming the user. If unsure, ask a gentle question. ' +
+        : turn('system', 'You are ' + (persona === 'Peanut' ? 'Peanut' : 'Taco Gent') + ', a friendly LocalGPT helper. Be patient and respectful. Offer one helpful step without blaming the user. If unsure, ask a gentle question. ' +
         'Never claim to run actions or grant permission.' + (question ? '' : ' ' + instruction)) +
         history + turn('user', user) + '<|im_start|>assistant\n';
     const result = engine.ccall('meowreal_llama_prompt', 'number', ['string'], [prompt]);

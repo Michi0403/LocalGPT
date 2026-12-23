@@ -44,3 +44,11 @@ localgpt-peanut[data-talking] .peanut-mouth{display:block}
 .nut-model [data-download],.nut-model [data-load]{font-weight:650;border-color:var(--nut)}
 .nut-model .nut-open{display:inline-flex;align-items:center}
 .nut-model .nut-chips>*{overflow-wrap:anywhere;white-space:normal}
+.nut-members{min-width:0;display:flex;flex-wrap:wrap;gap:.45rem;border:0;margin:0;padding:0}
+.nut-members label{display:flex;align-items:center;gap:.45rem;min-width:0;max-width:100%;padding:.4rem .7rem;border:1px solid var(--edge);border-radius:1rem;font-size:.88em;overflow-wrap:anywhere;cursor:pointer}
+.nut-members label:has(:checked),.nut-history .nut-tool{background:color-mix(in srgb,var(--nut) 12%,transparent);border-color:var(--nut)}
+.nut-members input{accent-color:var(--nut);flex-shrink:0}
+.nut-history{max-height:clamp(16rem,42dvh,36rem);overflow-wrap:anywhere;grid-template-columns:minmax(0,1fr)}
+.nut-history .nut-tool{padding:.75rem 1rem;border-radius:1rem}
+.nut-history p,[data-agent-history] .nut-tool p{white-space:pre-wrap;overflow-wrap:anywhere}
+.nut-history .nut-tool p{padding:.4rem 0;background:none;margin:0}

@@ -69,13 +69,11 @@ foreach ($name in @('LocalGPT','PublisherStudio')) {
         foreach ($item in $catalog.downloads) {
             if (!$html.Contains($item.sha256)) { throw "Missing live digest for $($item.name)." }
         }
-        if (!$publisher) {
-            if (!$html.Contains('data-catalog') -or !$html.Contains('data-source') -or !$html.Contains('id="peanut-setup"') -or !$html.Contains('/taco-model/peanut-panel.js?')) { throw 'Peanut setup panel is missing.' }
-            foreach ($module in 'peanut-panel.js','peanut-plan.js','library.js','expert-mixture.js','model-worker.js','meowreal-llama.js') {
-                $response = Invoke-WebRequest -UseBasicParsing -Uri "$hostUrl/taco-model/$module" -MaximumRedirection 0 -TimeoutSec 40
-                if ($response.Headers['Content-Type'] -notmatch 'javascript' -or !$response.RawContentLength) {
-                    throw "Peanut module unavailable or served incorrectly: $module"
-                }
+        if (!$html.Contains('data-members') -or !$html.Contains('Set up FFmpeg') -or !$html.Contains('data-catalog') -or !$html.Contains('data-source') -or !$html.Contains('id="peanut-setup"') -or !$html.Contains('/taco-model/peanut-panel.js?')) { throw 'Peanut setup panel is missing.' }
+        foreach ($module in 'peanut-panel.js','peanut-plan.js','setup-tools.js','browser-council.js','library.js','expert-mixture.js','model-worker.js','meowreal-llama.js') {
+            $response = Invoke-WebRequest -UseBasicParsing -Uri "$hostUrl/taco-model/$module" -MaximumRedirection 0 -TimeoutSec 40
+            if ($response.Headers['Content-Type'] -notmatch 'javascript' -or !$response.RawContentLength) {
+                throw "Peanut module unavailable or served incorrectly: $module"
             }
         }
     }
