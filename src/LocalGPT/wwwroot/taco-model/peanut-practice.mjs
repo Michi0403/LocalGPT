@@ -1,4 +1,4 @@
-import {adviser,topics} from './peanut-plan.mjs?council=2';
+import {adviser,topics} from './peanut-plan.mjs?council=3';
 
 // Fixed comparisons stay separate from the training lessons and the optional GGUF.
 export const questions={

@@ -22,7 +22,11 @@ export const roles = {
     general:['Chat','council/general/Council participant'],
     code:['C# and .NET','council/csharp-modern-host-development/C# implementation developer'],
     web:['Web design','council/publisher-panel/Layout architect'],
-    sheet:['Spreadsheets','council/spreadsheet-team/Formula and data specialist']
+    sheet:['Spreadsheets','council/spreadsheet-team/Formula and data specialist'],
+    powershell:['PowerShell','council/powershell-build-development/PowerShell module developer'],
+    image:['Image review','council/publisher-image/Result reviewer'],
+    video:['Video review','council/publisher-video/Result reviewer'],
+    audio:['Audio review','council/publisher-audio/Result reviewer']
 };
 export const help = {
     source:"In Setup council, choose a model, then LocalGPT or Hugging Face and Download & load. If one host is unavailable, choose the other. You can also save the file manually and use Open GGUF.",
@@ -154,62 +158,83 @@ export function adviser({shortPrimary=true,shortReviewer=true,examples=[]}={}) {
 }
 
 // The curated set is independent of benchmark inputs and imported files.
-const tags=['qwen2.5:0.5b','qwen2.5:1.5b','qwen2.5:3b','qwen2.5:7b','qwen2.5:14b',
+// Preserve the original pool for rechecking saved v1 plans. Benchmark rows alone
+// must never introduce a new command, even when the score looks perfect.
+const originalTags=['qwen2.5:0.5b','qwen2.5:1.5b','qwen2.5:3b','qwen2.5:7b','qwen2.5:14b',
     'qwen2.5-coder:0.5b','qwen2.5-coder:1.5b','qwen2.5-coder:3b','qwen2.5-coder:7b','qwen2.5-coder:14b',
     'qwen3:0.6b','qwen3:1.7b','qwen3:4b','qwen3:8b','qwen3:14b','qwen3:32b',
     'qwen3.5:0.8b','qwen3.5:2b','qwen3.5:4b','qwen3.5:9b','qwen3.5:27b','qwen3.5:35b',
     'qwen3.6:27b','qwen3.6:35b','gemma4:12b','gemma4:26b','gemma4:31b',
     'gemma3:1b','gemma3:4b','gemma3:12b','gemma3:27b','llama3.2:1b','llama3.2:3b'];
-const size=tag=>Number(tag.split(':')[1].slice(0,-1));
+const tags=[...originalTags,'qwen3-coder:30b','qwen3:30b','qwen2.5-coder:32b','qwen2.5:32b',
+    'codegemma:2b','codegemma:7b','codeqwen:7b','deepseek-r1:1.5b','deepseek-r1:8b','deepseek-r1:14b',
+    'gpt-oss:20b','granite4.2:8b','llama3.1:8b','mistral:7b','phi3:3.8b','phi4-mini:3.8b',
+    'qwen3-vl:2b','qwen3-vl:4b','qwen3-vl:8b','qwen3-vl:30b','qwen3-vl:32b','qwq:32b',
+    'qwen2.5vl:3b','qwen2.5vl:7b','qwen2.5vl:32b','gemma2:2b','gemma2:9b','gemma2:27b'];
+export const modelSize=tag=>Number(tag.split(':')[1].slice(0,-1));
 // Planning defaults, never memory guarantees. A borrowed comparison is
 // explicitly labelled and is never added to the measured benchmark matrix.
 export const hardware={
     Mac:{label:'M1 Max',reference:'Mac',limit:35,match:/\b(mac|macbook|m1)\b/i},
+    M3:{label:'M3 Max',reference:'Mac',limit:35,match:/\bm3\s*max\b/i},
     Neo:{label:'MacBook Neo',reference:'Mac',limit:4,match:/\bneo\b/i},
     Deck:{label:'Steam Deck',reference:'RX',limit:8,match:/\bsteam\s*deck\b/i},
     RTX:{label:'RTX 3060 · 12 GB',reference:'RTX',limit:14,match:/\b(rtx|3060)\b/i},
     RX:{label:'RX 7900 XTX',reference:'RX',limit:32,match:/\b(rx|7900)\b/i}
 };
-export const limits=[2,4,8,12,14,32,35];
+export const limits=[2,4,8,12,14,20,27,30,32,35];
 export function referenceNote(platform,limit) {
     const target=hardware[platform], source=hardware[target.reference];
     const advice=platform==='Deck' ? 'Start at 8B. Try 12B only if memory allows.' : 'Suggested ceiling '+target.limit+'B.';
     return target.label+' · '+(target===source ? 'Measured on this profile. ' : 'Comparison only, scores from '+source.label+'. ')+advice+
         (limit>(platform==='Deck'?12:target.limit)?' Your selection exceeds this estimate.':'');
 }
-export function recommendPlan(data,{platform,limit,goals}) {
-    if(data?.schema!==1 || typeof platform!=='string' || !Object.hasOwn(hardware,platform) || !limits.includes(limit) ||
-        !Array.isArray(goals) || goals.length>4 || goals.some(g=>typeof g!=='string'||!Object.hasOwn(roles,g)) ||
+/** Return every graded choice per role. Validate explicit picks against this device and task. */
+export function recommendPlan(data,{platform,limit,goals,picks},legacy=false) {
+    if(data?.schema!==1 || !Array.isArray(data.roles) || !Array.isArray(data.models) ||
+        typeof platform!=='string' || !Object.hasOwn(hardware,platform) || !limits.includes(limit) ||
+        !Array.isArray(goals) || goals.length>Object.keys(roles).length || goals.some(g=>typeof g!=='string'||!Object.hasOwn(roles,g)) ||
+        (picks!==undefined && (!Array.isArray(picks) || picks.length!==goals.length)) ||
         goals.length!==new Set(goals).size) throw TypeError('Invalid plan');
-    const choices=goals.map(goal=>{
+    const rankings=goals.map(goal=>{
         const i=data.roles.findIndex(r=>r.key===roles[goal][1]);
         const total=data.roles[i]?.planned;
-        if(!Number.isSafeInteger(total) || total<1) return null;
+        if(!Number.isSafeInteger(total) || total<1) return [];
         const ranked=[];
         for(const item of data.models) {
-            if(item.platform!==hardware[platform].reference || !tags.includes(item.model) || size(item.model)>limit) continue;
+            if(item?.platform!==hardware[platform].reference || !tags.includes(item.model) || modelSize(item.model)>limit) continue;
             const score=item.scores?.[i];
             if(!Array.isArray(score) || score.length!==4 || !score.every(Number.isSafeInteger)) continue;
             const [done,passed,first,unknown]=score;
             if(done!==total || unknown!==0 || first<0 || first>passed || passed>total || passed*2<total) continue;
             ranked.push({goal,tag:item.model,first,passed,total});
         }
-        ranked.sort((a,b)=>b.passed-a.passed || b.first-a.first || size(a.tag)-size(b.tag) || a.tag.localeCompare(b.tag,'en'));
-        return ranked[0] ?? null;
+        return ranked.sort((a,b)=>b.passed-a.passed || b.first-a.first || modelSize(a.tag)-modelSize(b.tag) || a.tag.localeCompare(b.tag,'en'));
+    });
+    const choices=rankings.map((rows,i)=>{
+        if(!picks) return (legacy ? rows.find(r=>originalTags.includes(r.tag)) : rows[0]) ?? null;
+        return rows.find(r=>r.tag===picks[i]) ?? null;
     });
     const models=[...new Set(choices.filter(Boolean).map(choice=>choice.tag))];
-    return {bundle:{schema:'localgpt.peanut/1',platform,limit,goals,models},choices};
+    const bundle={schema:'localgpt.peanut/1',platform,limit,goals,models};
+    if(picks || choices.some(choice=>choice && !originalTags.includes(choice.tag))) {
+        bundle.schema='localgpt.peanut/2';
+        bundle.picks=choices.map(choice=>choice?.tag);
+    }
+    return {bundle,choices,rankings};
 }
 export function commands(bundle) {
-    if(!Array.isArray(bundle.models)||!bundle.models.length||bundle.models.length>4||
+    if(!Array.isArray(bundle.models)||!bundle.models.length||bundle.models.length>Object.keys(roles).length||
         bundle.models.some(tag=>!tags.includes(tag))) throw TypeError('Unreviewed tag');
     return [...new Set(bundle.models)].map(tag=>'ollama pull '+tag).join('\n');
 }
 export function openPlan(text,data) {
     if(typeof text!=='string' || text.length>4096) throw RangeError();
     const raw=JSON.parse(text);
-    if(!raw || Object.keys(raw).sort().join(',')!=='goals,limit,models,platform,schema'||raw.schema!=='localgpt.peanut/1') throw TypeError();
-    const result=recommendPlan(data,raw);
+    const legacy=raw?.schema==='localgpt.peanut/1';
+    const fields=legacy?'goals,limit,models,platform,schema':'goals,limit,models,picks,platform,schema';
+    if(!raw || (!legacy && raw.schema!=='localgpt.peanut/2') || Object.keys(raw).sort().join(',')!==fields) throw TypeError();
+    const result=recommendPlan(data,raw,legacy);
     if(!result.bundle.goals.length || result.choices.includes(null) || JSON.stringify(raw.models)!==JSON.stringify(result.bundle.models))
         throw TypeError('Unsupported or stale plan');
     return result;

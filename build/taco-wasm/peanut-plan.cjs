@@ -14,7 +14,72 @@ async function verify() {
     assert.equal(dot([],[]),0);
     assert.equal(dot([3,-2,7],[[0,.5],[1,1],[2,2]]),13.5);
     assert.equal(dot([1],Array.from({length:4096},()=>[0,1])),4096);
-    const {prepareSetup,selectionRequest,setupIntent,setupRequest,toolInstruction}=await import('../../src/LocalGPT/wwwroot/taco-model/setup-tools.mjs');
+    const {prepareSetup,selectionRequest,setupIntent,setupRequest,toolInstruction,localDestination,steps,accelerator}=await import('../../src/LocalGPT/wwwroot/taco-model/setup-tools.mjs');
+    const {takeModels,storageRequest,manualPull,localInventory}=await import('../../src/LocalGPT/wwwroot/taco-model/model-budget.mjs');
+    const data={...snapshot,downloads:require('../../public-results/ollama-downloads.json')};
+    const sample='I want models for my m3 max and have 700 GB Storage for models, want a colorful setup but as good as possible';
+    const requested=prepareSetup(sample,setupIntent(sample,'uncertain'),data,{compareOther:true});
+    assert.equal(requested.request.platform,'M3');
+    assert.equal(requested.request.variety,true);
+    assert.equal(requested.take.budget,700e9);
+    assert.match(requested.text,/Comparison only/);
+    assert.ok(requested.take.used>690e9 && requested.take.used<=700e9);
+    assert.equal(requested.take.ranked.length,new Set(data.models.map(m=>m.model)).size);
+    assert.ok(requested.take.selected.some(row=>row.tag==='qwen3-coder:30b'));
+    assert.ok(requested.take.selected.some(row=>row.tag==='qwen3.6:27b'));
+    assert.equal(storageRequest('32 GB RAM'),null);
+    assert.equal(storageRequest('0,5 TB storage').gb,500);
+    assert.equal(storageRequest('fast setup 12GB').mode,'speed');
+    for(const mode of ['speed','balanced','quality']) for(const platform of Object.keys(hardware))
+        for(const gb of [0,.001,4,36,700]) {
+            const result=takeModels(data,{platform,goals:[],gb,limit:hardware[platform].limit,mode,installed:new Set(['qwen3:4b'])});
+            assert.ok(result.used<=gb*1e9);
+            assert.equal(result.selected.reduce((a,r)=>a+r.bytes,0),result.used);
+            assert.equal(new Set(result.selected.map(r=>r.tag)).size,result.selected.length);
+            assert.ok(result.selected.every(r=>r.qualified && r.params<=hardware[platform].limit && !r.installed));
+            assert.ok(result.ranked.every(r=>r.reason!=='Over remaining budget' || r.bytes>result.remaining));
+        }
+    assert.equal(manualPull('publisher/example:4b'),'ollama pull publisher/example:4b');
+    for(const name of ['bad;ls','--flag:3b','bad:xyz\n','../repo:4','bad:2b --run','$(bad):1']) assert.throws(()=>manualPull(name));
+    const fetchBefore=global.fetch;
+    try {
+        global.fetch=async(url,options)=>{
+            assert.equal(url,'http://127.0.0.1:11434/api/tags');
+            assert.equal(options.credentials,'omit');
+            assert.equal(options.redirect,'error');
+            assert.equal(options.method,'GET');
+            return {ok:true,json:async()=>({models:[{name:'qwen3:4b'}]})};
+        };
+        assert.deepEqual(await localInventory(new AbortController().signal),new Set(['qwen3:4b']));
+    } finally { global.fetch=fetchBefore; }
+    const handoff='http://127.0.0.1:64032/install#providers';
+    const budgetLink=localDestination(handoff,'providers',null,requested.request);
+    assert.deepEqual(JSON.parse(decodeURIComponent(budgetLink.split('?budget=')[1])),requested.request);
+    for(const patch of [{installed:['private:1b']},{mode:'shell'},{gb:-1},{goals:['__proto__']},{run:true}])
+        assert.throws(()=>localDestination(handoff,'providers',null,{...requested.request,...patch}));
+    const install=fs.readFileSync(path.resolve(__dirname,'../../src/LocalGPT/Components/Pages/Install.razor.cs'),'utf8');
+    for(const step of Object.keys(steps)) {
+        const url=new URL(localDestination(handoff,step));
+        assert.equal(url.host,'127.0.0.1:64032');
+        if(step==='teams') assert.equal(url.pathname+url.search,'/council-teams?findModels=true');
+        else assert.ok(install.includes('=> "'+step+'"') && url.hash==='#'+step);
+    }
+    for(const addr of ['https://example.com:5000','http://localhost:5000@bad','http://127.0.0.1:66000','file:///Users','http://localhost.evil:5000'])
+        assert.throws(()=>localDestination(addr,'providers'));
+    assert.throws(()=>localDestination(handoff,'../other'));
+    assert.match(accelerator('M3').text,/Metal/);
+    assert.match(accelerator('RTX').text,/nvidia-smi/);
+    assert.match(accelerator('RX').text,/ROCm/);
+    const coding={platform:'Mac',limit:35,goals:['code']};
+    for(const tag of ['qwen3-coder:30b','qwen3.6:27b']) {
+        const chosen=recommendPlan(data,{...coding,picks:[tag]});
+        assert.equal(commands(chosen.bundle),'ollama pull '+tag);
+        const hash=new URL(localDestination(handoff,'providers',chosen.bundle)).hash;
+        assert.deepEqual(openPlan(decodeURIComponent(hash.split('=')[1]),data),chosen);
+        assert.throws(()=>openPlan(JSON.stringify({...chosen.bundle,limit:4}),data));
+    }
+    assert.equal(openPlan(JSON.stringify({...coding,schema:'localgpt.peanut/1',models:['qwen3:4b']}),data).choices[0].tag,'qwen3:4b');
+    console.log('Budget, device references, install links, legacy plans and selected models passed.',requested.take.selected.length,requested.take.used);
     const classify=adviser();
     const {measure}=await import('../../src/LocalGPT/wwwroot/taco-model/peanut-practice.mjs');
     const compact=measure(classify);
@@ -71,7 +136,7 @@ async function verify() {
     assert.equal(prepareSetup('Build a 12B bundle for Steam Deck','bundle',snapshot).bundle.limit,12);
     const all=Object.keys(roles);
     let valid=0,held=0;
-    for(const platform of Object.keys(hardware)) for(const limit of limits) for(let mask=1;mask<16;mask++){
+    for(const platform of Object.keys(hardware)) for(const limit of limits) for(let mask=1;mask<(1<<all.length);mask++){
         const goals=all.filter((_,i)=>mask&(1<<i));
         const result=recommendPlan(snapshot,{platform,limit,goals});
         const text=JSON.stringify(result.bundle);
@@ -175,7 +240,7 @@ async function verify() {
     assert.equal(mock.closed,true);
     await assert.rejects(councilRound({members,question:request,signal:ctrl.signal,ask:()=>assert.fail()}));
     console.log('Council handoff, partial failure, cancellation, reviewed helper calls and model plans passed.');
-    const bytes=['setup-tools.mjs','browser-council.mjs','peanut-panel.mjs','peanut-panel.css','library.mjs','peanut-plan.mjs','expert-mixture.mjs']
+    const bytes=['setup-tools.mjs','model-budget.mjs','browser-council.mjs','peanut-panel.mjs','peanut-panel.css','library.mjs','peanut-plan.mjs','expert-mixture.mjs']
         .reduce((n,file)=>n+zlib.gzipSync(fs.readFileSync(path.join(source,file))).length,0);
     console.log({valid,held,compressedPanelAndRouterBytes:bytes});
 }

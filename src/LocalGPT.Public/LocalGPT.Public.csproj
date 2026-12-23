@@ -9,7 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Content Include="../Shared/Learning/PeanutSetup.razor;../Shared/Learning/PeanutFigure.razor" Link="Components/Shared/%(Filename)%(Extension)" />
-    <Content Include="../LocalGPT/wwwroot/taco-model/setup-tools.mjs;../LocalGPT/wwwroot/taco-model/browser-council.mjs;../LocalGPT/wwwroot/taco-model/library.mjs;../LocalGPT/wwwroot/taco-model/peanut-panel.mjs;../LocalGPT/wwwroot/taco-model/peanut-panel.css;../LocalGPT/wwwroot/taco-model/peanut-plan.mjs;../LocalGPT/wwwroot/taco-model/expert-mixture.mjs;../LocalGPT/wwwroot/taco-model/model-worker.mjs;../LocalGPT/wwwroot/taco-model/meowreal-llama.mjs;../LocalGPT/wwwroot/taco-model/meowreal-llama.wasm;../LocalGPT/wwwroot/taco-model/LICENSE.llama.cpp.txt;../LocalGPT/wwwroot/taco-model/NOTICE.txt" Link="wwwroot/taco-model/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../LocalGPT/wwwroot/taco-model/setup-tools.mjs;../LocalGPT/wwwroot/taco-model/model-budget.mjs;../LocalGPT/wwwroot/taco-model/browser-council.mjs;../LocalGPT/wwwroot/taco-model/library.mjs;../LocalGPT/wwwroot/taco-model/peanut-panel.mjs;../LocalGPT/wwwroot/taco-model/peanut-panel.css;../LocalGPT/wwwroot/taco-model/peanut-plan.mjs;../LocalGPT/wwwroot/taco-model/expert-mixture.mjs;../LocalGPT/wwwroot/taco-model/model-worker.mjs;../LocalGPT/wwwroot/taco-model/meowreal-llama.mjs;../LocalGPT/wwwroot/taco-model/meowreal-llama.wasm;../LocalGPT/wwwroot/taco-model/LICENSE.llama.cpp.txt;../LocalGPT/wwwroot/taco-model/NOTICE.txt" Link="wwwroot/taco-model/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../LocalGPT/wwwroot/js/vendor/noble-hashes/_md.js;../LocalGPT/wwwroot/js/vendor/noble-hashes/_u64.js;../LocalGPT/wwwroot/js/vendor/noble-hashes/sha2.js;../LocalGPT/wwwroot/js/vendor/noble-hashes/utils.js;../LocalGPT/wwwroot/js/vendor/noble-hashes/LICENSE.txt" Link="wwwroot/js/vendor/noble-hashes/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Compile Include="../Shared/Learning/CouncilExchange.cs" Link="Learning/CouncilExchange.cs" />
     <Compile Include="../Shared/Learning/ExpertPortrait.cs" Link="Learning/ExpertPortrait.cs" />
@@ -19,6 +19,7 @@
     <Compile Include="../Shared/Learning/BrowserHelperModelCatalog.cs" Link="Learning/BrowserHelperModelCatalog.cs" />
     <Compile Include="../Shared/Learning/TrainingModelGuidance.cs" Link="Learning/TrainingModelGuidance.cs" />
     <Content Include="../../public-results/council-results.json" Link="wwwroot/council-results.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../public-results/ollama-downloads.json" Link="wwwroot/ollama-downloads.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Remove="Training/**" />
     <EmbeddedResource Include="Training/catalog.json" LogicalName="training/catalog.json" />
     <EmbeddedResource Include="Training/library-visibility/1.0.0/examples.jsonl;Training/library-paging/1.0.0/examples.jsonl;Training/taco-help/1.0.0/examples.jsonl" LogicalName="%(Identity)" />

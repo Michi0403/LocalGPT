@@ -1,6 +1,7 @@
 import {catalogEntries,consultWorker,councilRound,expertQuestion} from './browser-council.mjs?council=2';
-import {downloadPlan,setupRequest,selectionRequest,showSetup,toolInstruction} from './setup-tools.mjs?council=2';
+import {downloadPlan,setupRequest,selectionRequest,showSetup,toolInstruction,steps,accelerator,localDestination} from './setup-tools.mjs?council=3';
 import {readLibrary} from './library.mjs';
+import {bindBudget,readSizes,budgetRequest} from './model-budget.mjs';
 
 // Only a requested catalog transfer contacts the selected model host. Chat stays in this tab.
 class PeanutGuide extends HTMLElement {
@@ -10,7 +11,7 @@ class PeanutGuide extends HTMLElement {
         queueMicrotask(()=>{
             if(signal.aborted) return;
             const guide=this.querySelector('.nut-guide');
-            const wake=()=>{ if(location.hash==='#peanut-setup') guide.open=true; };
+            const wake=()=>{ if(location.hash.split('?')[0]==='#peanut-setup') guide.open=true; };
             window.addEventListener('hashchange',wake,{signal});
             guide.addEventListener('toggle',()=>{
                 this.session?.abort();
@@ -35,7 +36,7 @@ class PeanutGuide extends HTMLElement {
         const input=get('[data-model]'), stop=get('[data-stop]'), speak=get('[data-speak]');
         let data,plan,reply,previous,round,loadedEntry,worker,busy=false,audio,url,timer,deadline;
         engine.textContent='Starting in this tab…';
-        const {adviser,recommendPlan,openPlan,commands,roles,help,hardware,limits,referenceNote}=await import('./peanut-plan.mjs?council=2');
+        const {adviser,recommendPlan,openPlan,commands,roles,help,hardware,limits,referenceNote,modelSize}=await import('./peanut-plan.mjs?council=3');
         if(signal.aborted) return;
         if(!platform.options.length) {
             for(const [key,device] of Object.entries(hardware)) platform.add(new Option(device.label,key));
@@ -100,24 +101,105 @@ class PeanutGuide extends HTMLElement {
             } catch { silence(); }
         });
 
+        const step=get('[data-step]'),address=get('[data-address]'),launch=get('[data-continue]');
+        const variants=get('[data-options]'), selections=new Map();
+        const budget=bindBudget(get,on,signal,()=>({data,platform:platform.value,limit:Number(limit.value),
+            goals:checks.filter(c=>c.checked).map(c=>c.value)}),destination);
+        if(!step.options.length) for(const [key,[title]] of Object.entries(steps)) step.add(new Option(title,key));
+        function destination() {
+            const status=get('[data-destination]');
+            launch.hidden=true;
+            launch.removeAttribute('href');
+            get('[data-step-help]').textContent=steps[step.value][1];
+            status.textContent='';
+            if(address && !address.value) return;
+            try {
+                const request=address && step.value==='providers' && budget.handoff();
+                const handoff=address && step.value==='providers' && plan;
+                launch.href=address ? localDestination(address.value,step.value,handoff,request)
+                    : step.value==='teams' ? '/council-teams?findModels=true' : '/install#'+step.value;
+                launch.textContent=request?'Recalculate budget in LocalGPT ↗':handoff?'Review plan in LocalGPT ↗':'Open '+steps[step.value][0]+' ↗';
+                if(request) status.textContent='Only your preferences travel with the link. Check installed tags again in LocalGPT.';
+                launch.hidden=false;
+            } catch { status.textContent='Use the running app’s localhost or 127.0.0.1 address, including its port.'; }
+        }
+        on(step,'change',destination);
+        if(address) on(address,'input',destination);
+        function showPlan(result) {
+            plan=result && !result.choices.includes(null) ? result.bundle : null;
+            preview.textContent=plan?commands(plan):'';
+            preview.hidden=copy.disabled=save.disabled=!plan;
+            destination();
+        }
         function render() {
+            budget.refresh();
             get('[data-reference]').textContent=referenceNote(platform.value,Number(limit.value));
-            plan=null;
-            preview.textContent='';
-            preview.hidden=copy.disabled=save.disabled=true;
+            const gpu=accelerator(platform.value);
+            get('[data-gpu]').textContent=gpu.text;
+            get('[data-hardware-links]').replaceChildren(...gpu.links.map(([text,url])=>{
+                const a=document.createElement('a');
+                a.href=url;
+                a.textContent=text+' ↗';
+                a.target='_blank';
+                a.rel='noopener noreferrer';
+                return a;
+            }));
+            variants.replaceChildren();
+            showPlan(null);
             if(!data) return;
             const goals=checks.filter(c=>c.checked).map(c=>c.value);
             if(!goals.length) { output.textContent='Pick one or more tasks.'; return; }
-            const result=recommendPlan(data,{platform:platform.value,limit:Number(limit.value),goals});
-            output.textContent=result.choices.map((choice,i)=>roles[goals[i]][0]+' · '+(choice
-                ? choice.tag+' · '+choice.passed+'/'+choice.total+' passed ('+choice.first+' first try)'
-                : 'No qualifying result. Raise the limit or deselect this task.')).join('\n');
-            if(result.choices.includes(null)) return;
-            preview.textContent=commands(result.bundle);
-            preview.hidden=copy.disabled=save.disabled=false;
-            plan=result.bundle;
+            const request={platform:platform.value,limit:Number(limit.value),goals};
+            const {rankings}=recommendPlan(data,request);
+            const scores=[];
+            function update() {
+                const result=recommendPlan(data,{...request,picks:goals.map(goal=>selections.get(goal))});
+                result.choices.forEach((choice,i)=>{
+                    scores[i].textContent=choice ? choice.passed+'/'+choice.total+' passed · '+choice.first+' first try'
+                        : 'No qualifying result. Change the limit or deselect the task.';
+                });
+                output.textContent=result.choices.includes(null)?'Complete each selection to create a plan.'
+                    : result.bundle.models.length+' distinct models for '+goals.length+' tasks. Compare sizes below.';
+                showPlan(result);
+            }
+            rankings.forEach((rows,i)=>{
+                const goal=goals[i], label=document.createElement('label'),select=document.createElement('select');
+                label.textContent=roles[goal][0]+' · '+rows.length+' options';
+                const bands=new Map();
+                for(const row of rows) {
+                    const size=modelSize(row.tag);
+                    const band=size<=4?'Up to 4B':size<=14?'Over 4B to 14B':'Over 14B';
+                    if(!bands.has(band)) {
+                        const group=document.createElement('optgroup');
+                        group.label=band;
+                        bands.set(band,group);
+                        select.append(group);
+                    }
+                    bands.get(band).append(new Option(row.tag+' · '+row.passed+'/'+row.total,row.tag));
+                }
+                select.disabled=!rows.length;
+                if(!rows.some(row=>row.tag===selections.get(goal))) selections.set(goal,rows[0]?.tag);
+                select.value=selections.get(goal)??'';
+                select.onchange=()=>{selections.set(goal,select.value); fileStatus.textContent=''; update();};
+                scores[i]=document.createElement('small');
+                label.append(select,scores[i]);
+                variants.append(label);
+            });
+            update();
         }
-        for(const el of [platform,limit,...checks]) on(el,'change',()=>{ fileStatus.textContent=''; render(); });
+        for(const el of [platform,limit,...checks]) on(el,'change',()=>{
+            if(el===platform || el===limit) selections.clear();
+            fileStatus.textContent='';
+            render();
+        });
+        function applyPlan({bundle,choices}) {
+            platform.value=bundle.platform;
+            limit.value=String(bundle.limit);
+            selections.clear();
+            for(const choice of choices) selections.set(choice.goal,choice.tag);
+            checks.forEach(c=>c.checked=bundle.goals.includes(c.value));
+            render();
+        }
         on(copy,'click',async()=>{
             if(!plan) return;
             try { await navigator.clipboard.writeText(commands(plan)); fileStatus.textContent='Commands copied. Review them before running.'; }
@@ -133,12 +215,9 @@ class PeanutGuide extends HTMLElement {
             if(!file) return;
             try {
                 if(!data || file.size>4096) throw RangeError();
-                const {bundle}=openPlan(await file.text(),data);
+                const incoming=openPlan(await file.text(),data);
                 if(signal.aborted) return;
-                platform.value=bundle.platform;
-                limit.value=String(bundle.limit);
-                checks.forEach(c=>c.checked=bundle.goals.includes(c.value));
-                render();
+                applyPlan(incoming);
                 fileStatus.textContent='Plan checked against this catalog. Review before copying.';
             } catch { fileStatus.textContent='Choose an unchanged setup JSON plan up to 4 KiB from this catalog. Your selections are unchanged.'; }
         });
@@ -323,19 +402,17 @@ class PeanutGuide extends HTMLElement {
                 current.signal.throwIfAborted();
                 const team=participants().filter(m=>!excluded.has(m.sha256));
                 const topic=classify?.(question) ?? 'uncertain';
-                const preferences={platform:platform.value,limit:Number(limit.value),goals:checks.filter(c=>c.checked).map(c=>c.value)};
+                const preferences={...budget.preferences(),platform:platform.value,limit:Number(limit.value),goals:checks.filter(c=>c.checked).map(c=>c.value)};
                 const setup=setupRequest(question,topic,data,preferences,thisGuide.dataset.product==='publisher');
                 let delivered,cardElement;
                 const responses=new Map();
                 function deliver(source,card) {
                     if(delivered || !card) return;
                     delivered=card;
+                    if(card.request) applyBudget(card.request);
                     if(card.bundle) {
-                        platform.value=card.bundle.platform;
-                        limit.value=String(card.bundle.limit);
-                        checks.forEach(c=>c.checked=card.bundle.goals.includes(c.value));
+                        applyPlan(openPlan(JSON.stringify(card.bundle),data));
                         fileStatus.textContent='Plan prepared in chat. Check the reference hardware before copying.';
-                        render();
                     }
                     reply=showSetup(history,card,source);
                     cardElement=reply.parentElement;
@@ -412,11 +489,41 @@ class PeanutGuide extends HTMLElement {
             plan=null;
             preview.hidden=copy.disabled=save.disabled=true;
         },{once:true});
+        function applyBudget(request) {
+            platform.value=request.platform;
+            limit.value=String(request.limit);
+            checks.forEach(c=>c.checked=request.goals.includes(c.value));
+            selections.clear();
+            budget.apply(request);
+            render();
+        }
+        function reviewLink() {
+            const isBudget=location.hash.startsWith('#peanut-setup?budget=');
+            const prefix=isBudget?'#peanut-setup?budget=':'#peanut-setup?plan=';
+            if(address || !location.hash.startsWith(prefix)) return;
+            try {
+                if(location.hash.length>12288) throw RangeError();
+                const text=decodeURIComponent(location.hash.slice(prefix.length));
+                if(isBudget) applyBudget(budgetRequest(JSON.parse(text)));
+                else applyPlan(openPlan(text,data));
+                fileStatus.textContent='Plan from a link. Review each task and tag before copying. No commands were run.';
+            } catch {
+                showPlan(null);
+                fileStatus.textContent='This plan did not pass the local catalog check. Select tasks manually.';
+            }
+            variants.scrollIntoView({block:'nearest'});
+        }
+        render();
         try {
             const response=await fetch(new URL('../council-results.json',import.meta.url),{credentials:'omit',signal});
             if(!response.ok) throw Error();
             data=await response.json();
-            if(!signal.aborted) render();
+            data.downloads=await readSizes(signal);
+            if(!signal.aborted) {
+                render();
+                reviewLink();
+                on(window,'hashchange',reviewLink);
+            }
         } catch { output.textContent='The reference results are unavailable. Try again after a reload.'; }
     }
 }

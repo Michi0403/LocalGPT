@@ -1,0 +1,76 @@
+@* Static, keyboard-accessible transcripts are usable with playback disabled. *@
+<section class="delivery-lessons" id="first-files" aria-labelledby="first-files-title">
+    <span class="kicker">First files · LocalGPT 9.1.1 + PublisherStudio 5.3.9</span>
+    <h2 id="first-files-title">From a chat reply to a file you can open</h2>
+    <p>For PDF and Excel, connect LocalGPT from PublisherStudio and open the destination publication.
+        Choose <strong>Create document</strong> on the chat reply, then <strong>Check open publications</strong>.
+        Confirm the page and tab before sending. Media conversion also works in PublisherStudio on its own.</p>
+    <div class="gallery">
+        @foreach (var film in Films)
+        {
+            <article>
+                <video controls playsinline muted preload="metadata" aria-label="@film.Title"
+                       aria-describedby="@film.Id" poster="@($"/clips/{film.Id}.jpg")" src="@($"/clips/{film.Id}.mp4")"></video>
+                <div>
+                    <span class="kicker">Guided screenshots · @film.Seconds seconds · Silent</span>
+                    <h3>@film.Title</h3>
+                    <p id="@film.Id">@film.Description</p>
+                    <details>
+                        <summary>Read the steps with screenshots</summary>
+                        <ol>
+                            @foreach (var step in film.Steps)
+                            {
+                                <li>
+                                    @step.Text
+                                    <a href="@($"/gallery/{step.Image}.jpg")">
+                                        <img src="@($"/gallery/{step.Image}.jpg")" loading="lazy" alt="@step.Alt" />
+                                    </a>
+                                </li>
+                            }
+                        </ol>
+                    </details>
+                </div>
+            </article>
+        }
+    </div>
+</section>
+
+@code {
+    /// <summary>Pairs an instruction with the corresponding installed app screenshot and its text alternative.</summary>
+    /// <param name="Image">Base name of the reviewed JPEG in the public gallery.</param>
+    /// <param name="Text">Action to take or result to check at this step.</param>
+    /// <param name="Alt">Description of the visible result for screen readers.</param>
+    private sealed record Step(string Image, string Text, string Alt);
+    /// <summary>Describes a silent tutorial with a keyboard-accessible illustrated transcript.</summary>
+    /// <param name="Id">Shared file stem for the video and poster, also used to locate the description.</param>
+    /// <param name="Seconds">Playback duration of the tutorial.</param>
+    /// <param name="Title">Accessible video name and visible heading.</param>
+    /// <param name="Description">Expected outcome of the example.</param>
+    /// <param name="Steps">Instructions in playback order.</param>
+    private sealed record Film(string Id, int Seconds, string Title, string Description, Step[] Steps);
+    private static readonly Film[] Films =
+    [
+        new("chat-to-pdf", 30, "Preview a PDF before saving",
+            "Follow a workshop note through both approvals and read the finished page in your browser.",
+            [
+                new("lg-911-document", "Choose PDF. Edit the title and body, request approval and check the exact order in LocalGPT.", "PDF draft with three lines of workshop notes"),
+                new("ps-539-approve", "Compare the page and content in PublisherStudio. Choose Create document once.", "PublisherStudio approval for Workshop notes on page 1"),
+                new("lg-911-download", "Return to PublisherStudio files in the same chat and open the preview.", "Preview PDF and Download PDF links"),
+                new("lg-911-page", "Check the last line, then return to the chat to download the PDF.", "Rendered page with all three lines of the approved note")
+            ]),
+        new("chat-to-excel", 24, "Check a workbook row by row",
+            "Send a table of supplies to the publication. Compare the eight returned cells with the original.",
+            [
+                new("lg-911-stock", "Select Excel (XLSX). Include all four rows, starting with the header and ending with the total. Review and approve the order in both apps.", "Table containing four pens, six pads and a total of ten"),
+                new("ps-539-workshop", "Look for the sheet in the publication. This example uses a fixed total.", "Worksheet under the notes, with Item and Units columns"),
+                new("lg-911-files", "Choose Download Excel workbook and open the XLSX. Check the two quantities and total.", "Excel download above the PDF actions")
+            ]),
+        new("audio-to-webm", 30, "Convert audio for a web page",
+            "Choose a short source in Media Converter Studio. Check the output extension before you convert.",
+            [
+                new("ps-539-convert", "Open File, then Media Converter Studio. Check FFmpeg and open the AIFF file. The web target shows .webm even though the audio preset mentions Ogg.", "FFmpeg detected, Ping.aiff selected and .webm shown in Extension"),
+                new("ps-539-converted", "Choose Convert. Wait for the selected job to say Conversion complete.", "Completed Ping.aiff conversion job"),
+                new("ps-539-download", "Choose Download for a separate file or Insert for the publication. This sample contains Opus audio in WebM.", "Completed Ping.webm file with Download and Insert actions")
+            ])
+    ];
+}

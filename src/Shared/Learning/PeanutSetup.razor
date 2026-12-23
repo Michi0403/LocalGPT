@@ -26,6 +26,10 @@
                     <button type="button" data-ask>Write a tiny poem about stars</button>
                     <button type="button" data-ask>Which installer?</button>
                     <button type="button" data-ask>Build a coding bundle</button>
+                    <button type="button" data-ask>Colorful model set for M3 Max, 700 GB storage</button>
+                    <button type="button" data-ask>Set up my team</button>
+                    <button type="button" data-ask>Check my GPU</button>
+                    <button type="button" data-ask>Check toolchains</button>
                     <button type="button" data-ask>Install PublisherStudio</button>
                     <button type="button" data-ask>Set up FFmpeg</button>
                     <button type="button" data-ask>How much RAM?</button>
@@ -122,9 +126,14 @@
                     <label><input type="checkbox" value="code" /> C# and .NET</label>
                     <label><input type="checkbox" value="web" /> Web design</label>
                     <label><input type="checkbox" value="sheet" /> Spreadsheets</label>
+                    <label><input type="checkbox" value="powershell" /> PowerShell</label>
+                    <label><input type="checkbox" value="image" /> Image review</label>
+                    <label><input type="checkbox" value="video" /> Video review</label>
+                    <label><input type="checkbox" value="audio" /> Audio review</label>
                 </div>
                 <p data-result role="status">Choose tasks to see the measured results.</p>
-                <small>Ranked by graded role passes, then first tries and smaller size. Reference scores cannot predict memory fit. Tags can change.</small>
+                <div data-options class="nut-choices"></div>
+                <small>Choose any graded model per role. The default favors more passes, then first tries and smaller size. Review roles check media, they do not generate it. Allow extra memory for context. Ollama tags can change.</small>
                 <pre data-commands hidden></pre>
                 <div class="nut-chips">
                     <button type="button" data-copy disabled>Copy commands</button>
@@ -132,6 +141,60 @@
                     <label class="nut-open">Open plan <input data-open type="file" accept=".json" /></label>
                 </div>
                 <p data-file role="status">Check disk space and model licenses before running the commands in your terminal.</p>
+                <details class="nut-budget">
+                    <summary>Fill a storage budget · browse all models</summary>
+                    <div class="nut-next">
+                        <div class="nut-pickers">
+                            <label>Free space to use (GB)
+                                <input type="number" min="0" step="any" inputmode="decimal" data-gb placeholder="e.g. 700" />
+                            </label>
+                            <label>Preference
+                                <select data-mode>
+                                    <option value="quality">Best scores</option>
+                                    <option value="balanced">Balanced</option>
+                                    <option value="speed">Smaller downloads first</option>
+                                </select>
+                            </label>
+                        </div>
+                        <label><input type="checkbox" data-all checked /> Compare all benchmark roles instead of just the tasks above</label>
+                        <label><input type="checkbox" data-variety /> Mix families with similar coverage</label>
+                        <label><input type="checkbox" data-other /> Use other hardware results last when this profile has no record</label>
+                        <small>Size is a rough speed guide. Scores count fully graded roles with at least half the cases passed. Storage estimates use decimal GB before layer sharing. Leave space for updates.</small>
+                        <button type="button" data-inventory>Check installed Ollama tags on this device</button>
+                        <small data-inventory-status role="status">Optional read of 127.0.0.1:11434 in this tab. The list stays here. No downloads start.</small>
+                        <p data-total role="status"></p>
+                        <ol data-ranked aria-label="Ranked model downloads" tabindex="0"></ol>
+                        <button type="button" data-copy-set disabled>Copy ranked pull commands</button>
+                        <small data-budget-note role="status"></small>
+                        <label>All results, including partial and unranked models
+                            <select data-browse></select>
+                        </label>
+                        <small data-browse-info></small>
+                        <label>Review a public or newer Ollama tag
+                            <input type="text" data-tag placeholder="name:tag" maxlength="120" spellcheck="false" autocomplete="off" />
+                        </label>
+                        <small>Confirm the source and license in the <a href="https://ollama.com/library" target="_blank" rel="noopener noreferrer">Ollama library ↗</a>. A manual tag has no verified score or size and stays outside the budget.</small>
+                        <pre data-manual></pre>
+                    </div>
+                </details>
+                <div class="nut-next">
+                    <strong>Continue in LocalGPT</strong>
+                    <label>Setup step
+                        <select data-step></select>
+                    </label>
+                    <p data-step-help></p>
+                    <small data-gpu></small>
+                    <div class="nut-chips" data-hardware-links></div>
+                    @if (Website)
+                    {
+                        <label>LocalGPT address on this computer
+                            <input type="url" data-address placeholder="http://127.0.0.1:PORT" autocomplete="off" spellcheck="false" />
+                        </label>
+                        <small>Copy the address from your running app. LocalGPT 9.1.2 and later can review a plan under AI providers. For 9.1.1 or earlier, choose Copy commands or Copy ranked pull commands here and review them in your terminal. Nothing installs automatically.</small>
+                    }
+                    <a data-continue hidden target="_blank" rel="noopener noreferrer">Open selected step ↗</a>
+                    <small data-destination role="status"></small>
+                </div>
             </div>
         </div>
     </details>

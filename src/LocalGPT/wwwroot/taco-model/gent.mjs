@@ -1,6 +1,7 @@
 import {catalogEntries,consultWorker,councilRound,expertQuestion} from './browser-council.mjs?council=2';
-import {setupRequest,selectionRequest,setupIntent,showSetup,toolInstruction} from './setup-tools.mjs?council=2';
-import {adviser,help} from './peanut-plan.mjs?council=2';
+import {setupRequest,selectionRequest,setupIntent,showSetup,toolInstruction} from './setup-tools.mjs?council=3';
+import {adviser,help} from './peanut-plan.mjs?council=3';
+import {readSizes,storageRequest} from './model-budget.mjs';
 import {readLibrary} from './library.mjs';
 import {readProfile,replySettings} from './reply-settings.mjs';
 import {register} from './provider.mjs';
@@ -66,7 +67,10 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
             if(tool==='bundle') {
                 try {
                     const response=await fetch(new URL('../council-results.json',import.meta.url),{credentials:'omit',signal:abort});
-                    if(response.ok) data=await response.json();
+                    if(response.ok) {
+                        data=await response.json();
+                        if(storageRequest(text)) data.downloads=await readSizes(abort);
+                    }
                 } catch { /* The guide explains when reference data is missing. */ }
             }
             abort.throwIfAborted();

@@ -228,6 +228,14 @@ td button:hover,td button:focus-visible{background:var(--soft);outline-offset:-3
 .gallery article{overflow:hidden;padding:0;align-self:stretch}
 .gallery img{width:100%;height:auto;display:block}
 .gallery article>div{padding:1rem 1.2rem}
+.delivery-lessons{margin-block:1.75rem}
+.delivery-lessons .gallery video{aspect-ratio:16/9;object-fit:contain}
+.delivery-lessons details{margin-top:1rem}
+.delivery-lessons summary{cursor:pointer;color:var(--mint);font-weight:600}
+.delivery-lessons ol{padding-inline-start:1.3rem}
+.delivery-lessons li{margin-block:1rem;overflow-wrap:anywhere}
+.delivery-lessons img{border-radius:.5rem;margin-top:.5rem}
+.delivery-lessons h3{margin:.5rem 0}
 .lesson{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(24rem,1fr);align-items:start;gap:clamp(1rem,2vw,2.5rem);scroll-margin-top:1rem}
 .lesson video{display:block;width:100%;aspect-ratio:1520/1152;background:#181632;border-radius:.85rem}
 #council-gallery{margin-block:1.25rem}

@@ -1,5 +1,11 @@
 # Getting started
 
+## Get a first result
+
+After downloading a model, open **Install → AI providers**, refresh the host and select that model. Try one small request in **Local Chat**. For example, ask for a C# console program that prints the sum of 4, 6 and 9. Check for 19. A code block by itself gives you source to copy. Look for an actual build result before assuming a model ran it.
+
+For a document, open the target publication in PublisherStudio and connect LocalGPT. In Chat choose **Create document → Check open publications**. Approve the read-only check, verify the page and choose PDF or Excel. Review the content and approve each document on both sides. Open the returned preview or workbook under **PublisherStudio files**. For audio conversion, open **File → Media Converter Studio** in PublisherStudio and check FFmpeg and the extension. [Watch the three examples](https://localgptbymichi0403.legendarymichi.eu/features#first-files).
+
 ## Try the companion
 
 Open Taco Gent and select **Armory** or pull the pool noodle. Pick **Overhead pen** and choose **Open Projects**. In a saved project, open **Architecture projector** and select a revision and a requirement. Follow the highlighted links to see which artifacts support it. For hardware plans, use **Open firmware projector** with an exported `wiring-draft.json` or `localgpt-plan.json`.
@@ -160,6 +166,12 @@ On the project website, Peanut offers the same setup planner. Drag the paw acros
 3. Pick one or more tasks. Taco considers reviewed tags with complete results for that role. It requires at least half the cases to pass, then prefers more passes, more first tries and smaller models, in that order. Each model appears once in the command list.
 4. Choose **Save plan** to download a small JSON file. **Open plan** recalculates the selections using the current catalog. Rebuild stale plans by selecting your tasks again. Files, questions and replies stay in the browser.
 5. To use the commands, install and start [Ollama](https://ollama.com/download). Inspect each [model pull](https://docs.ollama.com/cli) and run only the commands you want in your terminal. Return to LocalGPT to detect Ollama, refresh models and choose **Find teams for my models**.
+
+**Fill a storage budget** ranks a separate list. Try “I want a colorful model set for M3 Max with 700 GB storage.” Choose quality, balanced or smaller downloads. The planner uses completed role scores and reference sizes from public manifests. It skips each model that would exceed the remaining decimal GB and keeps looking for smaller candidates. The optional family mix spreads similar scores across model families. The M3 Max comparison uses M1 Max results. Additional profiles are opt-in. The size of a download cannot predict its speed or memory use.
+
+The optional installed-model check reads only the current computer’s [Ollama list](https://docs.ollama.com/api/tags) from this tab. If browser permissions prevent that request, run `ollama list` locally. Keep network protections enabled. You can still browse all results or enter a newer public tag manually. Check the license, tag and available space before running any commands.
+
+To pass a role plan from Peanut to Taco, enter the running app’s loopback address and choose **Review plan in LocalGPT**. The tab rechecks the plan against its own catalog. The link cannot install models or change permissions. A setup step can also open a specific Install section or Council team suggestions. Check [Ollama hardware support](https://docs.ollama.com/gpu) for your GPU and use `ollama ps` during inference to verify placement.
 
 For open chat, select **Smallest model** and **Download & load**. Add a second model and ask “Write a tiny poem about stars.” Each checked catalog model answers in turn. The next one sees the question and a short excerpt of the preceding answer. Check the names and reply count. Uncheck models to skip them. Close the guide to stop a round or choose **Clear chat** to clear its transcript. Saved models belong to the browser profile and site where you downloaded them. The worker checks their size and SHA-256 before use.
 
