@@ -70,8 +70,8 @@ foreach ($name in @('LocalGPT','PublisherStudio')) {
             if (!$html.Contains($item.sha256)) { throw "Missing live digest for $($item.name)." }
         }
         if (!$publisher) {
-            if (!$html.Contains('id="peanut-setup"') -or !$html.Contains('/taco-model/peanut-panel.js?')) { throw 'Peanut setup panel is missing.' }
-            foreach ($module in 'peanut-panel.js','peanut-plan.js','expert-mixture.js','model-worker.js','meowreal-llama.js') {
+            if (!$html.Contains('data-catalog') -or !$html.Contains('data-source') -or !$html.Contains('id="peanut-setup"') -or !$html.Contains('/taco-model/peanut-panel.js?')) { throw 'Peanut setup panel is missing.' }
+            foreach ($module in 'peanut-panel.js','peanut-plan.js','library.js','expert-mixture.js','model-worker.js','meowreal-llama.js') {
                 $response = Invoke-WebRequest -UseBasicParsing -Uri "$hostUrl/taco-model/$module" -MaximumRedirection 0 -TimeoutSec 40
                 if ($response.Headers['Content-Type'] -notmatch 'javascript' -or !$response.RawContentLength) {
                     throw "Peanut module unavailable or served incorrectly: $module"

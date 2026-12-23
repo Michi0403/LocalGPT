@@ -2,6 +2,11 @@ import {adviser,topics} from './peanut-plan.mjs';
 
 // Fixed comparisons stay separate from the training lessons and the optional GGUF.
 export const questions={
+    source:["Can I switch to Hugging Face?", "Is there a mirror for my model?"],
+    verify:["The checksum does not match", "How can I verify this file?"],
+    storage:["Why did I hit a quota?", "How do I remove a saved model?"],
+    offline:["My provider is offline", "Ollama connection refused"],
+    pair:["Where can I pair the two apps?", "PublisherStudio is asking for MFA"],
     "version": [
         "Help me install LocalGPT on Windows",
         "Which release is for an Apple silicon Mac?"
@@ -64,7 +69,7 @@ export function practice(panel,signal,activate) {
     function compare(next) {
         const judge=adviser({examples:next});
         const solo=measure(judge,true), pair=measure(judge);
-        status.textContent='Single voter '+solo.correct+'/20 · Council '+pair.correct+'/20 · '+
+        status.textContent='Single voter '+solo.correct+'/'+solo.rows.length+' · Council '+pair.correct+'/'+pair.rows.length+' · '+
             pair.unsure+' uncertain · '+pair.wrong+' wrong · '+judge.parameters.reduce((a,b)=>a+b,0)+
             ' learned weights · '+next.length+' personal examples';
         details.textContent=pair.rows.filter(r=>r.goal!==r.actual).map(r=>r.phrase+' → '+r.actual+' (expected '+r.goal+')').join('\n');

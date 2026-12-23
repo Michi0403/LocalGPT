@@ -2,6 +2,11 @@ import {train,route} from './expert-mixture.mjs';
 
 // The question classifier names a topic. It never supplies a model tag or a shell argument.
 const curriculum = [
+    ["Files", "source", ["Download from Hugging Face or LocalGPT", "Select a GGUF mirror", "Which download host", "Upstream model download failed", "Mirror unavailable", "How do I pull a browser model", "Switch download source", "Huggingface Modell laden"]],
+    ["Files", "verify", ["SHA256 mismatch", "Corrupt model checksum", "Hash verification failed", "How to verify a download", "Integrity check", "Check file digest", "Checksums do not agree", "Checksum is not valid", "Downloaded file does not match hash", "Prüfsumme falsch"]],
+    ["Files", "storage", ["Browser storage quota exceeded", "Cannot save a model in this browser", "Remove saved weights", "Delete a saved model", "Clear unused downloads", "Not enough storage space", "Where are my saved downloads", "Speicherplatz freigeben"]],
+    ["Connect", "offline", ["Ollama not running", "Provider offline", "Cannot reach the Ollama server", "Connection refused", "LocalGPT cannot find Ollama", "Provider connection failed", "Server nicht erreichbar"]],
+    ["Connect", "pair", ["Pair PublisherStudio with LocalGPT", "1-Wire pairing approval", "How to connect PublisherStudio", "MFA request", "Pairing code expired", "Publisher koppeln"]],
     ['Install','ollama',['Install Ollama on my computer','Where to get Ollama','Do I need Ollama for local models','Ollama installieren','How do I start the Ollama server']],
     ['Install','version',['Which LocalGPT installer should I download','Find latest release for Windows Mac Linux','LocalGPT version update','Install LocalGPT package','Which installer for Apple silicon or Intel','Download Windows setup for desktop PC','Mac installer download']],
     ['Install','browser',['How do I chat in this browser','What is a GGUF file','Load the optional Peanut model','Use WebAssembly chat','browser helper without downloads','WebAssembly support','Questions about GGUF files']],
@@ -20,9 +25,14 @@ export const roles = {
     sheet:['Spreadsheets','council/spreadsheet-team/Formula and data specialist']
 };
 export const help = {
+    source:"In Setup council, choose a model, then LocalGPT or Hugging Face and Download & load. If one host is unavailable, choose the other. You can also save the file manually and use Open GGUF.",
+    verify:"For an installer, compare its SHA-256 with the release checksums before opening it. For a browser model, the worker verifies both length and SHA-256. If they differ, discard the failed copy and download the same pinned revision again.",
+    storage:"Storage belongs to this site and browser profile. Open the same address and choose a saved model marked ✓. Remove only an unused copy. If storage is unavailable, use Open GGUF to load a supported file for this tab.",
+    offline:"Start Ollama on the provider machine. In LocalGPT open Install, check the selected provider address and refresh the models. For a remote server, ask its owner about access. Keep authentication enabled.",
+    pair:"Open PublisherStudio and LocalGPT. Start the LocalGPT connection in PublisherStudio, verify the pairing request in LocalGPT and complete MFA yourself. Review each requested action before approving it. Never paste an MFA code into chat.",
     ollama:'For this bundle, install Ollama from its official download page, start it, then use the reviewed pull commands. LocalGPT also supports other providers.',
     version:'Use the latest LocalGPT release in Downloads. Choose Apple silicon or Intel for Mac, or match the Windows or Linux package to your processor. Check the SHA-256 before installing.',
-    browser:'The guide works without a GGUF. For an optional chat model, save a supported file from the model library and select it here. Close the guide to unload it.',
+    browser:'The guide works without a GGUF. Pick Smallest model to try an optional third voter, then Download & load. Choose a saved model to load it again. Closing the guide unloads the worker.',
     size:'B means billions of parameters. Quantization, context and runtime overhead affect memory. Use the smallest class first and check device fit in LocalGPT. Download sizes vary by tag.',
     bundle:'Choose your tasks, check the reference scores, then save the plan. Open its JSON here to check it again. Copy the reviewed commands into your own terminal only when ready.',
     after:'Open Install in LocalGPT, detect the running Ollama provider and refresh available models. Choose Find teams for my models and review the assignments before saving.',
@@ -33,6 +43,11 @@ export const help = {
     uncertain:'I can help with setup, choosing a model, or saving a plan. Try “Which installer?” or choose tasks in the planner.'
 };
 export const topics = {
+    source:"Choose a model download source",
+    verify:"Verify a file",
+    storage:"Manage saved models",
+    offline:"Fix an offline provider",
+    pair:"Pair PublisherStudio",
     ollama:'Do I need Ollama?', version:'Which installer should I download?', browser:'Use a browser model',
     general:'Choose a general chat model', code:'Coding with C#', web:'Build a website', sheet:'Excel workbooks',
     size:'How much memory?', bundle:'Save a plan and copy commands', after:'What next after installation?'
@@ -86,6 +101,11 @@ export function wasmDot() {
 }
 // A second independent voter learns short follow-ups. Disagreement returns to the user.
 const hints={
+    source:["mirror", "Hugging Face", "Huggingface", "upstream", "download source", "GGUF download failed", "model host", "pull a browser model"],
+    verify:["hash", "checksum", "checksum mismatch", "invalid checksum", "wrong hash", "digest", "verify", "verification", "SHA256", "SHA-256", "corrupt", "Prüfsumme"],
+    storage:["storage", "quota", "saved downloads", "remove a model", "saved model", "disk full", "delete weights", "free space"],
+    offline:["connection refused", "offline", "not reachable", "cannot reach Ollama", "provider down", "server unavailable", "Ollama not detected"],
+    pair:["pairing", "pair PublisherStudio", "MFA", "1-wire", "pair", "koppeln"],
     ollama:['Ollama','Ollama download','Set up the Ollama runtime'],
     version:['installer','installers','latest release','releases','version','update LocalGPT','Mac package','Windows setup','Windows download','Linux download'],
     browser:['browser','GGUF','private browser chat','WASM','WebAssembly'],
@@ -100,17 +120,36 @@ const hints={
 export function adviser({shortPrimary=true,shortReviewer=true,examples=[]}={}) {
     if(!Array.isArray(examples) || examples.length>32 || examples.some(row=>!Object.hasOwn(topics,row?.tool) ||
         typeof row.example!=='string' || row.example.length>240 || !row.example.trim())) throw TypeError('Invalid lesson');
-    const model=train(curriculum,examples,{wholeWordsOnly:shortPrimary});
-    const reviewer=train(curriculum.map(([area,goal])=>[area,goal,hints[goal]]),examples,{wholeWordsOnly:shortReviewer});
+    // Separate troubleshooting from role selection. Adding a provider lesson should
+    // not retrain the model that chooses between code, layout and spreadsheet help.
+    const support=([area])=>area==='Connect' || area==='Files';
     const dot=wasmDot();
-    const classify=(question,solo=false)=>{
-        const topic=route(model,question,dot)?.tool;
-        if(solo) return topic ?? 'uncertain';
-        const vote=route(reviewer,question,dot)?.tool;
-        if(topic && vote && topic!==vote) return 'uncertain';
-        return topic ?? vote ?? 'uncertain';
-    };
-    classify.parameters=[model,reviewer].map(m=>m.vocabulary.length*(m.gate.labels.length+curriculum.length));
+    function council(lessons) {
+        const primary=train(lessons,examples,{wholeWordsOnly:shortPrimary});
+        const reviewer=train(lessons.map(([area,goal])=>[area,goal,hints[goal]]),examples,{wholeWordsOnly:shortReviewer});
+        const vote=(question,solo)=>{
+            const a=route(primary,question,dot)?.tool;
+            const b=solo ? null : route(reviewer,question,dot)?.tool;
+            return a && b && a!==b ? 'uncertain' : a ?? b;
+        };
+        vote.parameters=[primary,reviewer].map(m=>m.vocabulary.length*(m.gate.labels.length+lessons.length));
+        return vote;
+    }
+    const core=curriculum.filter(row=>!support(row)), issues=curriculum.filter(support);
+    const setup=council(core), troubleshoot=council(issues);
+    // Use distinguishing words from the reviewed lessons as the gate. Shared
+    // vocabulary such as ‘model’ or ‘Ollama’ alone cannot signal a failure.
+    const words=text=>text.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [];
+    const vocabulary=rows=>new Set(rows.flatMap(([,goal,phrases])=>[...phrases,...hints[goal]].flatMap(words)));
+    const triggers=new Set(issues.flatMap(([,goal])=>hints[goal].flatMap(words)));
+    for(const word of vocabulary(core)) triggers.delete(word);
+    for(const row of examples) if(issues.some(([,goal])=>goal===row.tool))
+        for(const word of words(row.example)) triggers.add(word);
+    function classify(question,solo=false) {
+        const vote=words(question.slice(0,560)).some(word=>triggers.has(word)) ? troubleshoot : setup;
+        return vote(question,solo) ?? 'uncertain';
+    }
+    classify.parameters=setup.parameters.map((count,i)=>count+troubleshoot.parameters[i]);
     return classify;
 }
 

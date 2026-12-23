@@ -184,7 +184,7 @@
         </section>
         @if (!publisher)
         {
-            <LocalGPT.Learning.PeanutSetup Website="true" Version="@catalog.Changes[0].Version" />
+            <LocalGPT.Learning.PeanutSetup Website="true" Mirrored="@LocalGPT.Learning.BrowserHelperModelCatalog.Models.Where(m => Mirror.ModelUrl(m) is not null).Select(m => m.Sha256).ToArray()" Version="@catalog.Changes[0].Version" />
         }
         <div class="columns">
             <section id="downloads">

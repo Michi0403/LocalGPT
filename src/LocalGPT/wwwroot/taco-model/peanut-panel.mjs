@@ -1,4 +1,6 @@
-// No calls to local providers, analytics or remote inference. Only packaged assets are fetched.
+import {readLibrary} from './library.mjs';
+
+// Only a requested catalog transfer contacts the selected model host. Chat stays in this tab.
 class PeanutGuide extends HTMLElement {
     connectedCallback() {
         this.life=new AbortController();
@@ -135,35 +137,121 @@ class PeanutGuide extends HTMLElement {
             } catch { fileStatus.textContent='Choose an unchanged setup JSON plan up to 4 KiB from this catalog. Your selections are unchanged.'; }
         });
 
+        const picker=get('[data-catalog]'), options=Array.from(picker.options).filter(o=>o.value);
+        const transfer=get('[data-transfer]'), source=get('[data-source]'), progress=get('[data-progress]');
+        const download=get('[data-download]'), load=get('[data-load]'), remove=get('[data-remove]');
+        const choiceKey='localgpt.setup.selection', changed='localgpt-browser-library';
+        const selected=()=>options.find(o=>o.selected);
+        let inventory={catalog:new Map(),available:false}, generation=0, pending='';
+        for(const option of options) option.dataset.label=option.textContent;
+        try {
+            const saved=localStorage.getItem(choiceKey) ?? localStorage.getItem('localgpt.gent.selection');
+            if(saved==='' || options.some(o=>o.value===saved)) picker.value=saved;
+        } catch { /* Preferences are optional. */ }
+        function showSelection() {
+            const entry=selected(), meta=entry?.dataset;
+            transfer.hidden=!entry;
+            if(!entry) {
+                get('[data-fit]').textContent='Two built-in voters choose a setup topic. Add a GGUF for a second opinion.';
+                return;
+            }
+            const stored=inventory.catalog.get(entry.value)===Number(meta.bytes);
+            get('[data-fit]').textContent=[meta.use,meta.memory,stored?'Saved in this browser · verified again on load':
+                inventory.available?'Optional third voter':'Browser storage unavailable · save manually and use Open GGUF'].join(' · ');
+            get('[data-upstream]').href=meta.url+'?download=true';
+            source.options[0].disabled=meta.mirror!=='yes';
+            if(source.options[0].disabled) source.value='upstream';
+            get('[data-source-label]').hidden=download.hidden=stored || !inventory.available;
+            load.hidden=remove.hidden=!stored;
+        }
+        async function refresh() {
+            const id=++generation;
+            const next=await readLibrary();
+            if(signal.aborted || id!==generation) return;
+            inventory=next;
+            for(const o of options) o.textContent=(next.catalog.get(o.value)===Number(o.dataset.bytes)?'✓ ':'')+o.dataset.label;
+            showSelection();
+        }
         function waiting(value) {
             busy=value;
-            send.disabled=field.disabled=input.disabled=value;
+            send.disabled=field.disabled=input.disabled=picker.disabled=source.disabled=value;
+            for(const el of [load,download,remove,get('[data-fit-small]'),get('[data-fit-code]')]) el.disabled=value;
             clearTimeout(deadline);
-            if(value) deadline=setTimeout(()=>unload('The model took too long. The small guide is still available.'),90000);
+            if(value) deadline=setTimeout(()=>unload('No response. Retry or use the built-in council.'),90000);
         }
         function unload(message) {
             worker?.terminate();
-            worker=null; previous=null;
-            stop.disabled=true;
+            worker=null; previous=null; pending='';
+            stop.disabled=progress.hidden=true;
+            stop.textContent='Stop and unload';
             waiting(false);
             runtime.textContent=message;
         }
-        on(stop,'click',()=>unload('Model unloaded. The small guide is still available.'));
-        on(input,'change',()=>{
-            const file=input.files[0];
-            input.value='';
-            if(!file || busy) return;
-            unload('Checking your file in this browser…');
-            const match=each('[data-bytes]').find(item=>Number(item.dataset.bytes)===file.size);
-            if(!match) { runtime.textContent='Choose a supported GGUF from the model library.'; return; }
+        function choose() {
+            unload(selected()?'Select a source or load a saved copy.':'Built-in council ready.');
+            try { localStorage.setItem(choiceKey,picker.value); } catch { /* Optional preference. */ }
+            showSelection();
+        }
+        function smallest(code) {
+            const candidates=options.filter(o=>!code || o.dataset.use==='Coding help');
+            const best=candidates.sort((a,b)=>Number(a.dataset.bytes)-Number(b.dataset.bytes))[0];
+            if(best) { picker.value=best.value; choose(); }
+        }
+        on(get('[data-fit-small]'),'click',()=>smallest(false));
+        on(get('[data-fit-code]'),'click',()=>smallest(true));
+        on(picker,'change',choose);
+        on(window,changed,refresh);
+        on(window,'focus',refresh);
+        showSelection();
+        void refresh();
+        on(stop,'click',()=>{
+            if(pending==='download') worker?.postMessage({action:'cancel-download'});
+            unload('Stopped. Your verified files stay in browser storage.');
+            void refresh();
+        });
+        function startWorker(action,entry,file) {
+            if(busy || !entry) return;
+            const meta=entry.dataset;
+            const request={file:entry.value,bytes:Number(meta.bytes),sha256:meta.sha,url:meta.url,mirror:source.value==='mirror'};
+            if(action==='download' && request.mirror && meta.mirror!=='yes') return;
+            unload(action==='download'?'Starting download…':action==='remove-catalog'?'Removing the saved copy…':'Checking the GGUF in this browser…');
+            pending=action;
             try {
-                worker=new Worker(new URL('./model-worker.mjs',import.meta.url),{type:'module'});
+                const current=worker=new Worker(new URL('./model-worker.mjs',import.meta.url),{type:'module'});
                 stop.disabled=false;
-                worker.onerror=()=>unload('The browser could not load the optional model.');
-                worker.onmessage=({data:message})=>{
+                if(action==='download') {
+                    progress.hidden=false;
+                    progress.value=0;
+                    stop.textContent='Cancel download';
+                }
+                current.onerror=()=>{ if(current===worker) unload('Could not start the optional model. Built-in help is available.'); };
+                current.onmessage=({data:message})=>{
+                    if(signal.aborted || current!==worker) return;
+                    if(message.progress) {
+                        progress.value=message.received/message.bytes;
+                        runtime.textContent=message.progress;
+                        waiting(true);
+                        return;
+                    }
+                    progress.hidden=true;
+                    stop.textContent='Stop and unload';
+                    if(pending==='download' && message.verified) {
+                        window.dispatchEvent(new Event(changed));
+                        runtime.textContent='Verified and saved. Loading locally…';
+                        pending='load-catalog';
+                        waiting(true);
+                        current.postMessage({...request,action:pending});
+                        return;
+                    }
                     waiting(false);
-                    if(!message.loaded) { unload('The GGUF could not be verified or loaded. Check the version and available memory.'); return; }
-                    runtime.textContent=message.status;
+                    if(!message.loaded) {
+                        const removing=pending==='remove-catalog';
+                        unload((message.status || 'The model could not load.')+(pending==='download'?' Try the other source or Open GGUF.':''));
+                        if(removing) window.dispatchEvent(new Event(changed));
+                        return;
+                    }
+                    pending='';
+                    runtime.textContent=entry.value+' · CPU WebAssembly ready';
                     if('response' in message) {
                         // Accept one exact label only. Generated instructions never enter the page or plan.
                         const vote=readVote(message.response,classify,topic);
@@ -180,8 +268,24 @@ class PeanutGuide extends HTMLElement {
                     }
                 };
                 waiting(true);
-                worker.postMessage({action:'peanut',file,bytes:file.size,sha256:match.dataset.sha});
+                current.postMessage({...request,action,file:file ?? request.file});
             } catch { unload('The browser could not start a local worker.'); }
+        }
+        on(download,'click',()=>startWorker('download',selected()));
+        on(load,'click',()=>startWorker('load-catalog',selected()));
+        on(remove,'click',()=>{
+            const entry=selected();
+            if(entry && window.confirm('Remove '+entry.value+' from this browser?')) startWorker('remove-catalog',entry);
+        });
+        on(input,'change',()=>{
+            const file=input.files[0];
+            input.value='';
+            if(!file || busy) return;
+            const match=options.find(o=>Number(o.dataset.bytes)===file.size);
+            if(!match) { runtime.textContent='Choose a supported GGUF from the model library.'; return; }
+            picker.value=match.value;
+            choose();
+            startWorker('peanut',match,file);
         });
         function answerFor(id) {
             const recommendation=roles[id] && data ? recommendPlan(data,{

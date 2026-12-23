@@ -20,14 +20,18 @@ async function verify() {
     const full=adviser({shortPrimary:false,shortReviewer:false});
     const sum=judge=>judge.parameters.reduce((a,b)=>a+b,0);
     assert.ok(sum(classify)<sum(full));
-    assert.ok(compact.correct>=18 && compact.wrong===0 && compact.correct>=measure(classify,true).correct);
+    assert.equal(compact.rows.length,30);
+    assert.deepEqual(compact.rows.filter(row=>row.actual!==row.goal),[]);
+    assert.ok(compact.correct>=measure(classify,true).correct);
+    for (const [phrase,id] of [['Which installer?','version'],['How much RAM?','size'],['What next?','after'],
+        ['Provider offline?','offline'],['Verify a file','verify']]) assert.equal(classify(phrase),id);
     const example='meine Rechenzellen';
     const personal=adviser({examples:[{tool:'sheet',example}]});
     assert.equal(classify(example),'uncertain');
     assert.equal(personal(example),'sheet');
     assert.equal(adviser()(example),'uncertain');
     assert.throws(()=>adviser({examples:[{tool:'run.shell',example}]}));
-    console.log('20 additional questions. Single / compact / full. Weights compact / full.',
+    console.log('Fixed setup questions. Single / compact / full. Weights compact / full.',
         measure(classify,true).correct,compact.correct,measure(full).correct,sum(classify),sum(full));
     assert.equal(readVote('You need Ollama for this',classify,'ollama'),'ollama');
     assert.equal(readVote('Save this plan using the following methods',classify,'bundle'),'bundle');
@@ -88,7 +92,7 @@ async function verify() {
     const polluted=structuredClone(snapshot);
     polluted.models.forEach(m=>m.model='custom:1b');
     assert.equal(recommendPlan(polluted,bundle).choices.every(x=>x===null),true);
-    const bytes=['peanut-panel.mjs','peanut-panel.css','peanut-plan.mjs','expert-mixture.mjs']
+    const bytes=['peanut-panel.mjs','peanut-panel.css','library.mjs','peanut-plan.mjs','expert-mixture.mjs']
         .reduce((n,file)=>n+zlib.gzipSync(fs.readFileSync(path.join(source,file))).length,0);
     console.log({valid,held,compressedPanelAndRouterBytes:bytes});
 }

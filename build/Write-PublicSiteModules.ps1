@@ -5,7 +5,7 @@ param([Parameter(Mandatory)][string]$Destination)
 # for LocalGPT and the website, including the module worker and its engine.
 $ErrorActionPreference = 'Stop'
 $source = Join-Path $PSScriptRoot '../src/LocalGPT/wwwroot/taco-model'
-$modules = @('peanut-panel','peanut-plan','expert-mixture','model-worker','meowreal-llama')
+$modules = @('peanut-panel','peanut-plan','library','expert-mixture','model-worker','meowreal-llama')
 $encoding = [Text.UTF8Encoding]::new($false,$true)
 if (!(Test-Path -LiteralPath $Destination -PathType Container)) { throw 'Missing website module output.' }
 foreach ($module in $modules) {

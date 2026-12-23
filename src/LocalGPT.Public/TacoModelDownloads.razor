@@ -22,7 +22,7 @@
     <p>LocalGPT downloads are byte-for-byte copies verified against the pinned Hugging Face files.
         Read the <a href="/models/Apache-2.0.txt">Apache 2.0 license</a> and <a href="/models/NOTICE.txt">model credits</a>.
         These GGUFs are inference weights. The Taco practice pack contains examples for training.</p>
-    <p>To install directly in LocalGPT, choose <strong>Install → Model catalogs → Browser helper → Download to this browser</strong>. To install from here, download a file below and open it with <strong>Taco → Optional local AI helper → Choose file → Load file</strong>.</p>
+    <p>To try a model on this website, open <a href="/#peanut-setup">Ask Peanut</a>, choose a browser model and source, then select <strong>Download &amp; load</strong>. Browser storage is separate for each site. To install directly in LocalGPT, choose <strong>Install → Model catalogs → Browser helper → Download to this browser</strong>. To install from here, download a file below and open it with <strong>Taco → Optional local AI helper → Choose file → Load file</strong>.</p>
     <div class="model-families">
         @foreach (var family in BrowserHelperModelCatalog.Models.Where(model => model.BrowserCandidate).GroupBy(model => model.Name))
         {

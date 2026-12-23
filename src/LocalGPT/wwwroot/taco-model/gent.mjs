@@ -35,6 +35,33 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
         tools.focus();
         tools.click();
     }, {signal});
+    // Installation help is an explicit local route. It never grants a tool or
+    // sends the transcript to the setup guide, model host or Council server.
+    let setupGuide;
+    get('setup')?.addEventListener('click',async()=>{
+        const input=question(), text=input?.value.trim();
+        if(!text || get('send').disabled) {
+            get('status').textContent='Enter a setup question, for example “Which installer?”';
+            return;
+        }
+        const current=revision;
+        try {
+            const {adviser,help}=await import('./peanut-plan.mjs');
+            if(signal.aborted || current!==revision || get('send').disabled || input.value.trim()!==text) return;
+            setupGuide ??= adviser();
+            const answer=help[setupGuide(text)] ?? help.uncertain;
+            append('You',text);
+            append('Setup council',answer);
+            log.update(text,'[Setup council] '+answer,false);
+            remember(text,answer);
+            input.value='';
+            input.dispatchEvent(new Event('input',{bubbles:true}));
+            get('status').textContent='Built-in setup council · use the install plan to review downloads.';
+            speak?.(answer);
+        } catch {
+            if(!signal.aborted) get('status').textContent='Setup help unavailable. Open the install plan or ask Taco Gent.';
+        }
+    },{signal});
     function remember(text, response) {
         turn = [{role:'user', content:text}, {role:'assistant',content:response}];
         get('continue').hidden = true;

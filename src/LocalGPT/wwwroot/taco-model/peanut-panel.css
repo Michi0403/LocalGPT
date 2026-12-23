@@ -36,3 +36,11 @@ localgpt-peanut[data-talking] .peanut-mouth{display:block}
 .nut-extra [data-misses]{font-size:.92em}
 .nut-body small,.nut-chips{font-size:.91em}
 @media(prefers-reduced-motion:no-preference){localgpt-peanut[data-talking] :is(svg,img){animation:nut-hello .32s ease-in-out alternate infinite}@keyframes nut-hello{to{transform:rotate(-7deg) translateY(-4px)}}}
+.nut-model,.nut-model [data-transfer]{display:grid;min-width:0;gap:.65rem}
+.nut-model{padding:clamp(.65rem,2vw,1.05rem);border-radius:1.35rem;border:1px solid var(--edge);background:var(--wash)}
+.nut-model select,.nut-model progress{width:100%;accent-color:var(--nut)}
+.nut-model progress{height:.75rem}
+.nut-model [data-runtime]{font-size:.92em}
+.nut-model [data-download],.nut-model [data-load]{font-weight:650;border-color:var(--nut)}
+.nut-model .nut-open{display:inline-flex;align-items:center}
+.nut-model .nut-chips>*{overflow-wrap:anywhere;white-space:normal}

@@ -25,6 +25,8 @@
                     <button type="button" data-ask>Which installer?</button>
                     <button type="button" data-ask>How much RAM?</button>
                     <button type="button" data-ask>What next?</button>
+                    <button type="button" data-ask>Provider offline?</button>
+                    <button type="button" data-ask>Verify a file</button>
                 </div>
                 <div class="nut-ask">
                     <input type="text" aria-label="Ask @Helper" placeholder="Ask a setup question…" maxlength="320" autocomplete="off" spellcheck="false" />
@@ -36,26 +38,57 @@
                     <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">Get Ollama ↗</a>
                     <a href="@(Website ? "#downloads" : "https://github.com/Michi0403/LocalGPT/releases/latest")">LocalGPT @Version ↓</a>
                 </div>
-                <details class="nut-extra">
-                    <summary>Optional local chat model</summary>
-                    <p>Invite a third voter to suggest help topics. Only reviewed answers appear. Choose a GGUF from the <a href="@(Website ? "#taco-models" : "https://localgptbymichi0403.legendarymichi.eu/#taco-models")">model library</a>.
-                        Smallest option · SmolLM2 135M Q2_K. Allow about 2 GiB free memory. We verify its hash and load it into this tab only.</p>
-                    <label>Open GGUF <input data-model type="file" accept=".gguf" /></label>
-                    <div hidden>
-                        @foreach (var entry in BrowserHelperModelCatalog.Models.Where(BrowserHelperModelCatalog.MayMirror))
-                        {
-                            <span data-bytes="@entry.Bytes" data-sha="@entry.Sha256"></span>
-                        }
+                <div class="nut-model" role="group" aria-label="Browser model">
+                    <label>Setup council
+                        <select data-catalog>
+                            <option value="">Built-in council · no download</option>
+                            @foreach (var family in BrowserHelperModelCatalog.Models.Where(BrowserHelperModelCatalog.MayMirror).GroupBy(m => m.Name))
+                            {
+                                <optgroup label="@family.Key">
+                                    @foreach (var entry in family.OrderBy(m => m.Bytes))
+                                    {
+                                        <option value="@entry.FileName" data-url="@entry.DownloadUrl" data-sha="@entry.Sha256"
+                                                data-bytes="@entry.Bytes" data-use="@entry.Use" data-memory="@entry.MemoryGuide"
+                                                data-mirror="@(Mirrored is null || Mirrored.Contains(entry.Sha256) ? "yes" : "no")">@entry.Label</option>
+                                    }
+                                </optgroup>
+                            }
+                        </select>
+                    </label>
+                    <small data-fit>Two compact voters choose a setup topic. Add a GGUF to suggest a second opinion.</small>
+                    <div class="nut-chips">
+                        <button type="button" data-fit-small>Smallest model</button>
+                        <button type="button" data-fit-code>Coding help</button>
+                        <a href="@(Website ? "#taco-models" : "https://localgptbymichi0403.legendarymichi.eu/#taco-models")">Model library ↗</a>
                     </div>
-                    <button type="button" data-stop disabled>Stop and unload</button>
-                    <p role="status" data-runtime>Optional. No download starts automatically.</p>
-                </details>
+                    <div data-transfer hidden>
+                        <label data-source-label>Download from
+                            <select data-source>
+                                <option value="mirror">LocalGPT</option>
+                                <option value="upstream">Hugging Face</option>
+                            </select>
+                        </label>
+                        <small>Apache 2.0 · <a href="https://localgptbymichi0403.legendarymichi.eu/models/NOTICE.txt" target="_blank" rel="noopener noreferrer">Model credits</a>. Only the selected host receives a file request. Your questions stay here.</small>
+                        <div class="nut-chips">
+                            <button type="button" data-download>Download &amp; load</button>
+                            <button type="button" data-load hidden>Load saved model</button>
+                            <button type="button" data-remove hidden>Remove saved model</button>
+                            <a data-upstream target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Save GGUF manually ↗</a>
+                        </div>
+                    </div>
+                    <progress data-progress hidden max="1" value="0" aria-label="Model download"></progress>
+                    <div class="nut-chips">
+                        <label class="nut-open">Open GGUF <input data-model type="file" accept=".gguf" /></label>
+                        <button type="button" data-stop disabled>Stop and unload</button>
+                    </div>
+                    <p role="status" data-runtime>Choose a model to see the size. Downloads start only on request.</p>
+                </div>
                 <small>Chat stays in this tab. The guide cannot run commands or read other files.</small>
                 @if (!Website)
                 {
                     <details class="nut-extra" data-practice>
                         <summary>Train and compare @(Helper)’s voters</summary>
-                        <p>Teach both voters how you ask for help. The 20 fixed setup questions measure topic selection. The optional GGUF stays out of this check.</p>
+                        <p>Teach both voters how you ask for help. The fixed setup questions measure topic selection. The optional GGUF stays out of this check.</p>
                         <label>Help topic <select data-topic></select></label>
                         <label>Your phrase <input data-example type="text" maxlength="240" autocomplete="off" spellcheck="false" /></label>
                         <div class="nut-chips">
@@ -110,6 +143,7 @@
 @code {
     /// <summary>Tracks the selected browser installation helper.</summary>
     private string Helper => Website ? "Peanut" : "Taco";
+    [Parameter] public IReadOnlyCollection<string>? Mirrored { get; set; }
     [Parameter] public bool Website { get; set; }
     [Parameter] public string Version { get; set; } = "";
 }
