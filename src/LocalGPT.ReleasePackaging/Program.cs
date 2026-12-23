@@ -184,7 +184,8 @@ internal static class Program
     }
 
     /// <summary>
-    /// Creates deb for <see cref="Program"/>, keeping the operation consistent with the state and invariants of the surrounding program workflow.
+    /// Builds a Debian package. The first --executable is the application and subsequent
+    /// entries are executable helpers. All paths are relative to the payload root.
     /// </summary>
     /// <param name="values">Values value supplied to the program operation and used when producing its result.</param>
     private static void CreateDeb(Dictionary<string, List<string>> values)
@@ -194,7 +195,7 @@ internal static class Program
         var packageName = Required(values, "package").ToLowerInvariant();
         var version = Required(values, "version");
         var architecture = Required(values, "architecture");
-        var executable = Required(values, "executable");
+        var executables = DebianExecutables(packageName, Multi(values, "executable"));
         var description = Optional(values, "description", packageName);
         var dependencies = Multi(values, "dependency").Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.Ordinal).ToArray();
         if (!Directory.Exists(source)) throw new DirectoryNotFoundException(source);
@@ -217,13 +218,13 @@ internal static class Program
             CopyDirectory(source, appRoot);
             var binRoot = Path.Combine(dataRoot, "usr", "bin"); Directory.CreateDirectory(binRoot);
             var launcher = Path.Combine(binRoot, packageName);
-            File.WriteAllText(launcher, $"#!/bin/sh\nexec /opt/{packageName}/{executable} \"$@\"\n", new UTF8Encoding(false));
+            File.WriteAllText(launcher, $"#!/bin/sh\nexec /opt/{packageName}/{executables[0]} \"$@\"\n", new UTF8Encoding(false));
 
             var controlTar = Path.Combine(work, "control.tar.gz");
             CreateTarGz(controlRoot, controlTar, string.Empty, ["control"]);
             var dataTar = Path.Combine(work, "data.tar.gz");
-            var executableRelative = NormalizeArchivePath(Path.Combine("opt", packageName, executable));
-            CreateTarGz(dataRoot, dataTar, string.Empty, [NormalizeArchivePath(Path.Combine("usr", "bin", packageName)), executableRelative]);
+            CreateTarGz(dataRoot, dataTar, string.Empty,
+                [$"usr/bin/{packageName}", .. executables.Select(path => $"opt/{packageName}/{path}")]);
 
             Directory.CreateDirectory(Path.GetDirectoryName(output)!);
             var temp = output + ".tmp-" + Guid.NewGuid().ToString("N");
@@ -231,7 +232,7 @@ internal static class Program
             {
                 // Close the AR output stream before moving the completed package into place.
                 // Keeping this stream open is a deterministic sharing violation on Windows.
-                using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1024 * 1024, FileOptions.SequentialScan))
+                using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 1024 * 1024, FileOptions.SequentialScan))
                 {
                     stream.Write(Encoding.ASCII.GetBytes("!<arch>\n"));
                     using (var debianBinary = new MemoryStream(Encoding.ASCII.GetBytes("2.0\n"), writable: false))
@@ -239,14 +240,95 @@ internal static class Program
                         WriteArMember(stream, "debian-binary", debianBinary);
                     }
                     using (var member = File.OpenRead(controlTar)) WriteArMember(stream, "control.tar.gz", member);
-                    using (var member = File.OpenRead(dataTar)) WriteArMember(stream, "data.tar.gz", member);
+                    using var memberData = File.OpenRead(dataTar);
+                    var dataOffset = WriteArMember(stream, "data.tar.gz", memberData);
+                    stream.Position = dataOffset;
+                    VerifyDebianPayload(stream, packageName, executables);
                 }
                 CommitTemporaryFile(temp, output);
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
             Console.WriteLine(output);
         }
-        finally { try { Directory.Delete(work, true); } catch { } }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Debian packaging failed ({ex.GetType().Name}).");
+            throw;
+        }
+        finally
+        {
+            try { Directory.Delete(work, true); }
+            catch (Exception ex) { Console.Error.WriteLine($"Debian workspace cleanup failed ({ex.GetType().Name})."); }
+        }
+    }
+
+    /// <summary>Checks path segments before using the package name and entry point in a shell script.</summary>
+    /// <param name="packageName">Debian binary package name, also used as the launcher name.</param>
+    /// <param name="paths">Ordered --executable values from the native packaging script.</param>
+    /// <returns>Distinct, slash-separated relative paths in command-line order.</returns>
+    private static string[] DebianExecutables(string packageName, IReadOnlyList<string> paths)
+    {
+        try
+        {
+            if (packageName.Length == 0 || !char.IsAsciiLetterOrDigit(packageName[0]) ||
+                packageName.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '+' or '-')))
+                throw new ArgumentException("Invalid Debian package name.");
+            if (paths.Count == 0) throw new ArgumentException("--executable is required.");
+            var result = new List<string>(paths.Count);
+            foreach (var path in paths)
+            {
+                var relative = path.Replace('\\', '/');
+                if (relative.Split('/').Any(part => part is "" or "." or "..") ||
+                    relative.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('/' or '_' or '-' or '+' or '.')))
+                    throw new ArgumentException("Expected a shell-safe executable path relative to the payload.");
+                if (!result.Contains(relative, StringComparer.Ordinal)) result.Add(relative);
+            }
+            return result.ToArray();
+        }
+        catch (ArgumentException)
+        {
+            Console.Error.WriteLine("Check the Debian package name and --executable arguments.");
+            throw;
+        }
+    }
+
+    /// <summary>Streams the finished DEB's data member before the package can replace the destination.</summary>
+    /// <param name="package">Open package positioned at the compressed data.tar.gz member.</param>
+    /// <param name="packageName">Expected launcher and installation directory name.</param>
+    /// <param name="executables">Application first, followed by any required helpers.</param>
+    private static void VerifyDebianPayload(Stream package, string packageName, IReadOnlyList<string> executables)
+    {
+        try
+        {
+            var launcher = $"usr/bin/{packageName}";
+            var expected = executables.Select(path => $"opt/{packageName}/{path}").ToHashSet(StringComparer.Ordinal);
+            expected.Add(launcher);
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var executableMode = (UnixFileMode)Convert.ToInt32("755", 8);
+            using var gzip = new GZipStream(package, CompressionMode.Decompress, leaveOpen: true);
+            using var tar = new TarReader(gzip);
+            while (tar.GetNextEntry(copyData: false) is { } entry)
+            {
+                if (!expected.Contains(entry.Name)) continue;
+                if (!seen.Add(entry.Name) || entry.EntryType != TarEntryType.RegularFile || entry.Mode != executableMode)
+                    throw new InvalidDataException($"Expected one regular executable with mode 0755 at {entry.Name}.");
+                if (entry.Name != launcher) continue;
+                var script = Encoding.UTF8.GetBytes($"#!/bin/sh\nexec /opt/{packageName}/{executables[0]} \"$@\"\n");
+                if (entry.Length != script.Length || entry.DataStream is null)
+                    throw new InvalidDataException("Invalid Debian launcher length.");
+                var actual = new byte[script.Length];
+                entry.DataStream.ReadExactly(actual);
+                if (!script.AsSpan().SequenceEqual(actual))
+                    throw new InvalidDataException("Debian launcher must forward arguments to the main application.");
+            }
+            if (!expected.SetEquals(seen))
+                throw new InvalidDataException($"Missing Debian executables: {string.Join(", ", expected.Except(seen))}.");
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Debian launcher verification failed ({ex.GetType().Name}).");
+            throw;
+        }
     }
 
     /// <summary>
@@ -293,7 +375,8 @@ internal static class Program
     /// <param name="output">Output value supplied to the program operation and used when producing its result.</param>
     /// <param name="name">Name value supplied to the program operation and used when producing its result.</param>
     /// <param name="input">Input value supplied to the program operation and used when producing its result.</param>
-    private static void WriteArMember(Stream output, string name, Stream input)
+    /// <returns>Byte offset of the written member data in the output package, excluding its header.</returns>
+    private static long WriteArMember(Stream output, string name, Stream input)
     {
         if (!input.CanSeek) throw new InvalidOperationException("AR member streams must be seekable.");
         var length = input.Length - input.Position;
@@ -307,8 +390,10 @@ internal static class Program
             "`\n");
         if (header.Length != 60) throw new InvalidDataException("Invalid AR header length.");
         output.Write(Encoding.ASCII.GetBytes(header));
+        var dataOffset = output.Position;
         input.CopyTo(output, 1024 * 1024);
         if ((length & 1) != 0) output.WriteByte((byte)'\n');
+        return dataOffset;
     }
 
 
