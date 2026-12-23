@@ -361,8 +361,9 @@ public sealed class ScheduledActivityRunner(ILogger<ScheduledActivityRunner> dia
             messages.Add(new(ChatRole.User, prompt, []));
             var policy = Service<ICouncilAutomaticFunctionPolicyService>().ResolveSessionFunctions();
             using var client = Service<IProviderModelRuntimeService>().CreateChatClient(models.Single(), "5m", plan.MaxContextTokens,
-                TimeSpan.FromSeconds(plan.ModelTimeoutSeconds), plan.GpuLayers, enableAutomaticTools: policy.Enabled, throwOnFailure: true,
-                automaticFunctionAllowList: policy.AutomaticFunctionAllowList);
+                TimeSpan.FromSeconds(plan.ModelTimeoutSeconds), plan.GpuLayers,
+                enableAutomaticTools: !plan.DisableAutomaticTools && policy.Enabled, throwOnFailure: true,
+                automaticFunctionAllowList: plan.DisableAutomaticTools ? [] : policy.AutomaticFunctionAllowList);
             var reply = await client.GetResponseAsync(messages
                 .Where(m => m.Role is ChatMessageRole.User or ChatMessageRole.Assistant)
                 .Select(m => new ChatMessage(m.Role == ChatMessageRole.User ? ChatRole.User : ChatRole.Assistant, m.Text)).ToList(),

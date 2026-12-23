@@ -174,6 +174,8 @@ public sealed class MobileCompanionService(IProviderModelRuntimeService provider
         try
         {
             var grant = session.Device.Grant;
+            if (request.RequiredResponse is null || request.RequiredResponse.Length > 600 || request.RequiredResponse.Any(char.IsControl))
+                throw new CompanionInputException("Use one line of up to 600 characters for required answer text.");
             if (!grant.Calendar || request.Start is not { } start || start <= DateTimeOffset.UtcNow ||
                 string.IsNullOrWhiteSpace(request.Title) || request.Title.Length > 160 || request.Title.Any(char.IsControl) ||
                 !Enum.TryParse<ActivityRepeat>(request.Repeat, out var repeat) || !Enum.IsDefined(repeat) || repeat.ToString() != request.Repeat ||
@@ -189,12 +191,14 @@ public sealed class MobileCompanionService(IProviderModelRuntimeService provider
             {
                 Title = request.Title, Prompt = request.Prompt, Start = start.UtcDateTime, Zone = TimeZoneInfo.Utc.Id, Repeat = repeat,
                 Kind = council ? ScheduledActivityKind.Council : ScheduledActivityKind.SoloChat, TeamKey = request.Team,
+                RequiredResponse = request.RequiredResponse.Trim(), DisableAutomaticTools = !council,
                 Models = request.Models.Select(key => new ScheduledModel(models[key].SelectionKey, models[key].ModelName, models[key].RevisionDigest)).ToList()
             };
             var fingerprint = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { session.Device.Id, request, plan })));
+            var check = plan.RequiredResponse.Length == 0 ? "" : "\nRequired answer text: " + plan.RequiredResponse;
             var decision = await approvals.AuthorizeOrEnqueueAsync(new HumanApprovalRequestSpec(
                 "companion:" + fingerprint, "companion.schedule", "Schedule " + plan.Title,
-                $"{grant.Device} · {start:u} · {repeat} UTC · {(council ? request.Team : "Solo")} · {string.Join(", ", plan.Models.Select(m => m.Name))}\n{plan.Prompt}",
+                $"{grant.Device} · {start:u} · {repeat} UTC · {(council ? request.Team : "Solo (tools off)")} · {string.Join(", ", plan.Models.Select(m => m.Name))}{check}\n{plan.Prompt}",
                 "High", "LocalGPT Companion", grant.Device, "Calendar owner", ParameterFingerprint: fingerprint),
                 directHumanConfirmation: false, cancellationToken: token);
             if (decision.IsDeclined) throw new CompanionInputException("Your host declined this meeting.");

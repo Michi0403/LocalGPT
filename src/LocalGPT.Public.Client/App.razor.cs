@@ -209,14 +209,14 @@ public partial class App
                     else if (result.Scheduled.HasValue)
                     {
                         target.Proposal = null;
-                        target.Title = target.Instructions = "";
+                        target.Title = target.Instructions = target.RequiredResponse = "";
                         target.Status = "Saved on host. Choose Check results to refresh.";
                     }
                     else target.Status = "No schedule receipt. Check the host.";
                     break;
                 case "activities":
                     target.Events = result.Activities;
-                    target.Status = target.Events.Length + " occurrences.";
+                    target.Status = target.Events.Length == 1 ? "1 occurrence." : target.Events.Length + " occurrences.";
                     break;
             }
         }
@@ -301,7 +301,7 @@ public partial class App
                     target.Status = "Choose models, a future unambiguous date, a title and instructions."; return;
                 }
                 target.Proposal = new { id = Guid.NewGuid(), models, prompt = target.Instructions,
-                    target.Title, target.Team, start = new DateTimeOffset(target.Start), target.Repeat };
+                    target.Title, target.Team, start = new DateTimeOffset(target.Start), target.Repeat, target.RequiredResponse };
             }
             await ExchangeAsync(target, "plan", target.Proposal);
         }

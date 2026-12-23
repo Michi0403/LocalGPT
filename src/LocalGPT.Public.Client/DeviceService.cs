@@ -70,7 +70,7 @@ internal sealed class HostState(SavedHost host)
 {
     internal SavedHost Host { get; } = host;
     internal DeviceReply? Catalog;
-    internal string Model = "", MeetingModel = "", Prompt = "", Instructions = "", Status = "", Team = "", Title = "", Repeat = "Once";
+    internal string Model = "", MeetingModel = "", Prompt = "", Instructions = "", Status = "", Team = "", Title = "", Repeat = "Once", RequiredResponse = "";
     internal bool Busy, Recording, Transcribe;
     internal DateTime Start = DateTime.Now.AddHours(1);
     internal Guid? Conversation;

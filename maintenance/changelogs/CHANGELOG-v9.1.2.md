@@ -9,3 +9,4 @@
 - LocalGPT Companion adds an installable website workspace with per-computer invitations, private local-model chats, media uploads, Peanut prompt drafts and individually approved calendar proposals.
 - The browser uses scoped, temporary 1-Wire trust, signed and encrypted commands and correlated replies. Optional WebServer ZIPs combine the public site and WebAssembly client separately from desktop installers.
 - Request pairing from the browser and compare its match code in the live 1-Wire inbox before approving on the host. The full-width workspace adapts computer selection, chat and meeting controls to the window.
+- Companion solo meetings keep automatic tools off. Both solo and Council proposals can require answer text, shown in the host approval and checked before follow-ups.

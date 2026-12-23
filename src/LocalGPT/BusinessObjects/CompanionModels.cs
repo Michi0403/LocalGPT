@@ -10,8 +10,10 @@ namespace LocalGPT.BusinessObjects;
 /// <param name="Start">First instant in the browser's selected time zone.</param>
 /// <param name="Repeat">One of the calendar repeat options.</param>
 /// <param name="Transcribe">Request local speech recognition for an attached WAV.</param>
+/// <param name="RequiredResponse">Optional text the calendar must find in the returned answer before it accepts delivery.</param>
 public sealed record CompanionRequest(Guid Id, string[] Models, string Prompt, Guid? Conversation = null,
-    string Team = "", string Title = "", DateTimeOffset? Start = null, string Repeat = "Once", bool Transcribe = false);
+    string Team = "", string Title = "", DateTimeOffset? Start = null, string Repeat = "Once", bool Transcribe = false,
+    string RequiredResponse = "");
 
 /// <summary>Permissions explicitly selected on the host. A device never supplies this record.</summary>
 /// <param name="Device">Friendly name shown to the approving operator.</param>

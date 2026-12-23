@@ -121,7 +121,7 @@
                 {
                     <label>Meeting title<input required maxlength="160" @bind="current.Title" /></label>
                     <label>Participants<select @bind="current.Team">
-                        <option value="">One model</option>
+                        <option value="">One model · tools off</option>
                         @foreach (var team in catalog.Teams) { <option value="@team.Id">@team.Name</option> }
                     </select></label>
                     <div class="split">
@@ -155,6 +155,14 @@
                     </select></label>
                 }
                 </fieldset>
+                @if (planning)
+                {
+                    <label>Required answer text (optional)
+                        <DxTextBox @bind-Text="current.RequiredResponse" MaxLength="600" NullText="Mark this run failed if the reply lacks this phrase"
+                            Enabled="@(!current.Busy && current.Proposal == null)" BindValueMode="BindValueMode.OnInput" />
+                    </label>
+                    <small>Include the phrase in your instructions as well. This check ignores capitalization.</small>
+                }
                 @if (!planning)
                 {
                     <div class="thread" role="log" aria-label="Conversation" aria-live="polite" tabindex="0">

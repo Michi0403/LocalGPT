@@ -38,6 +38,8 @@ public sealed record CouncilActivityPlan
     public ScheduledActivityKind Kind { get; set; }
     public string Prompt { get; set; } = "";
     public string RequiredResponse { get; set; } = "";
+    /// <summary>Keep text-only solo requests within their original permissions when the scheduler runs them later.</summary>
+    public bool DisableAutomaticTools { get; set; }
     public DateTime Start { get; set; }
     public string Zone { get; set; } = TimeZoneInfo.Local.Id;
     public ActivityRepeat Repeat { get; set; }
