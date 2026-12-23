@@ -35,7 +35,8 @@
                           aria-pressed="@(entry == Selected ? "true" : "false")" RenderStyleMode="ButtonRenderStyleMode.Outline" />
                 @if (!StorageOnly && entry.BrowserCandidate)
                 {
-                    <DxButton Text="@Label("Switch", "Use in Taco")" data-taco-switch="" Click="@(() => SelectSaved(entry))" />
+                    <DxButton Text="@Label("Switch", "Use in Taco")" data-taco-switch=""
+                              aria-label="@($"{Label("Switch", "Use in Taco")} · {entry.FileName}")" Click="@(() => SelectSaved(entry))" />
                 }
                 else if (!StorageOnly)
                 {

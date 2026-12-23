@@ -326,6 +326,7 @@ class PeanutGuide extends HTMLElement {
                 const preferences={platform:platform.value,limit:Number(limit.value),goals:checks.filter(c=>c.checked).map(c=>c.value)};
                 const setup=setupRequest(question,topic,data,preferences,thisGuide.dataset.product==='publisher');
                 let delivered,cardElement;
+                const responses=new Map();
                 function deliver(source,card) {
                     if(delivered || !card) return;
                     delivered=card;
@@ -368,16 +369,20 @@ class PeanutGuide extends HTMLElement {
                     },
                     onReply(member,response) {
                         line(member.name+(setup?' · unverified':''),response.text+(response.reason==='repeat'?' [repetition stopped]':response.reason==='length'?' … [reply limit]':''));
+                        responses.set(member.name,reply);
                     },
                     onFailure(member) { line('status',member.name+' could not answer. Check the saved file and available memory.'); }
                 });
-                if(result.last && result.last.reason!=='repeat') previous={question,reply:result.last.text.slice(-520)};
                 if(!delivered && setup) deliver('Setup guide',setup.review());
+                const answer=delivered?.text || result.lead?.text;
+                previous=answer ? {question,reply:answer.slice(-520)} : null;
                 if(cardElement) {
+                    reply=cardElement.querySelector('p') ?? reply;
                     history.append(cardElement);
                     history.scrollTop=history.scrollHeight;
-                }
-                runtime.textContent=result.completed+'/'+result.expected+' models replied · '+(result.repeated ? result.repeated+' repetitive. Try a different model.' : 'generated locally. Small models can make mistakes.');
+                } else if(result.lead) reply=responses.get(result.lead.name);
+                runtime.textContent=result.completed+'/'+result.expected+' models replied · '+
+                    (!delivered && result.lead && team.length>1 ? 'Follow-up · '+result.lead.name+'. ' : '')+(result.repeated ? result.repeated+' repetitive. Try a different model.' : 'generated locally. Small models can make mistakes.');
             } catch {
                 if(!current.signal.aborted) runtime.textContent='Could not finish the round. Check your model selection and retry.';
             } finally {

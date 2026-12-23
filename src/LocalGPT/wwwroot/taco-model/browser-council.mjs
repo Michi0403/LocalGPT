@@ -96,7 +96,9 @@ export async function councilRound({members,question,previous,signal,ask,onStart
         last=reply;
         onReply?.(member,reply,completed);
     }
-    return {replies,completed,repeated,expected:team.length,last};
+    // Keep the selected speaker for follow-ups. A later reviewer is not a deciding vote.
+    const lead=replies.find(r=>!r.reason || r.reason==='stop') ?? replies.find(r=>r.reason!=='repeat');
+    return {replies,completed,repeated,expected:team.length,last,lead};
 }
 
 export function expertQuestion(question,facts,review) {

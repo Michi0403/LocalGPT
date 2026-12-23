@@ -143,14 +143,21 @@ async function verify() {
         }});
     assert.deepEqual(seen,[['a',undefined,0],['b','answer a',1]]);
     assert.equal(one.completed,2);
+    assert.equal(one.lead.text,'answer a');
+    assert.equal(one.last.text,'answer b');
+    const clipped=await councilRound({members,question:request,signal:ctrl.signal,
+        ask:async m=>({text:m.name,reason:m===members[0]?'length':'stop'})});
+    assert.equal(clipped.lead.text,'b');
     const repeated=await councilRound({members,question:request,signal:ctrl.signal,
         ask:async(m,previous)=>m===members[0]?{text:echo,reason:'repeat'}:{text:previous?'copied':'fresh'}});
     assert.equal(repeated.repeated,1);
     assert.equal(repeated.last.text,'fresh');
+    assert.equal(repeated.lead.text,'fresh');
     const partial=await councilRound({members,question:request,signal:ctrl.signal,
         ask:async m=>{ if(m===members[0]) throw Error(); return {text:'ok'}; }});
     assert.equal(partial.completed,1);
     assert.equal(partial.expected,2);
+    assert.equal(partial.lead.text,'ok');
     const mock={terminate(){this.closed=true;},postMessage(request){this.request=request;}};
     const routed=consultWorker(members[0],()=>({select:selectionRequest(tools,request),answer:choice=>({
         task:'chat',context:toolInstruction(tools.invoke(choice))

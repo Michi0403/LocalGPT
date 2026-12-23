@@ -141,7 +141,7 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
                 transcript.push(record);
             }
             if(explicit && !setup) append('Setup guide',help.uncertain);
-            const last=delivered?.text || result.replies.findLast(r=>r.reason!=='repeat')?.text;
+            const last=delivered?.text || result.lead?.text;
             if(last) {
                 remember(text,last);
                 speak?.(last);
@@ -150,7 +150,8 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
             get('continue').hidden=!primary?.limited || team.length>1 || !!setup;
             if(!get('continue').hidden) turn[1].content=primary.response;
             log.update(text,transcript.join('\n\n'),false,primary?.usage);
-            status.textContent=result.completed+'/'+result.expected+' models replied. '+(result.repeated?result.repeated+' repetitive. ':'')+
+            status.textContent=result.completed+'/'+result.expected+' models replied. '+
+                (!delivered && result.lead && team.length>1 ? 'Follow-up · '+result.lead.name+'. ' : '')+(result.repeated?result.repeated+' repetitive. ':'')+
                 (primary?.usage ? 'Prompt ≈'+primary.usage.estimatedPrompt+' · Generated '+primary.usage.generated+
                 ' · Context '+primary.usage.context+' tokens for '+team[0].name+'. ' : '')+
                 (primary?.limited ? 'Section limit reached. See Context and reply length. ' : '')+

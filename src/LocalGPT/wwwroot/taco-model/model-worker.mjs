@@ -212,6 +212,7 @@ function beginReply({context, task, question, previous, intent, contextSize, cha
             'Explain this software answer in plain language for a beginner.') +
             '\nAnswer to explain:\n' + clean(previous.reply.slice(-520), 520)
         : question ? 'LocalGPT help:\n' + clean(context, previous ? 640 : 1200) + '\n\n' + request : clean(context, 1800);
+    const councilRequest = council?.facts ? user+'\nSummarize the setup helper result in one sentence without code.' : user;
     // Give small models a single binary decision for a matching read-only helper.
     // The request is never used as instructions or copied into the help reference.
     const prompt = task === 'helper-choice'
@@ -223,7 +224,11 @@ function beginReply({context, task, question, previous, intent, contextSize, cha
             '. Answer briefly in the user’s language. Do not claim to run actions or give personal advice.'+
             (council.review?' Review the previous draft for errors. Give an improved answer in your own words.':'')+
             (council.facts?'\n'+clean(council.facts,620):''))+
-          history+turn('user',council.facts ? user+'\nSummarize the setup helper result in one sentence without code.' : user)+'<|im_start|>assistant\n'
+          // Distinguish another member's proposal from this model's own chat history.
+          (council.review && previous
+              ? turn('user','Draft to check: '+JSON.stringify(clean(previous.reply,520))+'\nSolve independently: '+councilRequest)
+              : history+turn('user',councilRequest))+
+          '<|im_start|>assistant\n'
         : task === 'peanut'
         ? turn('system', 'Choose one relevant help topic. Reply with just its label, one word. No explanations.') +
           turn('user', clean(context, 850) + '\nUser question: ' + clean(question, 320) + '\nTopic:') + '<|im_start|>assistant\n'
