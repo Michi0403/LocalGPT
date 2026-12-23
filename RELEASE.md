@@ -1,4 +1,4 @@
-# LocalGPT 9.1.3 · Distracted Dugong
+# LocalGPT 9.1.3 · Irrelevant Zebra
 
 **In development.** [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.1.3.md)
 
