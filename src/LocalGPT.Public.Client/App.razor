@@ -35,25 +35,67 @@
         <div class="surface" @ref="surface">
         @if (active is not { } current || current.Catalog == null)
         {
-            <span class="overline">@(active == null ? "FIRST CONNECTION" : "SAVED COMPUTER")</span>
-            <h2>@(active == null ? "Connect a LocalGPT host" : active.Host.Name)</h2>
-            <p>In LocalGPT 9.1.2 or later, open <strong>1-Wire Security</strong>. Choose permissions and approve this device there. Scan the QR with your camera, or enter the host and invitation below.</p>
-            <DxFormLayout CssClass="connect-form">
-                <DxFormLayoutItem ColSpanMd="12">
-                    <Template Context="connectionFields">
-                        <label>Name for this computer <DxTextBox @bind-Text="name" MaxLength="60" Enabled="@(active == null)" NullText="Studio Mac" BindValueMode="BindValueMode.OnInput" /></label>
-                        <label>LocalGPT address <DxTextBox @bind-Text="address" NullText="https://studio.local:5443" Enabled="@(active == null)" BindValueMode="BindValueMode.OnInput" /></label>
-                        <label>One-time invitation <DxTextBox @bind-Text="invitation" MaxLength="38" NullText="32 characters from this host" Password="true" BindValueMode="BindValueMode.OnInput" /></label>
-                    </Template>
-                </DxFormLayoutItem>
-            </DxFormLayout>
-            <small>Never enter an authenticator code here. Use HTTPS on a phone. Localhost works on the same computer only.</small>
-            <div class="row-actions">
-                <DxButton Text="Connect" Click="PairAsync" Enabled="@(!connecting && invitation.Trim().Length == 32 && address.Length > 0)" />
-                @if (active == null) { <button @onclick="SaveAsync" disabled="@connecting">Save address only</button> }
-                else { <button @onclick="RemoveAsync" disabled="@connecting">Forget computer</button> }
+            <div class="pairing-layout">
+                <section class="pair-form">
+                    <span class="overline">@(active == null ? "NEW COMPUTER" : "SAVED COMPUTER")</span>
+                    <h2>@(active == null ? "Connect to LocalGPT" : active.Host.Name)</h2>
+                    <p>Enter the address shown in <strong>Install → Remote endpoint</strong> on the computer running LocalGPT.</p>
+                    <DxFormLayout CssClass="connect-form">
+                        <DxFormLayoutItem ColSpanMd="12">
+                            <Template Context="connectionFields">
+                                <label>Name for this computer <DxTextBox @bind-Text="name" MaxLength="60" Enabled="@(active == null && !connecting)" NullText="Studio Mac" BindValueMode="BindValueMode.OnInput" /></label>
+                                <label>LocalGPT address <DxTextBox @bind-Text="address" NullText="https://studio.local:5443" Enabled="@(active == null && !connecting)" BindValueMode="BindValueMode.OnInput" /></label>
+                            </Template>
+                        </DxFormLayoutItem>
+                    </DxFormLayout>
+                    @if (connecting)
+                    {
+                        <div class="match" role="status">
+                            <span class="overline">@(match.Length == 0 ? "CONNECTING" : "MATCH ON THE COMPUTER")</span>
+                            @if (match.Length > 0) { <strong>@match</strong> }
+                            @if (active != null)
+                            {
+                                <a href="@(active.Host.Address + "/onewire-security#browser-requests")" rel="noopener noreferrer" target="_blank">Open 1-Wire Security ↗</a>
+                            }
+                            <button @onclick="CancelAsync">Cancel pairing</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="row-actions">
+                            <DxButton Text="Request pairing" Click="@(() => PairAsync(false))" Enabled="@(!string.IsNullOrWhiteSpace(address))" />
+                            @if (active == null) { <button @onclick="SaveAsync">Save address only</button> }
+                            else { <button @onclick="RemoveAsync">Forget computer</button> }
+                        </div>
+                        <details class="manual" open="@(invitation.Length != 0)">
+                            <summary>Have an invitation or a QR code?</summary>
+                            <p>Scan the QR code on the computer or paste its five-minute invitation here. Use this option for a self-hosted site.</p>
+                            <label>One-time invitation <DxTextBox @bind-Text="invitation" MaxLength="38" NullText="32 characters from the host" Password="true" BindValueMode="BindValueMode.OnInput" /></label>
+                            <DxButton Text="Use invitation" Click="@(() => PairAsync(true))" Enabled="@(invitation.Trim().Length == 32 && !string.IsNullOrWhiteSpace(address))" />
+                        </details>
+                    }
+                    <p class="hint" role="status">@active?.Status</p>
+                </section>
+                <section class="pair-help">
+                    <span class="overline">1-WIRE · SECURE PAIRING</span>
+                    <div class="link-art" aria-hidden="true">
+                        <svg viewBox="0 0 360 112" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="14" y="12" width="56" height="88" rx="12"/><path d="M37 89h10"/>
+                            <rect x="240" y="16" width="108" height="69" rx="8"/><path d="M275 98h38m-19-13v13"/>
+                            <path class="wire" d="M74 56h58m46 0h58"/>
+                            <rect x="138" y="47" width="34" height="26" rx="6"/><path d="M146 47v-6a9 9 0 0 1 18 0v6m-9 10v6"/>
+                            <circle cx="42" cy="51" r="13"/><path d="m36 51 4 4 8-9"/>
+                            <path d="M268 42h51m-51 9h30m-30 9h39"/>
+                        </svg>
+                    </div>
+                    <h2>Approve on your computer</h2>
+                    <ol>
+                        <li><strong>Send the request</strong><small>Use HTTPS on a phone. Localhost works only on the same computer.</small></li>
+                        <li><strong>Compare the match code</strong><small>In LocalGPT 9.1.2, open 1-Wire Security and choose Review request. Check the website and all 12 characters.</small></li>
+                        <li><strong>Choose access and approve</strong><small>Enter MFA only in LocalGPT. This tab will load your installed models automatically.</small></li>
+                    </ol>
+                </section>
             </div>
-            <p class="hint">Only names and addresses are saved in this browser. Use Refresh after waking a host. Closing the app requires a new invitation.</p>
         }
         else
         {
@@ -74,7 +116,7 @@
             @if (planning && !catalog.Calendar) { <p>Pair again with calendar proposals enabled to request meetings.</p> }
             else
             {
-                <fieldset disabled="@(current.Busy || current.Recording || (planning && current.Proposal != null))">
+                <fieldset class="@(planning ? "meeting-options" : null)" disabled="@(current.Busy || current.Recording || (planning && current.Proposal != null))">
                 @if (planning)
                 {
                     <label>Meeting title<input required maxlength="160" @bind="current.Title" /></label>
@@ -115,7 +157,7 @@
                 </fieldset>
                 @if (!planning)
                 {
-                    <div class="thread" role="log" aria-live="polite">
+                    <div class="thread" role="log" aria-label="Conversation" aria-live="polite" tabindex="0">
                         @if (!current.Messages.Any()) { <p>Send a message or use Peanut to draft one first. Tool calls are off in private chat.</p> }
                         @foreach (var line in current.Messages) { <div class="bubble"><strong>@line.Sender</strong><div>@line.Text</div></div> }
                     </div>
@@ -172,8 +214,8 @@
                     }
                 }
             }
+            <p class="hint" role="status">@current.Status</p>
         }
-        <p class="hint" role="status">@active?.Status</p>
         </div>
     </div>
     @if (draft.Length != 0)

@@ -38,23 +38,26 @@ export function save(hosts) {
     } catch {return false;}
 }
 export async function exchange(address,action,request,invitation) {
-    if(!address || normalize(address)!==address || !['pair','catalog','chat','activities','plan','leave'].includes(action))
+    if(!address || normalize(address)!==address || !['request','pair','catalog','chat','activities','plan','leave'].includes(action))
         return {error:'Check the host address.'};
-    const pairing=action==='pair', session=sessions.get(address);
-    const credential=pairing?invitation?.trim().toUpperCase():session?.id;
+    const initiating=action==='request',pairing=initiating||action==='pair', session=sessions.get(address);
+    const credential=initiating?crypto.randomUUID().replaceAll('-','').toUpperCase():pairing?invitation?.trim().toUpperCase():session?.id;
     if(pairing?!/^[A-F0-9]{32}$/.test(credential):!credential)
         return {error:'Use the five-minute invitation from 1-Wire Security.',expired:true};
     if(operations.has(address))return {error:'A request is still in progress.'};
     const controller=new AbortController();
     operations.set(address,controller);
-    const deadline=setTimeout(()=>controller.abort(),action==='chat'?240000:60000);
+    const deadline=setTimeout(()=>controller.abort(),initiating?305000:action==='chat'?240000:60000);
     try {
         const local=pairing?await wire.begin(credential):null;
         const frame=pairing?local.ticket:await wire.command(session,action,request,action==='chat'?media.get(address)?.file:null);
         const body=JSON.stringify(frame);
+        const headers={'Content-Type':'application/json'};
+        if(!initiating)headers.Authorization=(pairing?'Bearer ':'OneWire ')+credential;
+        if(initiating)await owner.invokeMethodAsync('CompareBrowser',address,local.ticket.Fingerprint.slice(0,12));
         const response=await fetch(address+'/api/companion/v1/'+action,{
             method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',
-            headers:{Authorization:(pairing?'Bearer ':'OneWire ')+credential,'Content-Type':'application/json'},signal:controller.signal,body
+            headers,signal:controller.signal,body
         });
         if(response.status===401){
             sessions.delete(address);
@@ -73,8 +76,14 @@ export async function exchange(address,action,request,invitation) {
         if(action==='leave') forget(address);
         return result;
     } catch {
+        if(initiating)return {error:controller.signal.aborted?'Pairing stopped. No connection established.':
+            'No pairing response. Check LocalGPT 9.1.2, the host address, browser network permission and HTTPS. For a self-hosted site, try a manual invitation.'};
         return {error:'No confirmed reply. Check the host, HTTPS certificate and local network access. Check LocalGPT before repeating work.'};
     } finally {clearTimeout(deadline);operations.delete(address);}
+}
+export function showReply(surface) {
+    const thread=surface?.querySelector('.thread');
+    if(thread) thread.scrollTop=thread.scrollHeight;
 }
 export function interrupt(address){operations.get(address)?.abort();}
 export function forget(address){interrupt(address);sessions.delete(address);clearMedia(address);}

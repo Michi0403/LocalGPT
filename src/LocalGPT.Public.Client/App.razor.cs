@@ -11,8 +11,8 @@ public partial class App
     private HostState? active;
     private DotNetObjectReference<App>? self;
     private ElementReference surface, fileInput, preview;
-    private string name = "", address = "", invitation = "", notice = "", draft = "";
-    private bool connecting, planning, previewDirty;
+    private string name = "", address = "", invitation = "", notice = "", draft = "", match = "";
+    private bool connecting, planning, previewDirty, showReply;
     private bool locked => connecting || active?.Recording == true;
 
     /// <inheritdoc />
@@ -31,6 +31,11 @@ public partial class App
                 invitation = state.Invitation;
                 if (invitation.Length != 0) notice = "Check that the QR address belongs to your computer before connecting.";
                 StateHasChanged();
+            }
+            if (showReply && !planning && active?.Catalog != null)
+            {
+                showReply = false;
+                await Devices.CallAsync<object?>("showReply", surface);
             }
             if (previewDirty && !planning && active?.Catalog?.MaxBytes > 0)
             {
@@ -56,6 +61,7 @@ public partial class App
             name = host?.Host.Name ?? "";
             invitation = notice = "";
             planning = false;
+            showReply = host?.Messages.Count > 0;
             previewDirty = true;
         }
         catch (Exception ex) { Logger.LogError("Host selection failed ({Type}).", ex.GetType().Name); throw; }
@@ -100,7 +106,26 @@ public partial class App
         catch (Exception ex) when (ex is not OperationCanceledException) { Logger.LogError("Save failed ({Type}).", ex.GetType().Name); throw; }
     }
 
-    private async Task PairAsync()
+    /// <summary>Show the public-key match code for the exact tab and computer pending host review.</summary>
+    /// <param name="host">Selected computer origin.</param>
+    /// <param name="reference">First twelve hexadecimal digits of this tab's public-key fingerprint.</param>
+    [JSInvokable]
+    public void CompareBrowser(string host, string reference)
+    {
+        try
+        {
+            if (!connecting || active?.Host.Address != host || reference.Length != 12 || !reference.All(char.IsAsciiHexDigit)) return;
+            match = reference;
+            active.Status = "Waiting for 1-Wire approval on " + active.Host.Name + "…";
+            StateHasChanged();
+        }
+        catch (Exception ex) { Logger.LogWarning("Pairing display failed ({Type}).", ex.GetType().Name); throw; }
+    }
+
+    /// <summary>Request host review of the tab's public keys or redeem an existing invitation.</summary>
+    /// <param name="useInvitation">True only for the explicit manual invitation action.</param>
+    /// <returns>Completion of pairing and the protected catalog request.</returns>
+    private async Task PairAsync(bool useInvitation)
     {
         try
         {
@@ -108,16 +133,17 @@ public partial class App
             connecting = true;
             if (!await RememberAsync() || active == null) return;
             var target = active;
-            var secret = invitation.Trim();
+            var secret = useInvitation ? invitation.Trim() : null;
             invitation = "";
-            await ExchangeAsync(target, "pair", null, secret);
+            await ExchangeAsync(target, useInvitation ? "pair" : "request", null, secret);
+            match = "";
             if (target.Catalog != null) await ExchangeAsync(target, "catalog");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Logger.LogWarning("Pairing failed ({Type}).", ex.GetType().Name); notice = "Recheck the invitation and address.";
         }
-        finally { connecting = false; }
+        finally { match = ""; connecting = false; }
     }
 
     private async Task RemoveAsync()
@@ -156,19 +182,21 @@ public partial class App
             if (result.Error != null) { target.Status = result.Error; return; }
             switch (operation)
             {
+                case "request":
                 case "pair":
                 case "catalog":
                     target.Catalog = result;
                     if (!result.Models.Any(m => m.Id == target.Model)) { target.Model = ""; target.Conversation = null; }
                     if (!result.Models.Any(m => m.Id == target.MeetingModel)) target.MeetingModel = "";
                     target.Council.RemoveWhere(id => !result.Models.Any(m => m.Id == id));
-                    target.Status = operation == "pair" ? "Connected. Loading models…" : result.Models.Length + " local models available.";
+                    target.Status = operation == "catalog" ? result.Models.Length + " local models available." : "Connected. Loading models…";
                     break;
                 case "chat":
                     if (string.IsNullOrEmpty(result.Answer)) { target.Status = "Missing reply. Check LocalGPT before trying again."; break; }
                     target.Messages.Add(new("You", target.Prompt));
                     if (result.Receipt != null) target.Messages.Add(new("Host receipt", result.Receipt));
                     target.Messages.Add(new(target.Catalog!.Models.First(m => m.Id == target.Model).Name, result.Answer));
+                    if (target == active) showReply = true;
                     target.Conversation = result.Conversation;
                     target.Prompt = "";
                     target.File = null;

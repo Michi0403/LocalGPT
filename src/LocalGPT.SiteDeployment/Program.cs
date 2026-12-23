@@ -100,6 +100,12 @@ static FileInfo[] CheckCommunity(DirectoryInfo source, string manifest)
     }
     var forbidden = new Regex(@"(?i)(^|/)(?:\.|site-settings|appsettings|credentials|secrets|smtp|plesk|mailsettings|nuget\.config|devexpress_license)|\.(?:pfx|pem|key|p12|snk|crt|db|sqlite|bak|log|env|licx|license|pdb|sql|user|ini|pubxml|yml|yaml)$");
     var secret = new Regex(@"(?i)-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----|(?:smtp|plesk)://[^\s]+@|(?:password|smtp[_:-]?pass(?:word)?|plesk[_:-]?(?:token|key)|devexpress_license|api[_-]?key)\s*[""']?\s*[:=]\s*[""'][^""'\r\n]{6,}[""']");
+    // Trimming can change the fingerprint of any assembly, including CoreLib. Only skip
+    // superseded copies with a verified counterpart in this build's worker manifest.
+    var frameworkAsset = new Regex(@"^wwwroot/companion/_framework/(?<module>[\w.]+)\.[a-z0-9]{10}\.(?<type>wasm|js)$", RegexOptions.CultureInvariant);
+    var currentModules = browserAssets.Select(path => frameworkAsset.Match(path))
+        .Where(match => match.Success)
+        .Select(match => (match.Groups["module"].Value, match.Groups["type"].Value)).ToHashSet();
     var selected = new List<FileInfo>();
     foreach (var file in files)
     {
@@ -108,11 +114,12 @@ static FileInfo[] CheckCommunity(DirectoryInfo source, string manifest)
         Check(!forbidden.IsMatch(plain));
         if (plain.StartsWith(web, StringComparison.Ordinal))
         {
-            // Incremental WebAssembly publishes can retain the previous content-addressed boot pair.
-            // Do not distribute those files or remove anything from a live publish directory.
-            if (!browserAssets.Contains(plain) && Regex.IsMatch(plain,
-                @"^wwwroot/companion/_framework/(?:LocalGPT\.Public\.Client\.[a-z0-9]{10}\.wasm|dotnet\.[a-z0-9]{10}\.js)$")) continue;
-            Check(browserAssets.Contains(plain));
+            if (!browserAssets.Contains(plain))
+            {
+                var old = frameworkAsset.Match(plain);
+                Check(old.Success && currentModules.Contains((old.Groups["module"].Value, old.Groups["type"].Value)));
+                continue;
+            }
         }
         else if (plain.StartsWith("wwwroot/", StringComparison.Ordinal))
         {

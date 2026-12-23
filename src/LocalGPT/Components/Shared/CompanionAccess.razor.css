@@ -1,0 +1,16 @@
+.browser-request-link {
+    pointer-events:auto; align-items:center;
+    display:inline-flex; padding:.55rem .95rem; border-radius:2rem;
+    background:var(--bs-primary,#a6430e); color:var(--bs-white,white); font-weight:650;
+    box-shadow:0 .25rem 1rem #0002; text-decoration:none;
+}
+.browser-requests {
+    display:grid; gap:.7rem; margin-block:.65rem; padding:clamp(.75rem,1.3vw,1.4rem);
+    border:1px solid color-mix(in srgb,var(--bs-primary,currentColor) 38%,transparent);
+    background:color-mix(in srgb,var(--bs-body-bg,Canvas) 83%,transparent); border-radius:1rem;
+    overflow-wrap:anywhere; scroll-margin-block:1rem;
+}
+.browser-requests :is(h2,p) {margin:0}
+.browser-request {display:flex;flex-wrap:wrap;align-items:center;gap:.65rem 1rem}
+.browser-request strong {font-variant-numeric:tabular-nums;letter-spacing:.07em}
+.browser-review {display:grid;gap:.7rem;min-width:0}

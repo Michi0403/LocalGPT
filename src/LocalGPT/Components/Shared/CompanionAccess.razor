@@ -6,13 +6,55 @@
 @inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment HostEnvironment
 @implements IDisposable
 
+@if (!BadgeOnly || requests.Length > 0)
+{
 <div class="razor-component-boundary">
     <DxFormLayout CssClass="razor-component-layout-owner">
         <DxFormLayoutItem ColSpanMd="12">
             <Template Context="invitationItem">
+                @if (BadgeOnly)
+                {
+                    <a class="browser-request-link" role="status" href="/onewire-security#browser-requests" target="_blank" rel="noopener">
+                        1-Wire pairing · @requests.Length ↗
+                    </a>
+                }
+                else
+                {
+                <div id="browser-requests" class="browser-requests" role="region" aria-labelledby="browser-request-heading" aria-live="polite">
+                    <h2 id="browser-request-heading">Browser pairing requests · @requests.Length</h2>
+                    @if (requests.Length == 0)
+                    {
+                        <p>Choose <strong>Request pairing</strong> in My LocalGPTs. This list updates automatically. Each tab needs its own approval.</p>
+                    }
+                    @foreach (var item in requests)
+                    {
+                        <div class="browser-request" @key="item.Id">
+                            <span>@item.Origin</span><strong>Match @item.Match</strong><small>Expires @item.Expires.ToLocalTime().ToString("T")</small>
+                            <DxButton Text="Review request" Enabled="@(!busy)" Click="@(() => Review(item))" />
+                            <DxButton Text="Decline" Enabled="@(!busy)" RenderStyle="ButtonRenderStyle.Secondary" Click="@(() => DecideAsync(item, false))" />
+                        </div>
+                        @if (review?.Id == item.Id)
+                        {
+                            <div class="browser-review" @key="item.Match">
+                                <p>Compare the website address and match code with the browser you are connecting. Approve only your own request. This tab can use installed models and save new chats.</p>
+                                <div class="browser-request">
+                                    <label>Device label <DxTextBox @bind-Text="requestName" MaxLength="60" BindValueMode="BindValueMode.OnInput" /></label>
+                                    <label>Minutes <DxSpinEdit @bind-Value="requestMinutes" MinValue="1" MaxValue="1440" /></label>
+                                </div>
+                                <DxCheckBox @bind-Checked="requestMedia">Allow pictures, videos and WAV notes</DxCheckBox>
+                                <DxCheckBox @bind-Checked="requestCalendar">Allow calendar proposals and results. Each meeting requires approval.</DxCheckBox>
+                                <div class="browser-request">
+                                    <label>1-Wire MFA on this computer <DxTextBox @bind-Text="requestCode" BindValueMode="BindValueMode.OnInput" Password="true" MaxLength="6" /></label>
+                                    <DxButton Text="Approve browser" Enabled="@(!busy && requestCode?.Length == 6 && !string.IsNullOrWhiteSpace(requestName))" Click="@(() => DecideAsync(item, true))" />
+                                </div>
+                            </div>
+                        }
+                    }
+                    <span role="status">@requestStatus</span>
+                </div>
                 <div class="onewire-security-card">
                     <span class="onewire-security-kicker">LOCALGPT COMPANION</span>
-                    <h2>Connect a phone or browser</h2>
+                    <h2>Invite a device manually</h2>
                     <p>Allow one browser tab to list installed local models and save new chats here. Temporary 1-Wire trust signs and encrypts the connection. A remote phone needs a reachable, trusted HTTPS address under Install → Remote endpoint. This does not open a port.</p>
                     <div class="onewire-security-inline">
                         <label>Device name <DxTextBox @bind-Text="name" MaxLength="60" BindValueMode="BindValueMode.OnInput" /></label>
@@ -45,12 +87,22 @@
                         </div>
                     }
                 </div>
+                }
             </Template>
         </DxFormLayoutItem>
     </DxFormLayout>
 </div>
+}
 
 @code {
+    /// <summary>Show a navigation link on the global tool rail while any browser is waiting for review.</summary>
+    [Parameter] public bool BadgeOnly { get; set; }
+
+    private CompanionPairing[] requests = [];
+    private CompanionPairing? review;
+    private string requestName = "", requestCode = "", requestStatus = "";
+    private int requestMinutes = 60;
+    private bool requestMedia, requestCalendar;
     private readonly CancellationTokenSource lifetime = new();
     private CompanionDevice[] devices = [];
     private bool media, calendar, busy;
@@ -61,8 +113,80 @@
     /// <inheritdoc />
     protected override void OnInitialized()
     {
-        try { Refresh(); }
+        try
+        {
+            Sessions.RequestsChanged += UpdateRequestsAsync;
+            requests = Sessions.Requests();
+            if (!BadgeOnly) Refresh();
+        }
         catch (Exception ex) { Logger.LogError("Device list failed ({Type}).", ex.GetType().Name); throw; }
+    }
+
+    /// <summary>Refresh only the pending list so unrelated requests cannot overwrite active MFA input.</summary>
+    /// <returns>Completion of the display update in the owning circuit.</returns>
+    private async Task UpdateRequestsAsync()
+    {
+        try
+        {
+            await InvokeAsync(() =>
+            {
+                if (lifetime.IsCancellationRequested) return;
+                requests = Sessions.Requests();
+                if (review != null && !requests.Any(item => item.Id == review.Id))
+                {
+                    review = null;
+                    requestCode = "";
+                    if (!busy) requestStatus = "Request closed. Request pairing again if needed.";
+                }
+                if (!BadgeOnly) devices = Sessions.Devices();
+                StateHasChanged();
+            });
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning("Pairing display refresh stopped ({Type}).", ex.GetType().Name);
+        }
+    }
+
+    /// <summary>Start a new least-privilege review of the selected browser only.</summary>
+    /// <param name="item">The request whose origin and match code were displayed.</param>
+    private void Review(CompanionPairing item)
+    {
+        try
+        {
+            if (busy) return;
+            review = item;
+            requestName = "Browser " + item.Match[..4];
+            requestCode = requestStatus = "";
+            requestMinutes = 60;
+            requestMedia = requestCalendar = false;
+        }
+        catch (Exception ex) { Logger.LogError("Browser review failed ({Type}).", ex.GetType().Name); throw; }
+    }
+
+    /// <summary>Respond to one waiting tab without changing existing peer permissions.</summary>
+    /// <param name="item">The exact request being reviewed.</param>
+    /// <param name="approve">Whether to verify MFA and grant the chosen permissions.</param>
+    /// <returns>Completion of the local decision, without transferring the authenticator code.</returns>
+    private async Task DecideAsync(CompanionPairing item, bool approve)
+    {
+        if (busy || (approve && review?.Id != item.Id)) return;
+        try
+        {
+            busy = true;
+            var grant = approve ? new CompanionGrant(requestName.Trim(), requestMedia, requestCalendar, requestMinutes) : null;
+            var accepted = await Sessions.DecideAsync(item.Id, grant, requestCode, lifetime.Token);
+            requestStatus = accepted ? (approve ? "Browser approved. Check the model list in My LocalGPTs." : "Request declined.")
+                : "Check the MFA code and request expiry. Wait a few seconds before trying again.";
+            if (accepted && review?.Id == item.Id) review = null;
+            if (accepted) ComponentActivity.RecordInformation(nameof(CompanionAccess), "Pairing", approve ? "Browser approved." : "Browser declined.");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning("Browser decision failed ({Type}).", ex.GetType().Name);
+            requestStatus = "Could not verify this request. Check 1-Wire Security.";
+        }
+        finally { requestCode = ""; busy = false; }
     }
 
     /// <summary>Reload the active devices and discard the displayed invitation.</summary>
@@ -139,7 +263,7 @@
     /// <inheritdoc />
     public void Dispose()
     {
-        try { lifetime.Cancel(); lifetime.Dispose(); }
+        try { Sessions.RequestsChanged -= UpdateRequestsAsync; lifetime.Cancel(); lifetime.Dispose(); }
         catch (Exception ex) { Logger.LogWarning("Companion cleanup failed ({Type}).", ex.GetType().Name); }
     }
 }

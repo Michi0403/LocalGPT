@@ -45,7 +45,7 @@ public sealed class CompanionController(CompanionSessions sessions, OneWireRunti
             var origin = Request.Headers.Origin.ToString();
             var loopback = HttpContext.Connection.RemoteIpAddress is { } ip && IPAddress.IsLoopback(ip)
                 && Request.Host.Host is "127.0.0.1" or "localhost" or "[::1]";
-            if (operation is not ("pair" or "catalog" or "chat" or "plan" or "activities" or "leave") ||
+            if (operation is not ("request" or "pair" or "catalog" or "chat" or "plan" or "activities" or "leave") ||
                 (!Request.IsHttps && !loopback) || (origin == CompanionSessions.Preview && !(loopback && environment.IsDevelopment())) ||
                 (origin != CompanionSessions.Site && origin != CompanionSessions.Preview && !sessions.TrustedOrigin(origin))) return false;
             Response.Headers.AccessControlAllowOrigin = origin;
@@ -67,14 +67,18 @@ public sealed class CompanionController(CompanionSessions sessions, OneWireRunti
             if (!Allow(actionName) || !Request.HasJsonContentType()) return StatusCode(403);
             var options = new JsonSerializerOptions { AllowDuplicateProperties = false, RespectNullableAnnotations = true };
             OneWirePairingTicket? ticket = null;
-            if (actionName == "pair")
+            if (actionName is "pair" or "request")
             {
                 if (Request.ContentLength is not (> 0 and <= 4096)) return BadRequest();
                 ticket = await JsonSerializer.DeserializeAsync<OneWirePairingTicket>(Request.Body, options, token);
                 if (ticket == null) return BadRequest();
             }
-            var session = await sessions.AuthenticateAsync(Request.Headers.Authorization.ToString(),
-                Request.Headers.Origin.ToString(), ticket, token);
+            var origin = Request.Headers.Origin.ToString();
+            var session = actionName == "request"
+                ? await sessions.RequestAsync(origin, ticket!, token)
+                : await sessions.AuthenticateAsync(Request.Headers.Authorization.ToString(), origin, ticket, token);
+            if (actionName == "request" && session == null)
+                return StatusCode(403, new { error = "Pairing was declined or expired. Review the request on the computer before trying again." });
             if (session?.Peer == null) return Unauthorized();
             if (ticket != null)
             {
