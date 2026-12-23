@@ -4,7 +4,7 @@
 
 ### Public site handoff
 
-LocalGPT.Public 1.7.0 is in development alongside LocalGPT 9.1.1. Check the shared setup guide in both Peanut and Taco before deployment.
+LocalGPT.Public 1.7.1 is in development alongside LocalGPT 9.1.1. Check the shared setup guide in both Peanut and Taco before deployment.
 
 During every GitHub upload, run `pwsh -File build/Sync-PublicSiteRelease.ps1`. Confirm that the public catalogs still match both stable releases while new assets are in draft. Do not copy draft links into the public site.
 
