@@ -5,6 +5,9 @@ body{
     padding:max(.15rem,env(safe-area-inset-top)) max(var(--edge),env(safe-area-inset-right))
         max(var(--edge),env(safe-area-inset-bottom)) max(var(--edge),env(safe-area-inset-left))}
 #app{flex:1;display:grid;grid-template-columns:minmax(0,1fr);width:100%;max-width:none;margin:0}
+#companion-update:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:.8rem;flex-wrap:wrap;
+    background:var(--panel);color:var(--ink);border:1px solid var(--mint);border-radius:1rem;margin-top:var(--gap);padding:.8rem 1rem}
+#companion-update button{border-radius:2rem;color:var(--bg);background:var(--mint);padding:.6rem 1rem}
 header{padding-block:.45rem}
 header .tools button{font-size:1.1rem}
 .desk{display:flex;flex-direction:column;gap:var(--gap);padding-top:var(--gap)}
