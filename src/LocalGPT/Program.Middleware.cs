@@ -96,6 +96,9 @@ namespace LocalGPT
                     {
                         context.Response.Headers["Cross-Origin-Embedder-Policy"] = "require-corp";
                         context.Response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
+                        // Validate transitive imports too when a browser reuses a saved application origin.
+                        if (path?.EndsWith(".mjs", StringComparison.OrdinalIgnoreCase) == true)
+                            context.Response.Headers.CacheControl = "no-cache";
                     }
                     if (context.Request.Path.StartsWithSegments("/browser-compiler"))
                     {

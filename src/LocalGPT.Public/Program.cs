@@ -63,7 +63,15 @@ app.Use(async (context, next) =>
     }
     await next();
 });
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = file =>
+    {
+        if (file.Context.Request.Path.StartsWithSegments("/taco-model") &&
+            Path.GetExtension(file.File.Name) is ".js" or ".mjs")
+            file.Context.Response.Headers.CacheControl = "no-cache";
+    }
+});
 app.UseAntiforgery();
 library.Map(app);
 gallery.Map(app);

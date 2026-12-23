@@ -1,9 +1,9 @@
-import {consultWorker} from './browser-council.mjs';
+import {consultWorker} from './browser-council.mjs?council=2';
 import { bindTeam } from './team.mjs';
 import {chat,model,models,subscribe} from './provider.mjs';
 import { readProfile } from './reply-settings.mjs';
 import { readLibrary } from './library.mjs';
-import { bindLogReview } from './taco-logs.mjs';
+import { bindLogReview } from './taco-logs.mjs?council=2';
 
 // Each panel owns its workers. A slow or unavailable adviser never blocks a Council heartbeat.
 export function attach(panel) {

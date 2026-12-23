@@ -1,10 +1,10 @@
-import {catalogEntries,consultWorker,councilRound,expertQuestion} from './browser-council.mjs';
-import {setupRequest,selectionRequest,setupIntent,showSetup,toolInstruction} from './setup-tools.mjs';
-import {adviser,help} from './peanut-plan.mjs';
+import {catalogEntries,consultWorker,councilRound,expertQuestion} from './browser-council.mjs?council=2';
+import {setupRequest,selectionRequest,setupIntent,showSetup,toolInstruction} from './setup-tools.mjs?council=2';
+import {adviser,help} from './peanut-plan.mjs?council=2';
 import {readLibrary} from './library.mjs';
 import {readProfile,replySettings} from './reply-settings.mjs';
 import {register} from './provider.mjs';
-import {transcript} from './taco-logs.mjs';
+import {transcript} from './taco-logs.mjs?council=2';
 
 // The transcript stays in this tab. The model receives only a submitted question and optional last turn.
 export function bindGent(panel, send, stop, speak, signal, reset) {
@@ -78,12 +78,12 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
                 return;
             }
             const transcript=[];
-            let delivered;
+            let delivered,cardElement,record;
             function deliver(source,card) {
                 if(delivered || !card) return;
                 delivered=card;
-                showSetup(history,card,source);
-                transcript.push(source+' · '+card.text);
+                cardElement=showSetup(history,card,source).parentElement;
+                record=source+' · '+card.text;
             }
             append('You',text);
             get('history').open=true;
@@ -100,7 +100,7 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
                     const select=!delivered && selectionRequest(setup,text);
                     function prompt(choice) {
                         if(choice) deliver(member.name+' requested',setup.invoke(choice));
-                        return delivered || index ? expertQuestion(text,toolInstruction(delivered),index>0) : text;
+                        return expertQuestion(text,toolInstruction(delivered),index>0 && !!handoff);
                     }
                     if(member===first) {
                         let choice;
@@ -108,13 +108,14 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
                             try { choice=(await client(select.context,signal,true,undefined,undefined,select)).response; }
                             catch { abort.throwIfAborted(); }
                         }
-                        primary=await client(prompt(choice),signal,true,undefined,handoff,settings);
+                        const {context,council}=prompt(choice);
+                        primary=await client(context,signal,true,undefined,handoff,{...settings,council});
                         sizing.recommend(primary.usage);
-                        return {text:primary.response,usage:primary.usage};
+                        return {text:primary.response,reason:primary.usage?.reason,usage:primary.usage};
                     }
                     const response=await consultWorker(member,id=>{
                         const profile=readProfile(get('budget'),id);
-                        const answer=choice=>({task:'chat',context:prompt(choice),previous:handoff,contextSize:profile.contextSize,
+                        const answer=choice=>({task:'chat',...prompt(choice),previous:handoff,contextSize:profile.contextSize,
                             tokens: selected('short') ? Math.min(48,profile.tokens) : profile.tokens,
                             charactersPerToken:profile.charactersPerToken});
                         return select ? {select,answer} : answer();
@@ -123,8 +124,9 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
                     return response;
                 },
                 onReply(member,response) {
-                    append(member.name,response.text);
-                    transcript.push(member.name+' · '+response.text);
+                    const message=(setup?'Unverified · ':'')+response.text+(response.reason==='repeat'?' [repetition stopped]':'');
+                    append(member.name,message);
+                    transcript.push(member.name+' · '+message);
                 },
                 onFailure(member) {
                     const failed='No answer. Check the file, available memory and context window.';
@@ -133,8 +135,13 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
                 }
             });
             if(!delivered) deliver('Setup guide',setup?.review());
+            if(cardElement) {
+                history.append(cardElement);
+                history.scrollTop=history.scrollHeight;
+                transcript.push(record);
+            }
             if(explicit && !setup) append('Setup guide',help.uncertain);
-            const last=result.last?.text || delivered?.text;
+            const last=delivered?.text || result.replies.findLast(r=>r.reason!=='repeat')?.text;
             if(last) {
                 remember(text,last);
                 speak?.(last);
@@ -143,7 +150,7 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
             get('continue').hidden=!primary?.limited || team.length>1 || !!setup;
             if(!get('continue').hidden) turn[1].content=primary.response;
             log.update(text,transcript.join('\n\n'),false,primary?.usage);
-            status.textContent=result.completed+'/'+result.expected+' models replied. '+
+            status.textContent=result.completed+'/'+result.expected+' models replied. '+(result.repeated?result.repeated+' repetitive. ':'')+
                 (primary?.usage ? 'Prompt ≈'+primary.usage.estimatedPrompt+' · Generated '+primary.usage.generated+
                 ' · Context '+primary.usage.context+' tokens for '+team[0].name+'. ' : '')+
                 (primary?.limited ? 'Section limit reached. See Context and reply length. ' : '')+

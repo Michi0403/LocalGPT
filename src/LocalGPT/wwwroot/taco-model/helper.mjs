@@ -1,4 +1,4 @@
-import { bindGent } from './gent.mjs';
+import { bindGent } from './gent.mjs?council=2';
 import { readLibrary } from './library.mjs';
 
 const pickers = new WeakMap();
@@ -208,7 +208,7 @@ function bindModelControls(panel, getContext, speak) {
         if (pending) return;
         try {
             if (!worker) {
-                worker = new Worker(new URL('./model-worker.mjs', import.meta.url), { type: 'module' });
+                worker = new Worker(new URL('./model-worker.mjs?council=2', import.meta.url), { type: 'module' });
                 worker.addEventListener('message', ({ data, currentTarget }) => {
                     if (currentTarget !== worker) return;
                     if (downloading && typeof data?.progress === 'string') {

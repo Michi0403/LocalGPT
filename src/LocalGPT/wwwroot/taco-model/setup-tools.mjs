@@ -1,4 +1,4 @@
-import {commands,help,recommendPlan,roles,hardware,limits,referenceNote} from './peanut-plan.mjs';
+import {commands,help,recommendPlan,roles,hardware,limits,referenceNote} from './peanut-plan.mjs?council=2';
 
 // The user selects the scope. A model can request one matching read-only helper.
 // No generated text ever becomes a URL, a command, a filename or a plan field.
@@ -49,7 +49,7 @@ export function setupRequest(question,topic,data,preferences={},publisher=false)
     const run=()=>prepareSetup(question,tool,data,preferences);
     return {tool,review:run,invoke(response) {
         const word=response?.trim().toLowerCase().replace(/[.!?]$/,'');
-        return word===tool || word==='[[tool:'+tool+']]' ? run() : null;
+        return word==='yes' || word===tool || word==='[[tool:'+tool+']]' ? run() : null;
     }};
 }
 // Ask for a decision in its own short turn. Never insert tool syntax into a
@@ -59,10 +59,10 @@ export function selectionRequest(setup,question) {
     const topic=setup.tool;
     const meaning=topic==='bundle' ? 'build a model set or pull plan' :
         topic==='ffmpeg' ? 'install FFmpeg' : topic==='publisher' ? 'install PublisherStudio' : 'get help with '+topic;
-    return {task:'peanut',question,context:topic+' = '+meaning+'\nnone = other requests',tokens:8,contextSize:1024};
+    return {task:'helper-choice',question,context:meaning,tokens:1,contextSize:1024};
 }
 export function toolInstruction(card) {
-    return card ? 'Use these reviewed facts. Do not write shell commands. Explain the next step briefly.\n'+card.text : '';
+    return card ? 'Explain this result in one short sentence. No code.\n'+card.text : '';
 }
 export function downloadPlan(bundle) {
     const link=document.createElement('a');
@@ -76,7 +76,7 @@ export function showSetup(container,setup,source) {
     const card=document.createElement(container.tagName==='OL'?'li':'div');
     card.className='nut-tool';
     const title=document.createElement('strong');
-    title.textContent=source+' · '+setup.tool;
+    title.textContent=(setup.bundle ? 'Checked model plan · ' : 'Reviewed help · ')+source+' · '+setup.tool;
     const body=document.createElement('p');
     body.textContent=setup.text;
     card.append(title,body);

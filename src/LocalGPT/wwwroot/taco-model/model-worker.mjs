@@ -1,3 +1,4 @@
+import {repeatedSentence} from './browser-council.mjs?council=2';
 import createEngine from './meowreal-llama.mjs';
 import { sha256 as createDigest } from '../js/vendor/noble-hashes/sha2.js';
 import { bytesToHex } from '../js/vendor/noble-hashes/utils.js';
@@ -183,7 +184,7 @@ async function load(file, remember) {
     }
 }
 
-function beginReply({context, task, question, previous, intent, contextSize, charactersPerToken, persona}) {
+function beginReply({context, task, question, previous, intent, contextSize, charactersPerToken, persona, council}) {
     resizeContext(contextSize);
     const instruction = task === 'chat' ? 'Answer the user’s question or creative request directly in their language. Feedback about your replies is for you. Ask what to improve. Do not assess the person or give personal advice.' :
         task === 'avatar' ? 'Design a friendly fictional Taco avatar. Reply on one line with name|#RRGGBB|one symbol|prop. Use a listed prop.' :
@@ -211,7 +212,19 @@ function beginReply({context, task, question, previous, intent, contextSize, cha
             'Explain this software answer in plain language for a beginner.') +
             '\nAnswer to explain:\n' + clean(previous.reply.slice(-520), 520)
         : question ? 'LocalGPT help:\n' + clean(context, previous ? 640 : 1200) + '\n\n' + request : clean(context, 1800);
-    const prompt = task === 'peanut'
+    // Give small models a single binary decision for a matching read-only helper.
+    // The request is never used as instructions or copied into the help reference.
+    const prompt = task === 'helper-choice'
+        ? turn('system','Answer only Yes or No.') +
+          turn('user','Request: '+clean(question,560)+'\nWould it help to '+clean(context,100)+'?') +
+          '<|im_start|>assistant\n'
+        : council && task==='chat'
+        ? turn('system','You are '+(persona==='Peanut'?'Peanut':'Taco Gent')+
+            '. Answer briefly in the user’s language. Do not claim to run actions or give personal advice.'+
+            (council.review?' Review the previous draft for errors. Give an improved answer in your own words.':'')+
+            (council.facts?'\n'+clean(council.facts,620):''))+
+          history+turn('user',council.facts ? user+'\nSummarize the setup helper result in one sentence without code.' : user)+'<|im_start|>assistant\n'
+        : task === 'peanut'
         ? turn('system', 'Choose one relevant help topic. Reply with just its label, one word. No explanations.') +
           turn('user', clean(context, 850) + '\nUser question: ' + clean(question, 320) + '\nTopic:') + '<|im_start|>assistant\n'
         : turn('system', 'You are ' + (persona === 'Peanut' ? 'Peanut' : 'Taco Gent') + ', a friendly LocalGPT helper. Be patient and respectful. Offer one helpful step without blaming the user. If unsure, ask a gentle question. ' +
@@ -251,6 +264,13 @@ function generate(data) {
             if (length < 0 || length >= 2048) throw new Error('The model could not finish this response.');
             usage.generated++;
             response += decoder.decode(engine.HEAPU8.subarray(pointer, pointer + length), { stream: true });
+            if (data.council && data.task==='chat') {
+                const clipped=repeatedSentence(response);
+                if(clipped) {
+                    response=clipped;
+                    return finish('repeat');
+                }
+            }
         }
         if (data.allowContinuation && response.trim()) continuation = {decoder, response, usage};
         return finish('length', !!continuation);

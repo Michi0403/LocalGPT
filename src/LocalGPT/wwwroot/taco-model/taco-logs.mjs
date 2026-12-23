@@ -5,7 +5,7 @@ function metrics(usage) {
     if (!usage) return {};
     const {estimatedPrompt, generated, context, reason} = usage;
     if (![estimatedPrompt, generated, context].every(n => Number.isSafeInteger(n) && n >= 0) ||
-        !['stop','length','decode'].includes(reason)) return {};
+        !['stop','length','decode','repeat'].includes(reason)) return {};
     return {usage:{estimatedPrompt, generated, context, reason}};
 }
 function read() {

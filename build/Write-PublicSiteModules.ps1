@@ -11,7 +11,7 @@ if (!(Test-Path -LiteralPath $Destination -PathType Container)) { throw 'Missing
 foreach ($module in $modules) {
     $text = [IO.File]::ReadAllText((Join-Path $source "$module.mjs"),$encoding)
     foreach ($dependency in $modules) {
-        $text = $text.Replace("'./$dependency.mjs'","'./$dependency.js'")
+        $text = $text.Replace("'./$dependency.mjs'","'./$dependency.js'").Replace("'./$dependency.mjs?","'./$dependency.js?")
     }
     # The practice module is only loaded by the application. Its control is absent on the public site.
     if (!$text.Length -or $text.Replace("'./peanut-practice.mjs'",'').Contains('.mjs')) {

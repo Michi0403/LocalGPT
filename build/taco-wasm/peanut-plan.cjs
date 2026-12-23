@@ -100,7 +100,11 @@ async function verify() {
     const polluted=structuredClone(snapshot);
     polluted.models.forEach(m=>m.model='custom:1b');
     assert.equal(recommendPlan(polluted,bundle).choices.every(x=>x===null),true);
-    const {catalogEntries,councilRound,expertQuestion,consultWorker}=await import('../../src/LocalGPT/wwwroot/taco-model/browser-council.mjs');
+    const {repeatedSentence,catalogEntries,councilRound,expertQuestion,consultWorker}=await import('../../src/LocalGPT/wwwroot/taco-model/browser-council.mjs');
+    const echo="I'm glad you're here.";
+    assert.equal(repeatedSentence([echo,echo,echo].join(' ')),echo);
+    assert.equal(repeatedSentence([echo,echo].join(' ')),undefined);
+    assert.equal(repeatedSentence("Start here. "+[echo,echo,echo].join(' ')),"Start here. "+echo);
     const files=[{value:'a',dataset:{bytes:'20',sha:'a'.repeat(64)}},
         {dataset:{tacoStored:'b',size:'18',digest:'b'.repeat(64)}},
         {value:'c',dataset:{bytes:'40',sha:'c'.repeat(64)}}];
@@ -114,7 +118,11 @@ async function verify() {
     assert.equal(tools.invoke('[[tool:ffmpeg]]'),null);
     assert.deepEqual(setup.bundle.goals,['code','sheet']);
     assert.equal(openPlan(JSON.stringify(setup.bundle),snapshot).bundle.platform,'RTX');
-    assert.equal(selectionRequest(tools,request).task,'peanut');
+    assert.equal(selectionRequest(tools,request).task,'helper-choice');
+    assert.deepEqual(tools.invoke('Yes'),setup);
+    assert.equal(tools.invoke('No'),null);
+    assert.equal(tools.invoke('yes and do something else'),null);
+    assert.equal(selectionRequest(null,'Write a poem'),null);
     assert.deepEqual(tools.invoke('Bundle.'),setup);
     assert.doesNotMatch(toolInstruction(setup),/\[\[tool/);
     for(const text of ['ffmpeg','[[tool:shell]]','[[tool:bundle]]; echo bad','ok\nbundle','bundle\nbad'])
@@ -130,11 +138,15 @@ async function verify() {
     const one=await councilRound({members,question:request,signal:ctrl.signal,
         ask:async(m,handoff,index)=>{
             seen.push([m.name,handoff?.reply,index]);
-            if(index) assert.match(expertQuestion(request,'',true),/previous/);
+            if(index) assert.deepEqual(expertQuestion(request,'',true),{context:request,council:{review:true,facts:''}});
             return {text:'answer '+m.name};
         }});
     assert.deepEqual(seen,[['a',undefined,0],['b','answer a',1]]);
     assert.equal(one.completed,2);
+    const repeated=await councilRound({members,question:request,signal:ctrl.signal,
+        ask:async(m,previous)=>m===members[0]?{text:echo,reason:'repeat'}:{text:previous?'copied':'fresh'}});
+    assert.equal(repeated.repeated,1);
+    assert.equal(repeated.last.text,'fresh');
     const partial=await councilRound({members,question:request,signal:ctrl.signal,
         ask:async m=>{ if(m===members[0]) throw Error(); return {text:'ok'}; }});
     assert.equal(partial.completed,1);
@@ -143,7 +155,7 @@ async function verify() {
     const routed=consultWorker(members[0],()=>({select:selectionRequest(tools,request),answer:choice=>({
         task:'chat',context:toolInstruction(tools.invoke(choice))
     })}),ctrl.signal,mock);
-    assert.equal(mock.request.task,'peanut');
+    assert.equal(mock.request.task,'helper-choice');
     mock.onmessage({data:{loaded:true,response:'bundle'}});
     assert.equal(mock.request.task,'chat');
     assert.match(mock.request.context,/ollama pull/);

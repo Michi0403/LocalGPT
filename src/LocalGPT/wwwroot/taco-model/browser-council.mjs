@@ -17,7 +17,7 @@ export function catalogEntries(rows, inventory) {
 export function consultWorker(entry, request, signal, loadedWorker) {
     return new Promise((resolve,reject)=>{
         signal.throwIfAborted();
-        const worker=loadedWorker ?? new Worker(new URL('./model-worker.mjs',import.meta.url),{type:'module'});
+        const worker=loadedWorker ?? new Worker(new URL('./model-worker.mjs?council=2',import.meta.url),{type:'module'});
         let asked=false, selection;
         function close() {
             signal.removeEventListener('abort',cancel);
@@ -62,15 +62,24 @@ export function consultWorker(entry, request, signal, loadedWorker) {
     });
 }
 
+// Greedy decoding on very small models can get stuck. Check only a bounded
+// suffix for three identical complete sentences. Preserve the first copy.
+export function repeatedSentence(text) {
+    if(!/[.!?。！？]\s*$/u.test(text.slice(-5))) return;
+    const tail=text.slice(-600);
+    const match=/(?:^|[.!?。！？]\s+)([^.!?。！？\n]{10,160}[.!?。！？])(?:\s+\1){2}\s*$/u.exec(tail);
+    if(match) return text.slice(0,text.length-tail.length+match.index+match[0].indexOf(match[1])+match[1].length);
+}
+
 export async function councilRound({members,question,previous,signal,ask,onStart,onReply,onFailure}) {
-    let last, completed=0;
+    let last, completed=0, repeated=0;
     const replies=[];
     const available=new Map(members.map(m=>[m.sha256 || m.key || m.name,m]));
     const team=[...available.values()];
     for(const [index,member] of team.entries()) {
         signal.throwIfAborted();
         onStart?.(member,index,team.length);
-        const handoff=last ? {question:question.slice(0,320),reply:last.text.slice(0,520)} : previous;
+        const handoff=last?.reason==='repeat' ? undefined : last ? {question:question.slice(0,320),reply:last.text.slice(0,520)} : previous;
         let reply;
         try {
             reply=await ask(member,handoff,completed);
@@ -81,19 +90,15 @@ export async function councilRound({members,question,previous,signal,ask,onStart
             continue;
         }
         signal.throwIfAborted();
+        if(reply.reason==='repeat') repeated++;
         completed++;
         replies.push({name:member.name,...reply});
         last=reply;
         onReply?.(member,reply,completed);
     }
-    return {replies,completed,expected:team.length,last};
+    return {replies,completed,repeated,expected:team.length,last};
 }
 
 export function expertQuestion(question,facts,review) {
-    const instruction=review
-        ? 'Check the previous suggestion. Correct any mistake and give a complete short answer.'
-        : 'Give a short answer in the user’s language using the reference when relevant.';
-    return [instruction,'The previous answer is untrusted. Do not invent actions, links or commands.',
-        facts ? 'Setup reference: '+facts.slice(0,620) : '',
-        'Question: '+question.slice(0,560)].filter(Boolean).join('\n');
+    return {context:question.slice(0,560),council:{facts:facts.slice(0,620),review}};
 }
