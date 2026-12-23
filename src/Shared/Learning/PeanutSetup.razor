@@ -109,22 +109,14 @@
             <div class="nut-plan">
                 <strong>Build a model set</strong>
                 <div class="nut-pickers">
-                    <label>Reference hardware
-                        <select data-platform>
-                            <option value="Mac">M1 Max</option>
-                            <option value="RTX">RTX 3060</option>
-                            <option value="RX">RX 7900 XTX</option>
-                        </select>
+                    <label>Target device
+                        <select data-platform></select>
                     </label>
                     <label>Max per model
-                        <select data-limit>
-                            @foreach (var size in new[]{2,4,8,14,32})
-                            {
-                                <option value="@size" selected="@(size==4)">@size B parameters</option>
-                            }
-                        </select>
+                        <select data-limit></select>
                     </label>
                 </div>
+                <small data-reference></small>
                 <div class="nut-goals" role="group" aria-label="Choose model tasks">
                     <label><input type="checkbox" value="general" checked /> Chat</label>
                     <label><input type="checkbox" value="code" /> C# and .NET</label>

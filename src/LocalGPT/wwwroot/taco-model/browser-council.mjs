@@ -18,7 +18,7 @@ export function consultWorker(entry, request, signal, loadedWorker) {
     return new Promise((resolve,reject)=>{
         signal.throwIfAborted();
         const worker=loadedWorker ?? new Worker(new URL('./model-worker.mjs',import.meta.url),{type:'module'});
-        let asked=false;
+        let asked=false, selection;
         function close() {
             signal.removeEventListener('abort',cancel);
             worker.onmessage=worker.onerror=null;
@@ -30,13 +30,24 @@ export function consultWorker(entry, request, signal, loadedWorker) {
         }
         function ask(profile) {
             asked=true;
-            try { worker.postMessage({action:'ask',...request(profile)}); }
-            catch { cancel(); }
+            try {
+                const {select,answer,...payload}=request(profile);
+                if(select) selection=answer;
+                worker.postMessage({action:'ask',...(select ?? payload)});
+            } catch { cancel(); }
         }
         signal.addEventListener('abort',cancel,{once:true});
         worker.onerror=cancel;
         worker.onmessage=({data})=>{
             if(!asked && data.loaded) { ask(data.profile); return; }
+            if(selection && data.loaded) {
+                try {
+                    const payload=selection(data.response);
+                    selection=null;
+                    worker.postMessage({action:'ask',...payload});
+                } catch { cancel(); }
+                return;
+            }
             close();
             if(asked && data.response?.trim()) resolve({text:data.response.trim(),reason:data.usage?.reason,usage:data.usage});
             else reject(new Error('No verified model response.'));

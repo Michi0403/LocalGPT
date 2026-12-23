@@ -1,5 +1,5 @@
 import {catalogEntries,consultWorker,councilRound,expertQuestion} from './browser-council.mjs';
-import {setupRequest,readCall,setupIntent,showSetup,toolInstruction} from './setup-tools.mjs';
+import {setupRequest,selectionRequest,setupIntent,showSetup,toolInstruction} from './setup-tools.mjs';
 import {adviser,help} from './peanut-plan.mjs';
 import {readLibrary} from './library.mjs';
 import {readProfile,replySettings} from './reply-settings.mjs';
@@ -97,35 +97,34 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
                     status.textContent=(index+1)+'/'+total+' · '+member.name+(index?' · reviewing…':' · answering…');
                 },
                 async ask(member,handoff,index) {
-                    const context=setup || index ? expertQuestion(text,toolInstruction(setup),index>0) : text;
+                    const select=!delivered && selectionRequest(setup,text);
+                    function prompt(choice) {
+                        if(choice) deliver(member.name+' requested',setup.invoke(choice));
+                        return delivered || index ? expertQuestion(text,toolInstruction(delivered),index>0) : text;
+                    }
                     if(member===first) {
-                        primary=await client(context,signal,true,undefined,handoff,settings);
+                        let choice;
+                        if(select) {
+                            try { choice=(await client(select.context,signal,true,undefined,undefined,select)).response; }
+                            catch { abort.throwIfAborted(); }
+                        }
+                        primary=await client(prompt(choice),signal,true,undefined,handoff,settings);
                         sizing.recommend(primary.usage);
                         return {text:primary.response,usage:primary.usage};
                     }
                     const response=await consultWorker(member,id=>{
                         const profile=readProfile(get('budget'),id);
-                        return {task:'chat',context,previous:handoff,contextSize:profile.contextSize,
+                        const answer=choice=>({task:'chat',context:prompt(choice),previous:handoff,contextSize:profile.contextSize,
                             tokens: selected('short') ? Math.min(48,profile.tokens) : profile.tokens,
-                            charactersPerToken:profile.charactersPerToken};
+                            charactersPerToken:profile.charactersPerToken});
+                        return select ? {select,answer} : answer();
                     },abort);
                     if(!index) primary=response;
                     return response;
                 },
                 onReply(member,response) {
-                    const call=readCall(response.text,setup);
-                    if(call.text) {
-                        append(member.name,call.text);
-                        transcript.push(member.name+' · '+call.text);
-                    }
-                    if(call.called) {
-                        if(!call.text) {
-                            const notice='Requested the '+setup.tool+' helper.';
-                            append(member.name,notice);
-                            transcript.push(member.name+' · '+notice);
-                        }
-                        deliver(member.name+' requested',setup.invoke(response.text));
-                    }
+                    append(member.name,response.text);
+                    transcript.push(member.name+' · '+response.text);
                 },
                 onFailure(member) {
                     const failed='No answer. Check the file, available memory and context window.';
@@ -135,7 +134,7 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
             });
             if(!delivered) deliver('Setup guide',setup?.review());
             if(explicit && !setup) append('Setup guide',help.uncertain);
-            const last=result.last && readCall(result.last.text,setup).text || delivered?.text;
+            const last=result.last?.text || delivered?.text;
             if(last) {
                 remember(text,last);
                 speak?.(last);

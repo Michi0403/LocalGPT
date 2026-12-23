@@ -1,4 +1,4 @@
-import {commands,help,recommendPlan,roles} from './peanut-plan.mjs';
+import {commands,help,recommendPlan,roles,hardware,limits,referenceNote} from './peanut-plan.mjs';
 
 // The user selects the scope. A model can request one matching read-only helper.
 // No generated text ever becomes a URL, a command, a filename or a plan field.
@@ -29,14 +29,15 @@ export function prepareSetup(question,tool,data,preferences={}) {
     }
     const requested=Object.keys(tasks).filter(key=>tasks[key].test(question));
     const goals=requested.length ? requested : preferences.goals?.length ? preferences.goals : ['general'];
-    const platform=/\b(rtx|3060)\b/i.test(question) ? 'RTX' : /\b(rx|7900)\b/i.test(question) ? 'RX'
-        : /\b(mac|macbook|m1)\b/i.test(question) ? 'Mac' : preferences.platform ?? 'Mac';
+    const requestedProfile=['Neo','Deck','RTX','RX','Mac'].find(key=>hardware[key].match.test(question));
+    const platform=requestedProfile ?? preferences.platform ?? 'Mac';
     const match=question.match(/\b(\d+)\s*b\b/i);
-    const limit=match ? Number(match[1]) : preferences.limit ?? 4;
-    if (![2,4,8,14,32].includes(limit)) return {tool,text:'Choose a model ceiling of 2, 4, 8, 14 or 32 B.'};
+    const limit=match ? Number(match[1]) :
+        (platform===preferences.platform ? preferences.limit : undefined) ?? hardware[platform].limit;
+    if (!limits.includes(limit)) return {tool,text:'Choose a model ceiling in B from '+limits.join(', ')+'.'};
     if (!data) return {tool,text:'Reference results unavailable. Reopen the install plan to try again.'};
     const result=recommendPlan(data,{platform,goals,limit});
-    const label=platform+' reference · up to '+limit+' B · '+goals.map(g=>roles[g][0]).join(', ');
+    const label=referenceNote(platform,limit)+'\nUp to '+limit+' B · '+goals.map(g=>roles[g][0]).join(', ');
     if (result.choices.includes(null)) return {tool,text:label+'\nNo complete set passed. Choose fewer tasks or a higher limit.'};
     return {tool,bundle:result.bundle,text:label+'\n'+commands(result.bundle)+'\nReview the tags, licenses and disk space before running.'};
 }
@@ -46,19 +47,22 @@ export function setupRequest(question,topic,data,preferences={},publisher=false)
     const tool=setupIntent(question,topic,publisher);
     if(!tool) return null;
     const run=()=>prepareSetup(question,tool,data,preferences);
-    const text=tool==='bundle' ? 'Build a reviewed set of Ollama pull commands from the task scores.' : run().text;
-    return {tool,text,review:run,invoke(response) {
-        const call=readCall(response,{tool});
-        return call.called ? run() : null;
+    return {tool,review:run,invoke(response) {
+        const word=response?.trim().toLowerCase().replace(/[.!?]$/,'');
+        return word===tool || word==='[[tool:'+tool+']]' ? run() : null;
     }};
 }
-export function toolInstruction(setup) {
-    return setup ? 'To request the reviewed helper, put [[tool:'+setup.tool+']] alone on the first line. Then explain briefly.\n'+setup.text : '';
+// Ask for a decision in its own short turn. Never insert tool syntax into a
+// normal answer, or treat conversational text as a command.
+export function selectionRequest(setup,question) {
+    if(!setup) return null;
+    const topic=setup.tool;
+    const meaning=topic==='bundle' ? 'build a model set or pull plan' :
+        topic==='ffmpeg' ? 'install FFmpeg' : topic==='publisher' ? 'install PublisherStudio' : 'get help with '+topic;
+    return {task:'peanut',question,context:topic+' = '+meaning+'\nnone = other requests',tokens:8,contextSize:1024};
 }
-export function readCall(response,setup) {
-    const lines=response.trim().split(/\r?\n/);
-    const called=!!setup && lines[0].trim()==='[[tool:'+setup.tool+']]';
-    return {called,text:called ? lines.slice(1).join('\n').trim() : response.trim()};
+export function toolInstruction(card) {
+    return card ? 'Use these reviewed facts. Do not write shell commands. Explain the next step briefly.\n'+card.text : '';
 }
 export function downloadPlan(bundle) {
     const link=document.createElement('a');

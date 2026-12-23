@@ -6,7 +6,7 @@ const source=path.resolve(__dirname,'../../src/LocalGPT/wwwroot/taco-model');
 const snapshot=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../../public-results/council-results.json'),'utf8'));
 
 async function verify() {
-    const {adviser,recommendPlan,openPlan,commands,roles,wasmDot,readVote}=await import('../../src/LocalGPT/wwwroot/taco-model/peanut-plan.mjs');
+    const {adviser,hardware,limits,referenceNote,recommendPlan,openPlan,commands,roles,wasmDot,readVote}=await import('../../src/LocalGPT/wwwroot/taco-model/peanut-plan.mjs');
     assert.equal(readVote(' Version. '),'version');
     for (const text of ['__proto__','code\nollama pull test','<script>','bash','yes',null])
         assert.equal(readVote(text),null);
@@ -14,6 +14,7 @@ async function verify() {
     assert.equal(dot([],[]),0);
     assert.equal(dot([3,-2,7],[[0,.5],[1,1],[2,2]]),13.5);
     assert.equal(dot([1],Array.from({length:4096},()=>[0,1])),4096);
+    const {prepareSetup,selectionRequest,setupIntent,setupRequest,toolInstruction}=await import('../../src/LocalGPT/wwwroot/taco-model/setup-tools.mjs');
     const classify=adviser();
     const {measure}=await import('../../src/LocalGPT/wwwroot/taco-model/peanut-practice.mjs');
     const compact=measure(classify);
@@ -61,9 +62,16 @@ async function verify() {
     }
     for(const other of ['throw a party','buy gasoline','weather tomorrow','reset every password','erase everything'])
         assert.equal(classify(other),'uncertain');
+    for(const [device,key,max] of [['M1 Max','Mac',35],['MacBook Neo','Neo',4],['SteamDeck','Deck',8],['RTX 3060','RTX',14],['RX 7900 XTX','RX',32]]) {
+        const card=prepareSetup('Build a coding bundle for '+device,'bundle',snapshot);
+        assert.equal(card.bundle.platform,key);
+        assert.equal(card.bundle.limit,max);
+        assert.equal(referenceNote(key,max).includes('Comparison only'),['Neo','Deck'].includes(key));
+    }
+    assert.equal(prepareSetup('Build a 12B bundle for Steam Deck','bundle',snapshot).bundle.limit,12);
     const all=Object.keys(roles);
     let valid=0,held=0;
-    for(const platform of ['Mac','RTX','RX']) for(const limit of [2,4,8,14,32]) for(let mask=1;mask<16;mask++){
+    for(const platform of Object.keys(hardware)) for(const limit of limits) for(let mask=1;mask<16;mask++){
         const goals=all.filter((_,i)=>mask&(1<<i));
         const result=recommendPlan(snapshot,{platform,limit,goals});
         const text=JSON.stringify(result.bundle);
@@ -79,7 +87,7 @@ async function verify() {
         for(const line of lines) assert.match(line,/^ollama pull [a-z0-9.-]+:[0-9.]+b$/);
         for(const choice of result.choices) {
             assert.ok(Number(choice.tag.split(':')[1].slice(0,-1))<=limit);
-            const score=snapshot.models.find(m=>m.platform===platform && m.model===choice.tag)
+            const score=snapshot.models.find(m=>m.platform===hardware[platform].reference && m.model===choice.tag)
                 .scores[snapshot.roles.findIndex(r=>r.key===roles[choice.goal][1])];
             assert.deepEqual(score,[choice.total,choice.passed,choice.first,0]);
         }
@@ -93,7 +101,6 @@ async function verify() {
     polluted.models.forEach(m=>m.model='custom:1b');
     assert.equal(recommendPlan(polluted,bundle).choices.every(x=>x===null),true);
     const {catalogEntries,councilRound,expertQuestion,consultWorker}=await import('../../src/LocalGPT/wwwroot/taco-model/browser-council.mjs');
-    const {prepareSetup,readCall,setupIntent,setupRequest,toolInstruction}=await import('../../src/LocalGPT/wwwroot/taco-model/setup-tools.mjs');
     const files=[{value:'a',dataset:{bytes:'20',sha:'a'.repeat(64)}},
         {dataset:{tacoStored:'b',size:'18',digest:'b'.repeat(64)}},
         {value:'c',dataset:{bytes:'40',sha:'c'.repeat(64)}}];
@@ -107,10 +114,11 @@ async function verify() {
     assert.equal(tools.invoke('[[tool:ffmpeg]]'),null);
     assert.deepEqual(setup.bundle.goals,['code','sheet']);
     assert.equal(openPlan(JSON.stringify(setup.bundle),snapshot).bundle.platform,'RTX');
-    assert.match(toolInstruction(setup),/\[\[tool:bundle\]\]/);
-    assert.equal(readCall('[[tool:bundle]]\nCheck the tags.',setup).called,true);
-    for(const text of ['[[tool:ffmpeg]]','[[tool:shell]]','[[tool:bundle]]; echo bad','ok\n[[tool:bundle]]'])
-        assert.equal(readCall(text,setup).called,false);
+    assert.equal(selectionRequest(tools,request).task,'peanut');
+    assert.deepEqual(tools.invoke('Bundle.'),setup);
+    assert.doesNotMatch(toolInstruction(setup),/\[\[tool/);
+    for(const text of ['ffmpeg','[[tool:shell]]','[[tool:bundle]]; echo bad','ok\nbundle','bundle\nbad'])
+        assert.equal(tools.invoke(text),null);
     assert.equal(setupIntent('Install PublisherStudio','version'),'publisher');
     assert.equal(setupIntent('Which installer?','version',true),'publisher');
     assert.equal(setupIntent('Install FFmpeg','version',true),'ffmpeg');
@@ -132,6 +140,15 @@ async function verify() {
     assert.equal(partial.completed,1);
     assert.equal(partial.expected,2);
     const mock={terminate(){this.closed=true;},postMessage(request){this.request=request;}};
+    const routed=consultWorker(members[0],()=>({select:selectionRequest(tools,request),answer:choice=>({
+        task:'chat',context:toolInstruction(tools.invoke(choice))
+    })}),ctrl.signal,mock);
+    assert.equal(mock.request.task,'peanut');
+    mock.onmessage({data:{loaded:true,response:'bundle'}});
+    assert.equal(mock.request.task,'chat');
+    assert.match(mock.request.context,/ollama pull/);
+    mock.onmessage({data:{loaded:true,response:'Review first.'}});
+    assert.equal((await routed).text,'Review first.');
     const wait=consultWorker(members[0],()=>({task:'chat'}),ctrl.signal,mock);
     assert.equal(mock.request.action,'ask');
     ctrl.abort();

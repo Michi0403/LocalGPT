@@ -1,5 +1,5 @@
 import {catalogEntries,consultWorker,councilRound,expertQuestion} from './browser-council.mjs';
-import {downloadPlan,setupRequest,readCall,showSetup,toolInstruction} from './setup-tools.mjs';
+import {downloadPlan,setupRequest,selectionRequest,showSetup,toolInstruction} from './setup-tools.mjs';
 import {readLibrary} from './library.mjs';
 
 // Only a requested catalog transfer contacts the selected model host. Chat stays in this tab.
@@ -35,8 +35,14 @@ class PeanutGuide extends HTMLElement {
         const input=get('[data-model]'), stop=get('[data-stop]'), speak=get('[data-speak]');
         let data,plan,reply,previous,round,loadedEntry,worker,busy=false,audio,url,timer,deadline;
         engine.textContent='Starting in this tab…';
-        const {adviser,recommendPlan,openPlan,commands,roles,help}=await import('./peanut-plan.mjs');
+        const {adviser,recommendPlan,openPlan,commands,roles,help,hardware,limits,referenceNote}=await import('./peanut-plan.mjs');
         if(signal.aborted) return;
+        if(!platform.options.length) {
+            for(const [key,device] of Object.entries(hardware)) platform.add(new Option(device.label,key));
+            for(const size of limits) limit.add(new Option(size+' B parameters',String(size)));
+            limit.value=String(hardware[platform.value].limit);
+        }
+        on(platform,'change',()=>{ limit.value=String(hardware[platform.value].limit); });
         let classify;
         try { classify=adviser(); engine.textContent='Setup guide · loading saved models'; }
         catch { engine.textContent='Manual planner · WebAssembly unavailable'; }
@@ -95,6 +101,7 @@ class PeanutGuide extends HTMLElement {
         });
 
         function render() {
+            get('[data-reference]').textContent=referenceNote(platform.value,Number(limit.value));
             plan=null;
             preview.textContent='';
             preview.hidden=copy.disabled=save.disabled=true;
@@ -318,10 +325,10 @@ class PeanutGuide extends HTMLElement {
                 const topic=classify?.(question) ?? 'uncertain';
                 const preferences={platform:platform.value,limit:Number(limit.value),goals:checks.filter(c=>c.checked).map(c=>c.value)};
                 const setup=setupRequest(question,topic,data,preferences,thisGuide.dataset.product==='publisher');
-                let delivered=false;
+                let delivered;
                 function deliver(source,card) {
                     if(delivered || !card) return;
-                    delivered=true;
+                    delivered=card;
                     if(card.bundle) {
                         platform.value=card.bundle.platform;
                         limit.value=String(card.bundle.limit);
@@ -349,14 +356,17 @@ class PeanutGuide extends HTMLElement {
                     ask(member,handoff,index) {
                         const ready=worker;
                         worker=null;
-                        return consultWorker(member,()=>({task:'chat',persona:thisGuide.dataset.persona,context:expertQuestion(question,toolInstruction(setup),index>0),
-                            previous:handoff,tokens:128,contextSize:1024}),current.signal,ready);
+                        const answer=choice=>{
+                            if(choice) deliver(member.name+' requested',setup.invoke(choice));
+                            return {task:'chat',persona:thisGuide.dataset.persona,
+                                context:expertQuestion(question,toolInstruction(delivered),index>0),
+                                previous:handoff,tokens:128,contextSize:1024};
+                        };
+                        const select=!delivered && selectionRequest(setup,question);
+                        return consultWorker(member,()=>select ? {select,answer} : answer(),current.signal,ready);
                     },
                     onReply(member,response) {
-                        const call=readCall(response.text,setup);
-                        if(call.text) line(member.name,call.text+(response.reason==='length'?' … [reply limit]':''));
-                        else if(call.called) line(member.name,'Requested the '+setup.tool+' helper.');
-                        if(call.called) deliver(member.name+' requested',setup.invoke(response.text));
+                        line(member.name,response.text+(response.reason==='length'?' … [reply limit]':''));
                     },
                     onFailure(member) { line('status',member.name+' could not answer. Check the saved file and available memory.'); }
                 });

@@ -157,10 +157,28 @@ export function adviser({shortPrimary=true,shortReviewer=true,examples=[]}={}) {
 const tags=['qwen2.5:0.5b','qwen2.5:1.5b','qwen2.5:3b','qwen2.5:7b','qwen2.5:14b',
     'qwen2.5-coder:0.5b','qwen2.5-coder:1.5b','qwen2.5-coder:3b','qwen2.5-coder:7b','qwen2.5-coder:14b',
     'qwen3:0.6b','qwen3:1.7b','qwen3:4b','qwen3:8b','qwen3:14b','qwen3:32b',
+    'qwen3.5:0.8b','qwen3.5:2b','qwen3.5:4b','qwen3.5:9b','qwen3.5:27b','qwen3.5:35b',
+    'qwen3.6:27b','qwen3.6:35b','gemma4:12b','gemma4:26b','gemma4:31b',
     'gemma3:1b','gemma3:4b','gemma3:12b','gemma3:27b','llama3.2:1b','llama3.2:3b'];
 const size=tag=>Number(tag.split(':')[1].slice(0,-1));
+// Planning defaults, never memory guarantees. A borrowed comparison is
+// explicitly labelled and is never added to the measured benchmark matrix.
+export const hardware={
+    Mac:{label:'M1 Max',reference:'Mac',limit:35,match:/\b(mac|macbook|m1)\b/i},
+    Neo:{label:'MacBook Neo',reference:'Mac',limit:4,match:/\bneo\b/i},
+    Deck:{label:'Steam Deck',reference:'RX',limit:8,match:/\bsteam\s*deck\b/i},
+    RTX:{label:'RTX 3060 · 12 GB',reference:'RTX',limit:14,match:/\b(rtx|3060)\b/i},
+    RX:{label:'RX 7900 XTX',reference:'RX',limit:32,match:/\b(rx|7900)\b/i}
+};
+export const limits=[2,4,8,12,14,32,35];
+export function referenceNote(platform,limit) {
+    const target=hardware[platform], source=hardware[target.reference];
+    const advice=platform==='Deck' ? 'Start at 8B. Try 12B only if memory allows.' : 'Suggested ceiling '+target.limit+'B.';
+    return target.label+' · '+(target===source ? 'Measured on this profile. ' : 'Comparison only, scores from '+source.label+'. ')+advice+
+        (limit>(platform==='Deck'?12:target.limit)?' Your selection exceeds this estimate.':'');
+}
 export function recommendPlan(data,{platform,limit,goals}) {
-    if(data?.schema!==1 || !['Mac','RX','RTX'].includes(platform) || ![2,4,8,14,32].includes(limit) ||
+    if(data?.schema!==1 || typeof platform!=='string' || !Object.hasOwn(hardware,platform) || !limits.includes(limit) ||
         !Array.isArray(goals) || goals.length>4 || goals.some(g=>typeof g!=='string'||!Object.hasOwn(roles,g)) ||
         goals.length!==new Set(goals).size) throw TypeError('Invalid plan');
     const choices=goals.map(goal=>{
@@ -169,7 +187,7 @@ export function recommendPlan(data,{platform,limit,goals}) {
         if(!Number.isSafeInteger(total) || total<1) return null;
         const ranked=[];
         for(const item of data.models) {
-            if(item.platform!==platform || !tags.includes(item.model) || size(item.model)>limit) continue;
+            if(item.platform!==hardware[platform].reference || !tags.includes(item.model) || size(item.model)>limit) continue;
             const score=item.scores?.[i];
             if(!Array.isArray(score) || score.length!==4 || !score.every(Number.isSafeInteger)) continue;
             const [done,passed,first,unknown]=score;
