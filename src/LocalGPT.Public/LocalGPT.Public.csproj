@@ -35,4 +35,18 @@
   <Target Name="WriteSitePublishModules" AfterTargets="Publish">
     <Exec Command="&quot;$(RepositoryPowerShell)&quot; $(RepositoryPowerShellArguments) -File &quot;$(MSBuildProjectDirectory)/../../build/Write-PublicSiteModules.ps1&quot; -Destination &quot;$(PublishDir)/wwwroot/taco-model&quot;" />
   </Target>
+  <Target Name="PublishCompanion" AfterTargets="WriteSitePublishModules">
+    <!-- Keep the independent browser runtime away from the public site's framework. -->
+    <Exec Condition="'$(ReusePublishedCompanion)' != 'true'" Command="dotnet publish &quot;$(MSBuildProjectDirectory)/../LocalGPT.Public.Client/LocalGPT.Public.Client.csproj&quot; -c $(Configuration) -m:1 -p:UseSharedCompilation=false" />
+    <ItemGroup>
+      <!-- The SDK stamps the worker after compression. Only serve the final manifest-stamped file. -->
+      <CompanionAsset Include="../LocalGPT.Public.Client/bin/$(Configuration)/net10.0/publish/wwwroot/**/*"
+        Exclude="../LocalGPT.Public.Client/bin/$(Configuration)/net10.0/publish/wwwroot/**/*.pdb*;../LocalGPT.Public.Client/bin/$(Configuration)/net10.0/publish/wwwroot/service-worker.js.br;../LocalGPT.Public.Client/bin/$(Configuration)/net10.0/publish/wwwroot/service-worker.js.gz" />
+    </ItemGroup>
+    <Copy SourceFiles="@(CompanionAsset)" DestinationFiles="@(CompanionAsset->'$(PublishDir)/wwwroot/companion/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Delete Files="$(PublishDir)/wwwroot/companion/service-worker.js.br;$(PublishDir)/wwwroot/companion/service-worker.js.gz" />
+    <Error Condition="!Exists('$(PublishDir)/wwwroot/companion/index.html')" Text="Missing LocalGPT Companion." />
+    <!-- The community packer accepts only files selected by this publish, never arbitrary leftovers. -->
+    <WriteLinesToFile File="$(IntermediateOutputPath)community.assets" Lines="@(ResolvedFileToPublish->'%(RelativePath)');web.config" Overwrite="true" />
+  </Target>
 </Project>

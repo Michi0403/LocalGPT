@@ -5,7 +5,7 @@
 const captures = new Map();
 let nextCaptureId = 1;
 
-export function create(owner, element) {
+export function create(owner, element, onLocalRecording) {
     let stream, context, source, processor, observer;
     let samples = [], frames = 0, active = false, disposed = false;
     const maximumBytes = 16 * 1024 * 1024;
@@ -37,7 +37,8 @@ export function create(owner, element) {
             const value = Math.max(-1, Math.min(1, sample));
             view.setInt16(offset, Math.round(value * (value < 0 ? 32768 : 32767)), true); offset += 2;
         }
-        await owner.invokeMethodAsync("RecordingReady", DotNet.createJSStreamReference(bytes), bytes.length);
+        if (typeof onLocalRecording === "function") await onLocalRecording(bytes);
+        else await owner.invokeMethodAsync("RecordingReady", DotNet.createJSStreamReference(bytes), bytes.length);
     };
     const stopOnNavigation = () => { void finish(false); };
     const api = {

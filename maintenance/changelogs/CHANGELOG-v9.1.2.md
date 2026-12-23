@@ -6,3 +6,5 @@
 - Rank Ollama downloads within a storage budget, review partial results and optionally exclude installed tags using a read-only browser check.
 - Open the running app’s setup sections or review a model plan via a loopback link. Review team, GPU and toolchain guidance before installation.
 - LocalGPT.Public 1.7.2 includes three captioned walkthroughs and step-by-step screenshots of PDF, Excel and media conversion in the installed apps.
+- LocalGPT Companion adds an installable website workspace with per-computer invitations, private local-model chats, media uploads, Peanut prompt drafts and individually approved calendar proposals.
+- The browser uses scoped, temporary 1-Wire trust, signed and encrypted commands and correlated replies. Optional WebServer ZIPs combine the public site and WebAssembly client separately from desktop installers.

@@ -1,0 +1,138 @@
+import * as wire from './onewire.js';
+import * as microphone from './microphone.js';
+
+const storage='localgpt.companion.hosts.v1';
+const sessions=new Map(), operations=new Map(), media=new Map();
+let recording, owner;
+export function normalize(value) {
+    try {
+        const input=value.trim();
+        if(!/^https?:\/\/[^/\\?#@\s]+\/?$/i.test(input))return '';
+        const url=new URL(input);
+        if(url.protocol!=='https:' && !['127.0.0.1','localhost','[::1]'].includes(url.hostname))return '';
+        if(url.origin===location.origin || url.username || url.password)return '';
+        return url.origin;
+    } catch {return '';}
+}
+export function init(dotnet) {
+    owner=dotnet;
+    let hosts=[];
+    try {
+        const list=JSON.parse(localStorage.getItem(storage)||'[]');
+        if(Array.isArray(list))for(const item of list) {
+            if(typeof item?.name==='string' && item.name.length<=60 && normalize(item.address) && !hosts.some(h=>h.address===normalize(item.address)))
+                hosts.push({name:item.name,address:normalize(item.address)});
+        }
+    } catch { /* Storage is optional. */ }
+    const qr=window.takeInvitation?.()||{};
+    document.addEventListener('companion-draft',suggest);
+    return {hosts,address:normalize(qr.address),invitation:/^[A-F0-9]{32}$/.test(qr.invitation)?qr.invitation:''};
+}
+function suggest(event) {
+    if(typeof event.detail==='string') owner?.invokeMethodAsync('OfferDraft',event.detail.slice(0,16000)).catch(()=>{});
+}
+export function save(hosts) {
+    try {
+        localStorage.setItem(storage,JSON.stringify(hosts.map(({name,address})=>({name,address}))));
+        return true;
+    } catch {return false;}
+}
+export async function exchange(address,action,request,invitation) {
+    if(!address || normalize(address)!==address || !['pair','catalog','chat','activities','plan','leave'].includes(action))
+        return {error:'Check the host address.'};
+    const pairing=action==='pair', session=sessions.get(address);
+    const credential=pairing?invitation?.trim().toUpperCase():session?.id;
+    if(pairing?!/^[A-F0-9]{32}$/.test(credential):!credential)
+        return {error:'Use the five-minute invitation from 1-Wire Security.',expired:true};
+    if(operations.has(address))return {error:'A request is still in progress.'};
+    const controller=new AbortController();
+    operations.set(address,controller);
+    const deadline=setTimeout(()=>controller.abort(),action==='chat'?240000:60000);
+    try {
+        const local=pairing?await wire.begin(credential):null;
+        const frame=pairing?local.ticket:await wire.command(session,action,request,action==='chat'?media.get(address)?.file:null);
+        const body=JSON.stringify(frame);
+        const response=await fetch(address+'/api/companion/v1/'+action,{
+            method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',
+            headers:{Authorization:(pairing?'Bearer ':'OneWire ')+credential,'Content-Type':'application/json'},signal:controller.signal,body
+        });
+        if(response.status===401){
+            sessions.delete(address);
+            return {expired:true,error:'The invitation expired or the session was revoked. Pair again on the host.'};
+        }
+        if(!(response.headers.get('Content-Type')||'').includes('application/json'))
+            return {error:'Check the host address, device permissions and LocalGPT version.'};
+        const data=await response.json();
+        if(!response.ok)return {error:typeof data.error==='string'?data.error:'Host rejected the request. Review it in LocalGPT.'};
+        if(pairing) {
+            sessions.set(address,await wire.finish(local,data));
+            return {};
+        }
+        const result=await wire.openReply(session,frame,data);
+        if(action==='chat' && result.answer) clearMedia(address);
+        if(action==='leave') forget(address);
+        return result;
+    } catch {
+        return {error:'No confirmed reply. Check the host, HTTPS certificate and local network access. Check LocalGPT before repeating work.'};
+    } finally {clearTimeout(deadline);operations.delete(address);}
+}
+export function interrupt(address){operations.get(address)?.abort();}
+export function forget(address){interrupt(address);sessions.delete(address);clearMedia(address);}
+export function clearMedia(address) {
+    const part=media.get(address);
+    if(part) URL.revokeObjectURL(part.url);
+    media.delete(address);
+}
+function attach(address,file,max) {
+    if(!file || !file.size || file.size>max || !/^(?:image\/(?:png|jpeg)|video\/(?:mp4|quicktime|webm)|audio\/(?:wav|x-wav))$/.test(file.type))
+        throw Error('Unsupported media');
+    clearMedia(address);
+    const url=URL.createObjectURL(file);
+    media.set(address,{file,url});
+    return file.name;
+}
+export function choose(address,input,max) {
+    try {return attach(address,input.files[0],max);}
+    finally {input.value='';}
+}
+export function preview(address,box) {
+    const part=media.get(address);
+    box.replaceChildren();
+    if(!part)return;
+    const element=document.createElement(part.file.type.startsWith('image/')?'img':part.file.type.startsWith('audio/')?'audio':'video');
+    element.src=part.url;
+    element.controls=true;
+    element.playsInline=true;
+    element.alt='Selected attachment';
+    box.append(element);
+}
+export async function record(address,element,max) {
+    if(recording)throw Error('Already recording');
+    const capture=microphone.create(null,element,bytes=>{
+        const file=new File([bytes],'voice.wav',{type:'audio/wav'});
+        try {
+            attach(address,file,max);
+            return owner.invokeMethodAsync('VoiceReady',address,true);
+        } catch {return owner.invokeMethodAsync('VoiceReady',address,false);}
+        finally {recording=null; void microphone.dispose(capture);}
+    });
+    recording={capture,address};
+    try {await microphone.start(capture,Math.max(1,Math.min(120,Math.floor((max-44)/192000))));}
+    catch {recording=null;await microphone.dispose(capture);throw Error('Microphone unavailable');}
+}
+export async function stop(address) {
+    if(!recording || recording.address!==address)return;
+    const {capture}=recording;
+    try {await microphone.stop(capture);}
+    finally {recording=null;await microphone.dispose(capture);}
+}
+export function focusHelper(){
+    const guide=document.querySelector('.nut-guide');
+    if(guide){guide.open=true;guide.scrollIntoView();guide.querySelector('.nut-ask input')?.focus();}
+}
+export async function closeAll() {
+    document.removeEventListener('companion-draft',suggest);
+    for(const device of [...operations.keys(),...sessions.keys(),...media.keys()])forget(device);
+    if(recording)await microphone.dispose(recording.capture);
+    recording=null;owner=null;
+}

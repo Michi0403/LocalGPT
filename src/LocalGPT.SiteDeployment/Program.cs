@@ -1,11 +1,26 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 
 // Separate, operator-installed CLI. No listener or credentials, and no execution of code in a package.
 try
 {
     if (args is ["pack", var published, var outbox])
         await PackAsync(new DirectoryInfo(published), new DirectoryInfo(outbox));
+    else if (args is ["check-community", var folder, var manifest])
+    {
+        var source = new DirectoryInfo(folder);
+        using var preview = new MemoryStream();
+        WriteArchive(preview, source, CheckCommunity(source, manifest), true);
+        Console.WriteLine($"Validated in-memory WebServer archive ({preview.Length} bytes).");
+    }
+    else if (args is ["pack-community", var directory, var assets, var target])
+    {
+        var source = new DirectoryInfo(directory);
+        var current = CheckCommunity(source, assets);
+        await PackAsync(source, new FileInfo(target).Directory!, Path.GetFileName(target), current);
+    }
     else if (args is ["select", var digest] && !OperatingSystem.IsWindows())
         await SelectAsync(new DirectoryInfo(AppContext.BaseDirectory).Parent!, digest);
     else throw new ArgumentException();
@@ -17,9 +32,13 @@ catch (Exception error)
     return 1;
 }
 
-static void Check(bool accepted)
+static void Check(bool accepted, [System.Runtime.CompilerServices.CallerLineNumber] int rule = 0)
 {
-    if (!accepted) throw new InvalidDataException();
+    if (!accepted)
+    {
+        Console.Error.WriteLine($"Package validation rule at line {rule} rejected the input.");
+        throw new InvalidDataException();
+    }
 }
 
 static void CheckDirectory(DirectoryInfo directory) =>
@@ -40,31 +59,137 @@ static IEnumerable<FileInfo> Files(DirectoryInfo root)
     }
 }
 
-static async Task PackAsync(DirectoryInfo source, DirectoryInfo destination)
+// Community downloads cannot contain operator settings, runtime caches or files added by hand.
+static FileInfo[] CheckCommunity(DirectoryInfo source, string manifest)
+{
+    var allowed = File.ReadAllLines(manifest).Select(p => p.Replace('\\', '/')).ToHashSet(StringComparer.Ordinal);
+    // The Web SDK emits static assets separately from ResolvedFileToPublish.
+    const string endpoints = "LocalGPT.Public.staticwebassets.endpoints.json";
+    var sdkIndex = File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(manifest)!, "staticwebassets.publish.endpoints.json"));
+    var publishedIndex = new FileInfo(Path.Combine(source.FullName, endpoints));
+    Check(publishedIndex.LinkTarget == null && sdkIndex.SequenceEqual(File.ReadAllBytes(publishedIndex.FullName)));
+    allowed.Add(endpoints);
+    using var staticIndex = JsonDocument.Parse(sdkIndex);
+    foreach (var endpoint in staticIndex.RootElement.GetProperty("Endpoints").EnumerateArray())
+        allowed.Add("wwwroot/" + endpoint.GetProperty("AssetFile").GetString());
+    // Vendor editors contain localized Password labels. Accept those scripts only byte-for-byte from the resolved NuGet package.
+    using var inputs = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(manifest)!, "staticwebassets.publish.json")));
+    var vendor = inputs.RootElement.GetProperty("Assets").EnumerateArray()
+        .Where(a => a.GetProperty("SourceType").GetString() == "Package" && a.GetProperty("SourceId").GetString() == "DevExpress.Blazor.Resources"
+            && a.GetProperty("RelativePath").GetString()!.EndsWith(".js", StringComparison.Ordinal))
+        .ToDictionary(a => "_content/DevExpress.Blazor.Resources/" + a.GetProperty("RelativePath").GetString()!.Replace('\\', '/'),
+            a => a.GetProperty("Identity").GetString()!, StringComparer.Ordinal);
+    var browser = Path.Combine(source.FullName, "wwwroot", "companion");
+    var files = Files(source).ToArray();
+    var names = files.Select(f => Path.GetRelativePath(source.FullName, f.FullName).Replace('\\', '/')).ToHashSet(StringComparer.Ordinal);
+    const string web = "wwwroot/companion/";
+    foreach (var required in new[] { "catalog.json", "publisherstudio.json", "docfx.zip", "LocalGPT.Public.dll",
+        "LocalGPT.Public.runtimeconfig.json", "LocalGPT.Public.deps.json", "wwwroot/site.css", "wwwroot/taco-model/peanut-panel.js",
+        web + "index.html", web + "service-worker-assets.js", web + "service-worker.js", web + "devices.js", web + "onewire.js" })
+        Check(names.Contains(required));
+    var worker = File.ReadAllText(Path.Combine(browser, "service-worker-assets.js"));
+    using var index = JsonDocument.Parse(worker[worker.IndexOf('{')..(worker.LastIndexOf('}') + 1)]);
+    var browserAssets = new HashSet<string>(StringComparer.Ordinal) { web + "service-worker.js", web + "service-worker-assets.js" };
+    foreach (var asset in index.RootElement.GetProperty("assets").EnumerateArray())
+    {
+        var url = asset.GetProperty("url").GetString()!;
+        Check(!url.Contains('\\') && url.Split('/').All(p => p.Length > 0 && !p.StartsWith('.')) &&
+            names.Contains(web + url) && browserAssets.Add(web + url));
+        using var stream = File.OpenRead(Path.Combine(browser, url));
+        Check("sha256-" + Convert.ToBase64String(SHA256.HashData(stream)) == asset.GetProperty("hash").GetString());
+    }
+    var forbidden = new Regex(@"(?i)(^|/)(?:\.|site-settings|appsettings|credentials|secrets|smtp|plesk|mailsettings|nuget\.config|devexpress_license)|\.(?:pfx|pem|key|p12|snk|crt|db|sqlite|bak|log|env|licx|license|pdb|sql|user|ini|pubxml|yml|yaml)$");
+    var secret = new Regex(@"(?i)-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----|(?:smtp|plesk)://[^\s]+@|(?:password|smtp[_:-]?pass(?:word)?|plesk[_:-]?(?:token|key)|devexpress_license|api[_-]?key)\s*[""']?\s*[:=]\s*[""'][^""'\r\n]{6,}[""']");
+    var selected = new List<FileInfo>();
+    foreach (var file in files)
+    {
+        var path = Path.GetRelativePath(source.FullName, file.FullName).Replace('\\', '/');
+        var plain = Regex.Replace(path, @"\.(br|gz)$", "");
+        Check(!forbidden.IsMatch(plain));
+        if (plain.StartsWith(web, StringComparison.Ordinal))
+        {
+            // Incremental WebAssembly publishes can retain the previous content-addressed boot pair.
+            // Do not distribute those files or remove anything from a live publish directory.
+            if (!browserAssets.Contains(plain) && Regex.IsMatch(plain,
+                @"^wwwroot/companion/_framework/(?:LocalGPT\.Public\.Client\.[a-z0-9]{10}\.wasm|dotnet\.[a-z0-9]{10}\.js)$")) continue;
+            Check(browserAssets.Contains(plain));
+        }
+        else if (plain.StartsWith("wwwroot/", StringComparison.Ordinal))
+        {
+            Check(allowed.Contains(path) || (path.StartsWith("wwwroot/taco-model/", StringComparison.Ordinal)
+                && path.EndsWith(".js", StringComparison.Ordinal) && allowed.Contains(path[..^3] + ".mjs")));
+            Check(Regex.IsMatch(plain, @"\.(?:css|js|mjs|woff2?|ttf|svg|eot|png|jpg|webp|webm|mp4|txt|json|wasm|html)$"));
+        }
+        else
+        {
+            Check(allowed.Contains(path) && (path is "catalog.json" or "publisherstudio.json" or "docfx.zip" or "web.config"
+                or "LocalGPT.Public.staticwebassets.endpoints.json" or "LocalGPT.Public.deps.json" or "LocalGPT.Public.runtimeconfig.json"
+                || Regex.IsMatch(path, @"^(?:runtimes/[a-z0-9-]+/lib/net[0-9.]+/)?(?:LocalGPT\.Public|DevExpress\.[\w.]+|DevExtreme\.[\w.]+|System\.[\w.]+|Microsoft\.[\w.]+)\.dll$")));
+        }
+        if (path != plain)
+        {
+            Check(names.Contains(plain));
+            using var input = file.OpenRead();
+            using Stream decoded = path.EndsWith(".gz", StringComparison.Ordinal)
+                ? new GZipStream(input, CompressionMode.Decompress) : new BrotliStream(input, CompressionMode.Decompress);
+            using var original = File.OpenRead(Path.Combine(source.FullName, plain));
+            Check(SHA256.HashData(decoded).SequenceEqual(SHA256.HashData(original)));
+        }
+        else if (path.StartsWith("wwwroot/", StringComparison.Ordinal) &&
+            vendor.TryGetValue(path[(path.StartsWith(web, StringComparison.Ordinal) ? web.Length : "wwwroot/".Length)..], out var originalPath))
+        {
+            using var sdk = File.OpenRead(originalPath);
+            using var candidate = file.OpenRead();
+            Check(SHA256.HashData(candidate).SequenceEqual(SHA256.HashData(sdk)));
+        }
+        else if (file.Extension is ".config" or ".js" or ".json" or ".mjs" or ".html" or ".txt" or ".webmanifest")
+            Check(!secret.IsMatch(File.ReadAllText(file.FullName)));
+        selected.Add(file);
+    }
+    using var docs = ZipFile.OpenRead(Path.Combine(source.FullName, "docfx.zip"));
+    foreach (var entry in docs.Entries)
+    {
+        var path = entry.FullName;
+        if (path == ".nojekyll" && entry.Length == 0) continue;
+        Check((path == "xrefmap.yml" || !forbidden.IsMatch(path)) && !path.Contains("..") && !path.StartsWith('/')
+            && !path.Contains('\\') && !path.Contains(':') && ((entry.ExternalAttributes >> 16) & 0xf000) is 0 or 0x8000 or 0x4000);
+    }
+    Console.WriteLine($"Verified {selected.Count} public files including {browserAssets.Count} browser assets.");
+    return selected.ToArray();
+}
+
+static void WriteArchive(Stream stream, DirectoryInfo source, FileInfo[] files, bool community)
+{
+    using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        foreach (var file in files)
+        {
+            var path = Path.GetRelativePath(source.FullName, file.FullName).Replace('\\', '/');
+            var entry = zip.CreateEntryFromFile(file.FullName, path);
+            // The public server can run as an unprivileged user, independently of the archive owner.
+            if (community || path.StartsWith("wwwroot/", StringComparison.Ordinal))
+                entry.ExternalAttributes = (0x81A4 << 16); // regular file, 0644
+        }
+    Check(stream.Length <= 536870912);
+    stream.Position = 0;
+    using (var zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true))
+    {
+        Validate(zip);
+        if (community) Check(zip.Entries.All(e => (e.ExternalAttributes >> 16 & 0x1ff) == 0x1a4));
+    }
+    stream.Position = 0;
+}
+
+static async Task PackAsync(DirectoryInfo source, DirectoryInfo destination, string? communityName = null, FileInfo[]? current = null)
 {
     CheckDirectory(destination);
-    var files = Files(source).ToArray();
+    var files = current ?? Files(source).ToArray();
     var temporary = Path.Combine(destination.FullName, $".site-{Guid.NewGuid():N}.part");
     await using var stream = File.Open(temporary, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
     try
     {
-        using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
-            foreach (var file in files)
-            {
-                var path = Path.GetRelativePath(source.FullName, file.FullName).Replace('\\', '/');
-                var entry = zip.CreateEntryFromFile(file.FullName, path);
-                // Plesk serves public assets through a separate web server account. A private
-                // build umask must not make images, modules or compressed variants unreadable.
-                if (path.StartsWith("wwwroot/", StringComparison.Ordinal))
-                    entry.ExternalAttributes = (0x81A4 << 16); // regular file, 0644
-            }
-        Check(stream.Length <= 536870912);
-        stream.Position = 0;
-        using (var zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true))
-            Validate(zip);
-        stream.Position = 0;
+        WriteArchive(stream, source, files, current != null);
         var digest = Convert.ToHexString(await SHA256.HashDataAsync(stream));
-        var name = $"site-{digest}.zip";
+        var name = communityName ?? $"site-{digest}.zip";
         var size = stream.Length;
         await stream.DisposeAsync();
         File.Move(temporary, Path.Combine(destination.FullName, name), overwrite: false);

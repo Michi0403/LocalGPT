@@ -63,10 +63,17 @@ app.Use(async (context, next) =>
     }
     await next();
 });
+app.UseDefaultFiles();
+var types = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
+types.Mappings[".dat"] = "application/octet-stream";
+types.Mappings[".webmanifest"] = "application/manifest+json";
 app.UseStaticFiles(new StaticFileOptions
 {
+    ContentTypeProvider = types,
     OnPrepareResponse = file =>
     {
+        if (file.Context.Request.Path.StartsWithSegments("/companion"))
+            file.Context.Response.Headers.CacheControl = "no-cache";
         if (file.Context.Request.Path.StartsWithSegments("/taco-model") &&
             Path.GetExtension(file.File.Name) is ".js" or ".mjs")
             file.Context.Response.Headers.CacheControl = "no-cache";

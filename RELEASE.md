@@ -6,6 +6,8 @@
 
 LocalGPT.Public 1.7.2 is in development alongside LocalGPT 9.1.2. Check the shared setup guide in both Peanut and Taco before deployment.
 
+Starting with 9.1.2 the final bundle also includes one optional `LocalGPT-WebServer-<version>-<rid>.zip` per selected runtime. Upload these alongside the app packages and checksums. They require the ASP.NET Core 10 runtime. They include the compiled browser client and the public catalog available at build time. They exclude the operator configuration, credentials and download cache. Desktop installers remain independent. Run `pwsh -File build/Publish-CommunityWebServer.ps1 -Runtime osx-arm64` to validate a Mac webserver publish without creating release archives.
+
 During every GitHub upload, run `pwsh -File build/Sync-PublicSiteRelease.ps1`. Confirm that the public catalogs still match both stable releases while new assets are in draft. Do not copy draft links into the public site.
 
 After publication run the same command with `-Product LocalGPT -Update -Codename "..." -Announcement "..." -Change "..."` using the reviewed release copy. Use `-Product PublisherStudio` for the partner application. Review and commit the catalog changes. Build and verify the shared site with its existing project and package tool. Deploy it to the active LocalGPT subdomain with the operator settings, download mirrors and existing gallery preserved. Run `pwsh -File build/Sync-PublicSiteRelease.ps1 -VerifyLive` and verify Peanut setup before marking the release complete.

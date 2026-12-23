@@ -425,7 +425,10 @@ namespace LocalGPT
                 builder.Services.AddSingleton<IOneWireTargetApprovalPolicy, OneWireTargetApprovalPolicy>();
                 builder.Services.AddSingleton<IOrganicDxFunctionSupport, OrganicDxFunctionSupport>();
                 builder.Services.AddSingleton<IPublisherInteractionDxSupport, PublisherInteractionDxSupport>();
-                builder.Services.AddSingleton<IOneWireRuntimeSecurityService, OneWireRuntimeSecurityService>();
+                builder.Services.AddSingleton<OneWireRuntimeSecurityService>();
+                builder.Services.AddSingleton<IOneWireRuntimeSecurityService>(provider => provider.GetRequiredService<OneWireRuntimeSecurityService>());
+                builder.Services.AddSingleton<LocalGPT.Services.CompanionSessions>();
+                builder.Services.AddScoped<LocalGPT.Services.MobileCompanionService>();
                 builder.Services.AddSingleton<ILocalVisionOcrService, LocalVisionOcrService>();
                 builder.Services.AddSingleton<LocalTextTranslationService>();
                 builder.Services.AddHttpClient(LocalTextTranslationService.HttpClientName, client =>

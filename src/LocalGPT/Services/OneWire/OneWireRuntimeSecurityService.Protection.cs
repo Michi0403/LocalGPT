@@ -21,12 +21,28 @@ public sealed partial class OneWireRuntimeSecurityService
     /// <returns>A task that completes when the operation has finished.</returns>
     public async Task ProtectOutgoingAsync(OneWireEnvelope envelope, CancellationToken cancellationToken = default)
     {
+        try { await ProtectFrameAsync(envelope, null, cancellationToken).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError("Outgoing 1-Wire protection failed ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <summary>Seal an ordinary peer message or a reply for one MFA-approved browser grant, without extending transport-wide trust.</summary>
+    /// <param name="envelope">Reply to seal in place.</param>
+    /// <param name="grant">A host-owned, temporary device grant. Null uses the persisted peer store.</param>
+    /// <param name="cancellationToken">Cancels the security operation.</param>
+    /// <returns>Completion of protection under the current host identity.</returns>
+    internal async Task ProtectFrameAsync(OneWireEnvelope envelope, CompanionSessions.Session? grant, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(envelope);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             var file = await LoadCoreAsync(createWhenMissing: false, cancellationToken).ConfigureAwait(false);
-            var peer = file?.TrustedPeers.FirstOrDefault(candidate => IsCurrentTrust(candidate, envelope.TargetPeerId));
+            var peer = grant == null ? file?.TrustedPeers.FirstOrDefault(candidate => IsCurrentTrust(candidate, envelope.TargetPeerId))
+                : RequireBrowserPeer(grant, file?.Fingerprint, envelope.TargetPeerId);
             if (file is null || peer is null || IsSecurityBootstrap(envelope.MessageType)) return;
 
             // The wire codec derives this signed field from the target interaction flags when sealing the frame.
@@ -74,6 +90,51 @@ public sealed partial class OneWireRuntimeSecurityService
     /// <returns>A task that completes when the operation has finished.</returns>
     public async Task UnprotectIncomingAsync(OneWireEnvelope envelope, CancellationToken cancellationToken = default)
     {
+        try { await UnprotectFrameAsync(envelope, null, cancellationToken).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError("Incoming 1-Wire protection failed ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <summary>Check the same signed pairing ticket as a full peer without granting persistent access to the browser.</summary>
+    /// <param name="ticket">Public keys and proof of possession from a browser tab.</param>
+    internal void ValidateBrowserTicket(OneWirePairingTicket ticket)
+    {
+        try
+        {
+            ValidatePairingTicket(ticket);
+            using var agreement = ECDiffieHellman.Create();
+            agreement.ImportSubjectPublicKeyInfo(Convert.FromBase64String(ticket.KeyAgreementPublicKey), out _);
+            if (agreement.KeySize != 256) throw new InvalidDataException();
+        }
+        catch (Exception ex) { logger.LogWarning("Browser pairing rejected ({Type}).", ex.GetType().Name); throw; }
+    }
+
+    /// <summary>Bind the temporary 1-Wire peer to this host, direction and MFA lifetime.</summary>
+    /// <param name="grant">Server-owned browser session.</param>
+    /// <param name="identity">Current host fingerprint.</param>
+    /// <param name="id">Expected remote peer id.</param>
+    /// <returns>The browser's verified peer descriptor.</returns>
+    private OneWireTrustedPeerDescriptor RequireBrowserPeer(CompanionSessions.Session grant, string? identity, string id)
+    {
+        try
+        {
+            if (grant.Lifetime.IsCancellationRequested || grant.Identity != identity ||
+                grant.Peer is not { } peer || !IsCurrentTrust(peer, id)) throw new CryptographicException();
+            return peer;
+        }
+        catch (Exception ex) { logger.LogWarning("Browser trust unavailable ({Type}).", ex.GetType().Name); throw; }
+    }
+
+    /// <summary>Verify and open an ordinary peer message or a command from a scoped browser peer.</summary>
+    /// <param name="envelope">Incoming frame to verify and decrypt.</param>
+    /// <param name="grant">Host-owned browser session, or null for a persistent peer.</param>
+    /// <param name="cancellationToken">Cancels verification.</param>
+    /// <returns>Completion of verification and decryption.</returns>
+    internal async Task UnprotectFrameAsync(OneWireEnvelope envelope, CompanionSessions.Session? grant, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(envelope);
         if (envelope.SecurityMode == OneWireSecurityMode.None) return;
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -81,8 +142,9 @@ public sealed partial class OneWireRuntimeSecurityService
         {
             var file = await LoadCoreAsync(createWhenMissing: false, cancellationToken).ConfigureAwait(false)
                 ?? throw new CryptographicException("A secured 1-Wire message arrived before the local runtime secret was created.");
-            var peer = file.TrustedPeers.FirstOrDefault(candidate => IsCurrentTrust(candidate, envelope.SourcePeerId))
-                ?? throw new CryptographicException("The secured 1-Wire message came from an untrusted or expired peer.");
+            var peer = grant != null ? RequireBrowserPeer(grant, file.Fingerprint, envelope.SourcePeerId)
+                : file.TrustedPeers.FirstOrDefault(candidate => IsCurrentTrust(candidate, envelope.SourcePeerId))
+                  ?? throw new CryptographicException("The secured 1-Wire message came from an untrusted or expired peer.");
             using var verifier = ECDsa.Create();
             verifier.ImportSubjectPublicKeyInfo(Convert.FromBase64String(peer.SigningPublicKey), out _);
             if (string.IsNullOrWhiteSpace(envelope.Signature) || !verifier.VerifyData(BuildSignatureBytes(envelope), Convert.FromBase64String(envelope.Signature), HashAlgorithmName.SHA256))

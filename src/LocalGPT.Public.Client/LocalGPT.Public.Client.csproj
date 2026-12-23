@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>LocalGPT.PublicSite.Client</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ServiceWorkerAssetsManifest>service-worker-assets.js</ServiceWorkerAssetsManifest>
+    <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" />
+    <PackageReference Include="DevExpress.Blazor" Version="26.2.3" />
+    <Content Include="../Shared/Learning/PeanutSetup.razor;../Shared/Learning/PeanutFigure.razor" Link="%(Filename)%(Extension)" />
+    <Compile Include="../Shared/Learning/BrowserHelperModelCatalog.cs" Link="BrowserHelperModelCatalog.cs" />
+    <Content Include="../LocalGPT/wwwroot/js/localgpt-microphone.js" Link="wwwroot/microphone.js" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../LocalGPT/wwwroot/android-chrome-192x192.png;../LocalGPT/wwwroot/android-chrome-512x512.png" Link="wwwroot/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    <ServiceWorker Include="wwwroot/service-worker.js" PublishedContent="wwwroot/service-worker.published.js" />
+  </ItemGroup>
+</Project>

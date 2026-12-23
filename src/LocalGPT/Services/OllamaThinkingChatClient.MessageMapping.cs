@@ -138,6 +138,12 @@ public sealed partial class OllamaThinkingChatClient
                     message.Role == ChatRole.Tool ? "tool" : "user",
                 Content = message.Text ?? string.Empty
             };
+            if (message.Role == ChatRole.User && message.AdditionalProperties?.TryGetValue("CompanionVision", out var vision) == true && vision is true)
+            {
+                native.Images = message.Contents.OfType<DataContent>()
+                    .Where(image => image.MediaType is "image/png" or "image/jpeg")
+                    .Select(image => Convert.ToBase64String(image.Data.Span)).ToList();
+            }
             foreach (var call in message.Contents.OfType<FunctionCallContent>())
             {
                 var name = ToOllamaToolName(call.Name);

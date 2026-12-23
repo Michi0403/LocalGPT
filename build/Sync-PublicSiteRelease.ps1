@@ -32,6 +32,17 @@ foreach ($name in @('LocalGPT','PublisherStudio')) {
     if ([version]$version -lt [version]$old) { throw "Review possible rollback of $repo." }
     if ($old -ne $version -and !$Update) { throw "$repo catalog advertises $old while GitHub offers $version." }
     if (!$catalog.downloads.Count) { throw "Empty download list for $repo." }
+    if (!$publisher -and [version]$version -ge [version]'9.1.2') {
+        foreach ($rid in 'win-x64','win-x86','win-arm64','linux-x64','linux-arm64','osx-x64','osx-arm64') {
+            $previous = "LocalGPT-WebServer-$old-$rid.zip"
+            if ($previous -cnotin @($catalog.downloads.name)) {
+                if ($old -eq $version) { throw "Missing $previous in the public catalog." }
+                $catalog.downloads += [pscustomobject]@{
+                    name = $previous; label = "Optional WebServer $old · $rid"; bytes = 0; sha256 = ''; mirror = ''
+                }
+            }
+        }
+    }
     foreach ($entry in $catalog.downloads) {
         $assetName = $entry.name.Replace("-$old-", "-$version-")
         $asset = @($release.assets | Where-Object name -CEQ $assetName)

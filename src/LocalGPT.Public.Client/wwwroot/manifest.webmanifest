@@ -1,0 +1,15 @@
+{
+  "id": "/companion/",
+  "name": "LocalGPT Companion",
+  "short_name": "LocalGPT",
+  "description": "Chat with your own LocalGPT hosts, exchange media and schedule work.",
+  "start_url": "/companion/",
+  "scope": "/companion/",
+  "display": "standalone",
+  "theme_color": "#1b1933",
+  "background_color": "#100f22",
+  "icons": [
+    { "src": "android-chrome-192x192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "android-chrome-512x512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

@@ -1,0 +1,145 @@
+@inject CompanionSessions Sessions
+@inject ILogger<CompanionAccess> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+@inject IJSRuntime JS
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment HostEnvironment
+@implements IDisposable
+
+<div class="razor-component-boundary">
+    <DxFormLayout CssClass="razor-component-layout-owner">
+        <DxFormLayoutItem ColSpanMd="12">
+            <Template Context="invitationItem">
+                <div class="onewire-security-card">
+                    <span class="onewire-security-kicker">LOCALGPT COMPANION</span>
+                    <h2>Connect a phone or browser</h2>
+                    <p>Allow one browser tab to list installed local models and save new chats here. Temporary 1-Wire trust signs and encrypts the connection. A remote phone needs a reachable, trusted HTTPS address under Install → Remote endpoint. This does not open a port.</p>
+                    <div class="onewire-security-inline">
+                        <label>Device name <DxTextBox @bind-Text="name" MaxLength="60" BindValueMode="BindValueMode.OnInput" /></label>
+                        <label>Minutes <DxSpinEdit @bind-Value="minutes" MinValue="1" MaxValue="1440" /></label>
+                        <label>Host HTTPS address for QR (optional) <DxTextBox @bind-Text="address" NullText="https://my-mac.local:5443" /></label>
+                    </div>
+                    <DxCheckBox @bind-Checked="media">Accept pictures, videos and WAV notes into the chat workspace</DxCheckBox>
+                    <label>Trusted client website (HTTPS origin only) <DxTextBox @bind-Text="origin" BindValueMode="BindValueMode.OnInput" /></label>
+                    <small>Only approve a website you trust to see your chats. Use its exact address without a trailing slash.</small>
+                    <DxCheckBox @bind-Checked="calendar">Allow calendar proposals and results (each meeting requires separate approval)</DxCheckBox>
+                    <div class="onewire-security-inline">
+                        <label>Host authenticator code <DxTextBox @bind-Text="code" BindValueMode="BindValueMode.OnInput" Password="true" MaxLength="6" /></label>
+                        <DxButton Text="Approve one device" Click="InviteAsync" Enabled="@(!busy && code.Length == 6 && !string.IsNullOrWhiteSpace(name))" />
+                        <DxButton Text="Refresh devices" Click="Refresh" RenderStyle="ButtonRenderStyle.Secondary" />
+                    </div>
+                    <p role="status">@status</p>
+                    @if (ticket.Length != 0)
+                    {
+                        <p>Enter this invitation in Companion within five minutes. Keep it private. Never enter your MFA code on the website.</p>
+                        <code style="overflow-wrap:anywhere;user-select:all">@ticket</code>
+                        <div style="width:min(16rem,100%);background:white" id="companion-invite-qr"></div>
+                    }
+                    @foreach (var device in devices)
+                    {
+                        <div class="onewire-security-inline" @key="device.Id">
+                            <strong>@device.Grant.Device</strong>
+                            <span>@(device.Connected ? "Connected" : "Invitation") · expires @device.Expires.ToLocalTime().ToString("g")
+                                @(device.Grant.Media ? " · media" : "") @(device.Grant.Calendar ? " · calendar" : "")</span>
+                            <DxButton Text="Revoke" Click="@(() => Revoke(device.Id))" RenderStyle="ButtonRenderStyle.Danger" />
+                        </div>
+                    }
+                </div>
+            </Template>
+        </DxFormLayoutItem>
+    </DxFormLayout>
+</div>
+
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private CompanionDevice[] devices = [];
+    private bool media, calendar, busy;
+    private int minutes = 60;
+    private string origin = CompanionSessions.Site;
+    private string name = "", address = "", ticket = "", code = "", status = "", qr = "";
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        try { Refresh(); }
+        catch (Exception ex) { Logger.LogError("Device list failed ({Type}).", ex.GetType().Name); throw; }
+    }
+
+    /// <summary>Reload the active devices and discard the displayed invitation.</summary>
+    private void Refresh()
+    {
+        try { devices = Sessions.Devices(); ticket = qr = ""; }
+        catch (Exception ex) { Logger.LogError("Device refresh failed ({Type}).", ex.GetType().Name); throw; }
+    }
+
+    /// <summary>End one selected device grant without cancelling scheduled work.</summary>
+    /// <param name="id">Host-owned grant identifier.</param>
+    private void Revoke(Guid id)
+    {
+        try { Sessions.Revoke(id); Refresh(); status = "Access revoked. Existing calendar entries remain on this host."; }
+        catch (Exception ex) { Logger.LogError("Device revoke failed ({Type}).", ex.GetType().Name); status = "Refresh to verify revocation."; }
+    }
+
+    /// <summary>Verify host consent and create an optional QR link for the selected website.</summary>
+    /// <returns>Completion of the local device approval.</returns>
+    private async Task InviteAsync()
+    {
+        try
+        {
+            if (busy) return;
+            busy = true;
+            Refresh();
+            var host = address.Trim();
+            if (host.Length != 0 && (!Uri.TryCreate(host, UriKind.Absolute, out var url) || url.Scheme != "https"
+                || url.UserInfo.Length != 0 || url.PathAndQuery != "/" || url.Fragment.Length != 0 || url.IsLoopback))
+            {
+                status = "Use the HTTPS origin of this host without a path, or leave it empty.";
+                return;
+            }
+            if (origin == CompanionSessions.Preview && !HostEnvironment.IsDevelopment())
+            {
+                status = "Use an HTTPS site.";
+                return;
+            }
+            ticket = await Sessions.InviteAsync(new(name.Trim(), media, calendar, minutes), code, lifetime.Token, origin) ?? "";
+            status = ticket.Length == 0 ? "Check your authenticator code and wait a few seconds." : "One invitation created.";
+            devices = Sessions.Devices();
+            if (ticket.Length != 0)
+            {
+                ComponentActivity.RecordInformation(nameof(CompanionAccess), "Invitation", "Temporary device invitation approved.");
+                Notifier.ShowSuccess("OneWireSecurityToasts", "Invitation ready for one device.");
+            }
+            if (ticket.Length != 0 && host.Length != 0)
+                qr = origin + "/companion/#host=" + Uri.EscapeDataString(host) + "&invite=" + ticket;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogError("Device approval failed ({Type}).", ex.GetType().Name);
+            status = "Check your 1-Wire identity before retrying.";
+        }
+        finally { code = ""; busy = false; }
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            if (qr.Length == 0) return;
+            var value = qr;
+            qr = "";
+            await JS.InvokeVoidAsync("localGptOneWireSecurity.renderQr", lifetime.Token, "companion-invite-qr", value, "Connect to LocalGPT Companion");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning("Companion QR unavailable ({Type}). Use manual pairing.", ex.GetType().Name);
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        try { lifetime.Cancel(); lifetime.Dispose(); }
+        catch (Exception ex) { Logger.LogWarning("Companion cleanup failed ({Type}).", ex.GetType().Name); }
+    }
+}

@@ -41,6 +41,14 @@
                     <input type="text" aria-label="Ask @Helper" placeholder="Ask anything or build a model set…" maxlength="560" autocomplete="off" spellcheck="false" />
                     <button type="button" data-send>Ask</button>
                 </div>
+                @if (Drafting)
+                {
+                    <div class="nut-chips">
+                        <button type="button" data-draft>Draft a Council prompt</button>
+                        <button type="button" data-use-draft disabled>Review draft in chat</button>
+                    </div>
+                    <small>Describe the task above. Your selected browser models draft and review a prompt. Only you can send it.</small>
+                }
                 <small role="status" data-runtime>Saved models take turns in this browser. Check generated advice against the guide.</small>
                 <div class="nut-chips">
                     <button type="button" data-speak>Hear reply</button>
@@ -205,6 +213,8 @@
     private string Helper => Website ? "Peanut" : "Taco";
     [Parameter] public IReadOnlyCollection<string>? Mirrored { get; set; }
     [Parameter] public bool Publisher { get; set; }
+    /// <summary>Show local prompt composition in the installable browser client.</summary>
+    [Parameter] public bool Drafting { get; set; }
     [Parameter] public bool Website { get; set; }
     [Parameter] public string Version { get; set; } = "";
 }

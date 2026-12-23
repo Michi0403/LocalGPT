@@ -32,6 +32,10 @@
             <span class="onewire-security-state">@(_status.HasSecret ? "Identity ready" : "Not initialized")</span>
         </Actions>
     </WorkbenchHeader>
+    @if (_status.HasSecret)
+    {
+        <CompanionAccess />
+    }
 
     <LocalGptFormLayoutSurface OwnerType="@typeof(OneWireSecurity)" SectionName="workbench" CanHide="true">
 <div class="onewire-workbench-layout">

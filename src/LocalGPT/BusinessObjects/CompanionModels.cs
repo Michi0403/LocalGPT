@@ -1,0 +1,33 @@
+namespace LocalGPT.BusinessObjects;
+
+/// <summary>Versioned mobile command. Identifiers are meaningful only within one approved session.</summary>
+/// <param name="Id">Unique request identifier retained across an approval check.</param>
+/// <param name="Models">Host-issued model identifiers, never endpoint URLs.</param>
+/// <param name="Prompt">Plain-text message or instructions.</param>
+/// <param name="Conversation">Optional previous chat created in this session.</param>
+/// <param name="Team">Enabled Council key, or empty for a solo activity.</param>
+/// <param name="Title">Calendar title.</param>
+/// <param name="Start">First instant in the browser's selected time zone.</param>
+/// <param name="Repeat">One of the calendar repeat options.</param>
+/// <param name="Transcribe">Request local speech recognition for an attached WAV.</param>
+public sealed record CompanionRequest(Guid Id, string[] Models, string Prompt, Guid? Conversation = null,
+    string Team = "", string Title = "", DateTimeOffset? Start = null, string Repeat = "Once", bool Transcribe = false);
+
+/// <summary>Permissions explicitly selected on the host. A device never supplies this record.</summary>
+/// <param name="Device">Friendly name shown to the approving operator.</param>
+/// <param name="Media">Allow media uploads into the chat workspace.</param>
+/// <param name="Calendar">Allow submission of meeting proposals for separate approval.</param>
+/// <param name="Minutes">Session lifetime after connecting.</param>
+public sealed record CompanionGrant(string Device, bool Media, bool Calendar, int Minutes);
+
+/// <summary>A device session or unused invitation visible to the host operator.</summary>
+/// <param name="Id">Public revocation identifier, distinct from all credentials.</param>
+/// <param name="Grant">Approved scope.</param>
+/// <param name="Expires">Last valid instant.</param>
+/// <param name="Connected">Whether this invitation has been redeemed.</param>
+public sealed record CompanionDevice(Guid Id, CompanionGrant Grant, DateTimeOffset Expires, bool Connected);
+
+/// <summary>One attachment inside the signed and encrypted 1-Wire payload.</summary>
+/// <param name="ContentType">Browser media type, checked against the file signature.</param>
+/// <param name="Bytes">Media data without a client-supplied path.</param>
+public sealed record CompanionMedia(string ContentType, byte[] Bytes);

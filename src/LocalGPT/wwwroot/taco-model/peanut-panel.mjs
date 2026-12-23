@@ -390,10 +390,17 @@ class PeanutGuide extends HTMLElement {
             choose();
             startWorker('peanut',match,file);
         });
-        async function ask(question) {
+        const draft=get('[data-draft]'), useDraft=get('[data-use-draft]');
+        let suggested='';
+        async function ask(question, drafting=false) {
             if(busy || !question || signal.aborted) return;
+            if(useDraft) { useDraft.disabled=true; suggested=''; }
             field.value='';
             line('you',question);
+            if(drafting) {
+                previous=null;
+                question='Rewrite this task as one clear prompt addressed to my LocalGPT Council. State the goal, desired deliverable and how to verify it. Preserve facts. Return only the prompt, do not perform the task. Task: '+question;
+            }
             const current=round=new AbortController();
             stop.disabled=false;
             waiting(true);
@@ -403,7 +410,7 @@ class PeanutGuide extends HTMLElement {
                 const team=participants().filter(m=>!excluded.has(m.sha256));
                 const topic=classify?.(question) ?? 'uncertain';
                 const preferences={...budget.preferences(),platform:platform.value,limit:Number(limit.value),goals:checks.filter(c=>c.checked).map(c=>c.value)};
-                const setup=setupRequest(question,topic,data,preferences,thisGuide.dataset.product==='publisher');
+                const setup=drafting?null:setupRequest(question,topic,data,preferences,thisGuide.dataset.product==='publisher');
                 let delivered,cardElement;
                 const responses=new Map();
                 function deliver(source,card) {
@@ -452,6 +459,10 @@ class PeanutGuide extends HTMLElement {
                 });
                 if(!delivered && setup) deliver('Setup guide',setup.review());
                 const answer=delivered?.text || result.lead?.text;
+                if(drafting && useDraft && answer?.trim()) {
+                    suggested=answer.trim();
+                    useDraft.disabled=false;
+                }
                 previous=answer ? {question,reply:answer.slice(-520)} : null;
                 if(cardElement) {
                     reply=cardElement.querySelector('p') ?? reply;
@@ -474,8 +485,16 @@ class PeanutGuide extends HTMLElement {
             if(event.key==='Enter' && !event.isComposing) { event.preventDefault(); ask(field.value.trim()); }
         });
         on(send,'click',()=>ask(field.value.trim()));
+        if(draft && useDraft) {
+            useDraft.disabled=true;
+            on(draft,'click',()=>ask(field.value.trim(),true));
+            on(useDraft,'click',()=>{
+                if(suggested && !busy) thisGuide.dispatchEvent(new CustomEvent('companion-draft',{detail:suggested,bubbles:true}));
+            });
+        }
         each('[data-ask]').forEach(button=>on(button,'click',()=>ask(button.textContent)));
         on(get('[data-reset]'),'click',()=>{
+            if(useDraft) { suggested=''; useDraft.disabled=true; }
             if(busy) unload('Stopped.');
             previous=null;
             field.value='';

@@ -1199,6 +1199,11 @@ Write-Host "Release host $releaseHost selected runtime(s): $($displayRuntimes -j
 $requiredReleaseArtifacts = @(foreach ($rid in @($runtimes) + @($wslLinuxRuntimes)) {
     Get-RequiredRuntimeArtifactNames -Rid $rid -Version $appVersion
 })
+$communityRuntimes = @()
+if (-not $SkipReleaseBundle) {
+    $communityRuntimes = @((@($runtimes) + @($wslLinuxRuntimes)) | Select-Object -Unique)
+    foreach ($rid in $communityRuntimes) { $requiredReleaseArtifacts += "LocalGPT-WebServer-$appVersion-$rid.zip" }
+}
 $hyperlightPackageRids = @()
 $hyperlightSupportNames = @()
 $hyperlightPackageVersion = ''
@@ -1343,6 +1348,13 @@ try {
     if (-not (Test-Path -LiteralPath $licensePath -PathType Leaf)) { $licensePath = Join-Path $root "LICENSE" }
 
     if (-not $SkipReleaseBundle) {
+        # Optional downloads are separate from all installed desktop payloads and native signing.
+        $webStage = Join-Path $artifacts "staging/$appVersion"
+        New-Item -ItemType Directory -Force -Path $webStage | Out-Null
+        & (Join-Path $root 'build/Publish-CommunityWebServer.ps1') -Runtime $communityRuntimes -Version $appVersion -ReleaseStage $webStage
+        foreach ($rid in $communityRuntimes) {
+            $script:releaseZipPaths.Add((Join-Path $webStage "LocalGPT-WebServer-$appVersion-$rid.zip"))
+        }
         Complete-ReleaseBundle `
             -Version $appVersion `
             -ReleaseZipPaths @($releaseZipPaths) `

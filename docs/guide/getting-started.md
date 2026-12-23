@@ -8,6 +8,24 @@ For a document, open the target publication in PublisherStudio and connect Local
 
 ## Try the companion
 
+### Connect a phone to your own computers
+
+Open [My LocalGPTs](https://localgptbymichi0403.legendarymichi.eu/companion/) in Edge or Safari. You can install it from Edge’s Apps menu or Safari’s Share → Add to Home Screen. Open the installed app online once. Browser storage may be separate from the original tab. The saved computer list contains only names and addresses. Closing the workspace ends access to the session credential on that device.
+
+1. In LocalGPT 9.1.2 or later on the computer, check **Install → Remote endpoint**. A phone needs a reachable HTTPS address and a trusted certificate. Loopback addresses reach only the device running the browser. Keep the listener private to your LAN or VPN.
+2. In **1-Wire Security** on the host choose a device name, duration and permissions. Verify the exact website origin. Enter the authenticator code on the host only. Choose **Approve one device**. Scan the QR or enter the host address and temporary invitation in the browser. Check the address before connecting. Invitations expire in five minutes. Use **Revoke** on the host to end a grant.
+3. Pick one installed local model. Chats are saved on that host. Media permission allows pictures, short videos and WAV notes to enter its upload workspace. Videos are stored for review. A compatible vision model can receive a picture. An installed speech model can transcribe a WAV. Check the receipt. Direct chat has automatic tools disabled.
+4. For a Council, open **Calendar**, choose a team and its members and check the first start in device time. Repeats follow UTC. Approve the exact proposal under **Approvals & team** on the computer, then choose **Check approval and schedule**. Use **Check results** to follow this connection’s meetings. Existing hours, missed starts and results remain under the host’s calendar rules. Never resubmit after an uncertain response without checking the host.
+5. To draft locally, open **Ask Peanut**, select and load an optional browser model such as Qwen, and check the members you want to use. Enter a goal and choose **Draft a Council prompt**. Review and edit the suggestion before sending it yourself. Preparing a draft sends no messages to a computer and grants no model access.
+
+For another computer, repeat the connection steps. Each has separate permissions, messages, drafts and meetings. If the browser denies local network access, check its site permissions and the host’s HTTPS certificate. No private message is relayed through the public website.
+
+The invitation authorizes a temporary 1-Wire peer. The tab keeps its private keys in memory. Commands, media and successful replies use signed, encrypted 1-Wire messages over HTTP on loopback or HTTPS on the network. The host checks expiry and replay protection for every command. This grant does not authorize PublisherStudio operations or general 1-Wire tools. Reloading the tab requires a new invitation. Revoke unused grants on the host. Only pair websites whose code you trust.
+
+### Host the website yourself
+
+The optional **LocalGPT WebServer** archive includes the website and browser client. Choose the server’s operating system and architecture. Install the matching ASP.NET Core 10 runtime, extract the archive to a clean application directory and run `dotnet LocalGPT.Public.dll`. Serve the site at the root of a dedicated HTTPS origin. Set that exact origin in **1-Wire Security** when pairing. Keep private settings outside the web root and deployment ZIP. Desktop setup does not install this server.
+
 Open Taco Gent and select **Armory** or pull the pool noodle. Pick **Overhead pen** and choose **Open Projects**. In a saved project, open **Architecture projector** and select a revision and a requirement. Follow the highlighted links to see which artifacts support it. For hardware plans, use **Open firmware projector** with an exported `wiring-draft.json` or `localgpt-plan.json`.
 
 To keep a browser conversation, save a snapshot and export it before closing the tab. In **Running session tools → Ask browser advisers → TacoLogs**, select the turns you want to share. Review the draft before sending it. Copying a question into a tool request also leaves submission up to you.

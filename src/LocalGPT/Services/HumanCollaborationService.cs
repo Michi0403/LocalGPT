@@ -18,7 +18,8 @@ public sealed partial class HumanCollaborationService : IHumanCollaborationServi
         {
             try
             {
-                return operationKey?.StartsWith("dxai.function.ssh.", StringComparison.OrdinalIgnoreCase) == true ||
+                return string.Equals(operationKey, "companion.schedule", StringComparison.OrdinalIgnoreCase) ||
+                    operationKey?.StartsWith("dxai.function.ssh.", StringComparison.OrdinalIgnoreCase) == true ||
             operationKey?.StartsWith("dxai.function.sftp.", StringComparison.OrdinalIgnoreCase) == true;
             }
             catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
