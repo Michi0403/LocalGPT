@@ -259,7 +259,7 @@ async function checkPicker(page, origin, extra) {
         await selected(second).waitFor({state:'attached'});
         // Saved catalog models are ready on Send without loading weights during navigation.
         await page.locator('#peanut [data-taco-active]').filter({hasText:'loaded on Send'}).waitFor({state:'attached'});
-        assert.ok(await page.locator('#peanut [data-agent-council]').isChecked());
+        assert.equal(await page.locator('#peanut [data-agent-council]').getAttribute('aria-pressed'),'true');
         assert.equal(await page.locator('#peanut').getAttribute('data-agent-ready'),null);
     }
     assert.deepEqual(delivered, [first, second]);

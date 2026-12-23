@@ -17,9 +17,9 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
     const selected = name => get(name).getAttribute('aria-pressed') === 'true';
     const sizing = replySettings(box, signal, () => selected('short'));
     let unregister, pending, turn, revision = 0;
-    for (const name of ['short','memory']) {
+    for (const name of ['short','memory','council']) {
         const key = 'localgpt.gent.' + name;
-        try { get(name).setAttribute('aria-pressed', String(sessionStorage.getItem(key) === 'true')); }
+        try { get(name).setAttribute('aria-pressed', String((sessionStorage.getItem(key) ?? String(name==='council')) === 'true')); }
         catch { /* Use the initial setting when browser storage is disabled. */ }
         get(name).addEventListener('click', () => {
             const value = String(!selected(name));
@@ -55,7 +55,7 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
         const first={name:box.querySelector('[data-taco-active]').textContent,sha256:activeProfile};
         let primary;
         try {
-            const saved=!unregister || get('council')?.checked
+            const saved=!unregister || selected('council')
                 ? catalogEntries(panel.closest('#peanut').querySelectorAll('[data-taco-stored]'),await readLibrary())
                 : [];
             abort.throwIfAborted();
@@ -72,7 +72,7 @@ export function bindGent(panel, send, stop, speak, signal, reset) {
             abort.throwIfAborted();
             const setup=setupRequest(text,topic,data);
             const team=unregister ? [first,...saved.filter(m=>m.sha256!==first.sha256 && m.name!==first.name)]
-                : get('council')?.checked ? saved : saved.slice(0,1);
+                : selected('council') ? saved : saved.slice(0,1);
             if(!team.length) {
                 status.textContent='No saved model found. Refresh the browser library and try again.';
                 return;
