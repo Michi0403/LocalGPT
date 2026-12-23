@@ -12,6 +12,7 @@ public partial class App
     private DotNetObjectReference<App>? self;
     private ElementReference surface, fileInput, preview;
     private string name = "", address = "", invitation = "", notice = "", draft = "", match = "";
+    private string browserAccess = "";
     private bool connecting, planning, previewDirty, showReply;
     private bool locked => connecting || active?.Recording == true;
 
@@ -59,7 +60,7 @@ public partial class App
             active = host;
             address = host?.Host.Address ?? "";
             name = host?.Host.Name ?? "";
-            invitation = notice = "";
+            invitation = notice = browserAccess = "";
             planning = false;
             showReply = host?.Messages.Count > 0;
             previewDirty = true;
@@ -106,17 +107,44 @@ public partial class App
         catch (Exception ex) when (ex is not OperationCanceledException) { Logger.LogError("Save failed ({Type}).", ex.GetType().Name); throw; }
     }
 
-    /// <summary>Show the public-key match code for the exact tab and computer pending host review.</summary>
-    /// <param name="host">Selected computer origin.</param>
-    /// <param name="reference">First twelve hexadecimal digits of this tab's public-key fingerprint.</param>
+    /// <summary>Fill the new-computer form from a dropped or pasted origin without saving or contacting the host.</summary>
+    /// <param name="origin">Normalized address without credentials, path or invitation. Empty for an unsafe link.</param>
     [JSInvokable]
-    public void CompareBrowser(string host, string reference)
+    public void OfferAddress(string origin)
     {
         try
         {
-            if (!connecting || active?.Host.Address != host || reference.Length != 12 || !reference.All(char.IsAsciiHexDigit)) return;
+            if (locked || active != null) return;
+            invitation = browserAccess = "";
+            address = origin;
+            notice = origin.Length == 0
+                ? "Use a single HTTPS LocalGPT link. HTTP is available only on this computer."
+                : "Only the computer address was kept. Check it before requesting pairing.";
+            StateHasChanged();
+        }
+        catch (Exception ex) { Logger.LogError("Address review failed ({Type}).", ex.GetType().Name); throw; }
+    }
+
+    /// <summary>Show the current tab's fingerprint without claiming the host received a blocked request.</summary>
+    /// <param name="host">Selected computer origin.</param>
+    /// <param name="reference">First twelve hexadecimal digits of this tab's public-key fingerprint.</param>
+    /// <param name="access">Browser permission state, independent of host approval.</param>
+    [JSInvokable]
+    public void CompareBrowser(string host, string reference, string access)
+    {
+        try
+        {
+            if (!connecting || active?.Host.Address != host || reference.Length != 12 || !reference.All(char.IsAsciiHexDigit) ||
+                (match.Length > 0 && match != reference)) return;
             match = reference;
-            active.Status = "Waiting for 1-Wire approval on " + active.Host.Name + "…";
+            browserAccess = access;
+            active.Status = access switch
+            {
+                "denied" => "Browser access blocked. Open the permission help on this page.",
+                "prompt" => "Look below the address bar for Allow / Zulassen. If there is no prompt, check 1-Wire Security.",
+                "granted" => "Browser access allowed. Check 1-Wire Security on " + active.Host.Name + ".",
+                _ => "Check for a browser permission prompt, then open 1-Wire Security on " + active.Host.Name + "."
+            };
             StateHasChanged();
         }
         catch (Exception ex) { Logger.LogWarning("Pairing display failed ({Type}).", ex.GetType().Name); throw; }
@@ -130,6 +158,7 @@ public partial class App
         try
         {
             if (connecting) return;
+            browserAccess = "";
             connecting = true;
             if (!await RememberAsync() || active == null) return;
             var target = active;

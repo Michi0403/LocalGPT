@@ -44,14 +44,26 @@
                         <DxFormLayoutItem ColSpanMd="12">
                             <Template Context="connectionFields">
                                 <label>Name for this computer <DxTextBox @bind-Text="name" MaxLength="60" Enabled="@(active == null && !connecting)" NullText="Studio Mac" BindValueMode="BindValueMode.OnInput" /></label>
-                                <label>LocalGPT address <DxTextBox @bind-Text="address" NullText="https://studio.local:5443" Enabled="@(active == null && !connecting)" BindValueMode="BindValueMode.OnInput" /></label>
+                                <label class="host-address" data-host-drop="@(active == null && !connecting ? "available" : null)">
+                                    LocalGPT address
+                                    <DxTextBox @bind-Text="address" NullText="https://studio.local:5443" Enabled="@(active == null && !connecting)" BindValueMode="BindValueMode.OnInput" />
+                                    @if (active == null && !connecting)
+                                    {
+                                        <span class="drop-tip">
+                                            <svg viewBox="0 0 28 28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                <path d="M14 3v14m-5-5 5 5 5-5M4 16v5a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-5"/>
+                                            </svg>
+                                            Drop a LocalGPT tab link here or paste it into the field. Review the computer address before pairing.
+                                        </span>
+                                    }
+                                </label>
                             </Template>
                         </DxFormLayoutItem>
                     </DxFormLayout>
                     @if (connecting)
                     {
                         <div class="match" role="status">
-                            <span class="overline">@(match.Length == 0 ? "CONNECTING" : "MATCH ON THE COMPUTER")</span>
+                            <span class="overline">@(match.Length == 0 ? "CONNECTING" : "THIS TAB’S MATCH CODE")</span>
                             @if (match.Length > 0) { <strong>@match</strong> }
                             @if (active != null)
                             {
@@ -88,11 +100,12 @@
                             <path d="M268 42h51m-51 9h30m-30 9h39"/>
                         </svg>
                     </div>
-                    <h2>Approve on your computer</h2>
+                    <PairingGuide Access="@browserAccess" />
                     <ol>
-                        <li><strong>Send the request</strong><small>Use HTTPS on a phone. Localhost works only on the same computer.</small></li>
-                        <li><strong>Compare the match code</strong><small>In LocalGPT 9.1.2, open 1-Wire Security and choose Review request. Check the website and all 12 characters.</small></li>
-                        <li><strong>Choose access and approve</strong><small>Enter MFA only in LocalGPT. This tab will load your installed models automatically.</small></li>
+                        <li><strong>Request pairing</strong><small>Use HTTPS on a phone. Localhost works only on the same computer. Keep this tab open.</small></li>
+                        <li><strong>Allow device access if asked</strong><small>Check the site name in the browser prompt. If you trust it, choose Allow or Zulassen so the request can reach LocalGPT.</small></li>
+                        <li><strong>Compare all 12 characters</strong><small>Open 1-Wire Security on the host. Choose Review request and check both the website and the match code.</small></li>
+                        <li><strong>Approve in LocalGPT</strong><small>Choose the access you need. Enter MFA only in LocalGPT and select Approve browser. Your models will appear here.</small></li>
                     </ol>
                 </section>
             </div>

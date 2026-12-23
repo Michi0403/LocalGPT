@@ -38,7 +38,30 @@ header .tools button{font-size:1.1rem}
 .desk .pair-help{
     background:radial-gradient(ellipse at top right,var(--glow),transparent 65%),linear-gradient(145deg,var(--soft),var(--aura))}
 .link-art{color:var(--lilac);text-align:center}
-.link-art svg{vertical-align:middle;width:min(100%,32rem);max-height:19dvh;filter:drop-shadow(0 0 .7rem var(--glow))}
+.link-art svg{vertical-align:middle;width:min(100%,24rem);max-height:10dvh;filter:drop-shadow(0 0 .7rem var(--glow))}
+.desk .drop-tip{display:flex;align-items:center;gap:.8rem;border:1px dashed var(--line);border-radius:.95rem;
+    padding:.9rem;color:var(--muted);font-size:.92em;line-height:1.55;cursor:text}
+.drop-tip svg{flex:none;width:1.8rem;color:var(--mint)}
+.host-address.receiving .drop-tip,.host-address:focus-within .drop-tip{
+    border-color:var(--mint);background:var(--soft);color:var(--ink)}
+.desk .access-guide{display:grid;gap:.8rem;min-width:0}
+.access-guide summary{color:var(--blue);font-weight:700;cursor:pointer}
+.desk .access-guide details p{margin-top:.65rem;line-height:1.5}
+.access-guide[data-access=denied] summary{color:var(--ink)}
+.permission-example{display:grid;gap:.7rem;padding:.7rem;border:1px solid var(--line);border-radius:1rem;
+    background:var(--soft);box-shadow:inset 0 1px 0 #ffffff12;pointer-events:none}
+.example-bar{display:flex;align-items:center;gap:.6rem;padding:.45rem .7rem;background:var(--solid);
+    color:var(--ink);border-radius:1.5rem;font-size:.86em}
+.example-bar svg{width:1.35rem;flex:none;color:var(--mint)}
+.example-bar small{margin-left:auto}
+.example-popover{position:relative;display:flex;align-items:center;justify-content:flex-end;gap:.75rem;
+    flex-wrap:wrap;width:min(100%,24rem);box-sizing:border-box;padding:.8rem 1rem;border-radius:.9rem;
+    color:var(--ink);background:var(--solid);box-shadow:0 .35rem 1.3rem #0e05201c;font-size:.9em}
+.example-popover::before{content:"";position:absolute;left:1rem;top:-.4rem;width:.8rem;height:.8rem;
+    background:var(--solid);transform:rotate(45deg)}
+.example-popover strong{width:100%}
+.example-popover b{border-radius:2rem;padding:.4rem .8rem;background:var(--mint);color:var(--bg)}
+.access-guide[data-access=prompt] .example-popover{outline:2px solid var(--mint);box-shadow:0 0 1rem var(--glow)}
 .link-art .wire{stroke:var(--mint);stroke-dasharray:3 8}
 @media(prefers-reduced-motion:no-preference){
     html[data-effects=on] .wire{animation:transmit 1.5s linear infinite}

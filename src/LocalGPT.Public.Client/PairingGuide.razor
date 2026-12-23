@@ -1,0 +1,27 @@
+@* The example is illustrative. Only the browser can display or change a site permission. *@
+<div class="access-guide" data-access="@Access">
+    <h2>Two permissions, one connection</h2>
+    <p>Your browser controls access to the computer. LocalGPT decides what this tab can do.</p>
+    <div class="permission-example" aria-hidden="true">
+        <div class="example-bar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/>
+            </svg>
+            <span>My LocalGPTs</span><small>Example</small>
+        </div>
+        <div class="example-popover">
+            <strong>Access apps on this device?</strong>
+            <span>Block</span><b>Allow · Zulassen</b>
+        </div>
+    </div>
+    <details open="@(Access == "denied")">
+        <summary>Missing or blocked prompt?</summary>
+        <p>In Edge or Chrome, select the site icon just left of the address. Open site permissions and look for access to apps on this device or the local network. If you blocked it, reset that permission for this site and reload. On a Mac, check the browser’s local network permission in System Settings if prompted.</p>
+        <p>Choose Request pairing again if the five-minute request expired. Only compare the current code.</p>
+    </details>
+</div>
+
+@code {
+    /// <summary>Browser-reported access for the current host. A denied permission expands the recovery steps.</summary>
+    [Parameter] public string Access { get; set; } = "";
+}

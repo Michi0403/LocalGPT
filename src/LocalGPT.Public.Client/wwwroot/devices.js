@@ -14,6 +14,43 @@ export function normalize(value) {
         return url.origin;
     } catch {return '';}
 }
+// A tab drag can contain a private chat path, query or invitation fragment. Only pass the origin to Blazor.
+function originFromLink(text) {
+    try {
+        const value=text.trim();
+        if(!/^https?:\/\/[^/\\?#\s@]+(?:[/?#]|$)/i.test(value)||/[\r\n\\]/.test(value))return '';
+        const url=new URL(value);
+        return url.username||url.password?'':normalize(url.origin);
+    } catch {return '';}
+}
+function acceptHostLink(event) {
+    const zone=event.target?.closest?.('[data-host-drop="available"]');
+    if(!zone)return;
+    event.preventDefault();
+    if(event.type==='dragover') {
+        event.dataTransfer.dropEffect='copy';
+        zone.classList.add('receiving');
+        return;
+    }
+    zone.classList.remove('receiving');
+    if(event.type==='dragleave')return;
+    const data=event.clipboardData||event.dataTransfer;
+    const uri=data?.getData('text/uri-list')?.split(/\r?\n/).filter(s=>s&&!s.startsWith('#')).join('\n');
+    const origin=originFromLink(uri||data?.getData('text/plain')||'');
+    owner?.invokeMethodAsync('OfferAddress',origin).catch(()=>console.warn('Could not review the host address.'));
+}
+const linkEvents=['dragover','dragleave','drop','paste'];
+
+// Permissions API support varies. An unknown state must never prevent an explicit request.
+async function browserPermission(address) {
+    if(!navigator.permissions?.query)return null;
+    const local=['127.0.0.1','localhost','[::1]'].includes(new URL(address).hostname);
+    for(const name of [local?'loopback-network':'local-network','local-network-access']) {
+        try {return await navigator.permissions.query({name});}
+        catch { /* Older browsers use one permission or no query at all. */ }
+    }
+    return null;
+}
 export function init(dotnet) {
     owner=dotnet;
     let hosts=[];
@@ -26,6 +63,7 @@ export function init(dotnet) {
     } catch { /* Storage is optional. */ }
     const qr=window.takeInvitation?.()||{};
     document.addEventListener('companion-draft',suggest);
+    for(const type of linkEvents)document.addEventListener(type,acceptHostLink,true);
     return {hosts,address:normalize(qr.address),invitation:/^[A-F0-9]{32}$/.test(qr.invitation)?qr.invitation:''};
 }
 function suggest(event) {
@@ -48,13 +86,23 @@ export async function exchange(address,action,request,invitation) {
     const controller=new AbortController();
     operations.set(address,controller);
     const deadline=setTimeout(()=>controller.abort(),initiating?305000:action==='chat'?240000:60000);
+    let permission,reportAccess;
     try {
         const local=pairing?await wire.begin(credential):null;
         const frame=pairing?local.ticket:await wire.command(session,action,request,action==='chat'?media.get(address)?.file:null);
         const body=JSON.stringify(frame);
         const headers={'Content-Type':'application/json'};
         if(!initiating)headers.Authorization=(pairing?'Bearer ':'OneWire ')+credential;
-        if(initiating)await owner.invokeMethodAsync('CompareBrowser',address,local.ticket.Fingerprint.slice(0,12));
+        if(initiating) {
+            permission=await browserPermission(address);
+            reportAccess=()=>{
+                if(operations.get(address)!==controller||controller.signal.aborted)return;
+                return owner?.invokeMethodAsync('CompareBrowser',address,local.ticket.Fingerprint.slice(0,12),
+                    permission?.state||'unknown').catch(()=>console.warn('Could not show browser permission status.'));
+            };
+            permission?.addEventListener('change',reportAccess);
+            await reportAccess();
+        }
         const response=await fetch(address+'/api/companion/v1/'+action,{
             method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',
             headers,signal:controller.signal,body
@@ -76,10 +124,14 @@ export async function exchange(address,action,request,invitation) {
         if(action==='leave') forget(address);
         return result;
     } catch {
-        if(initiating)return {error:controller.signal.aborted?'Pairing stopped. No connection established.':
+        if(initiating && permission?.state==='denied')return {error:'Browser access blocked. Open “Missing or blocked prompt?” and check site permissions.'};
+        if(initiating)return {error:controller.signal.aborted?'Pairing stopped or expired. Check browser access and request a new code.':
             'No pairing response. Check LocalGPT 9.1.2, the host address, browser network permission and HTTPS. For a self-hosted site, try a manual invitation.'};
         return {error:'No confirmed reply. Check the host, HTTPS certificate and local network access. Check LocalGPT before repeating work.'};
-    } finally {clearTimeout(deadline);operations.delete(address);}
+    } finally {
+        permission?.removeEventListener('change',reportAccess);
+        clearTimeout(deadline);operations.delete(address);
+    }
 }
 export function showReply(surface) {
     const thread=surface?.querySelector('.thread');
@@ -141,6 +193,7 @@ export function focusHelper(){
 }
 export async function closeAll() {
     document.removeEventListener('companion-draft',suggest);
+    for(const type of linkEvents)document.removeEventListener(type,acceptHostLink,true);
     for(const device of [...operations.keys(),...sessions.keys(),...media.keys()])forget(device);
     if(recording)await microphone.dispose(recording.capture);
     recording=null;owner=null;
