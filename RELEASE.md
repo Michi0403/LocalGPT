@@ -1,10 +1,16 @@
-# LocalGPT 9.1.2 · Clueless Coati
+# LocalGPT 9.1.3 · Distracted Dugong
 
-**In development.** [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.1.2.md)
+**In development.** [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.1.3.md)
+
+The Debian launcher must start LocalGPT and preserve execute permissions on the application and its helpers.
+
+## LocalGPT 9.1.2 · Clueless Coati
+
+[Local build notes](maintenance/changelogs/CHANGELOG-v9.1.2.md). Withhold both 9.1.2 Debian packages. Their launcher selects the Hyperlight helper and LocalGPT lacks execute permission. Use the matching Linux TAR archive.
 
 ### Public site handoff
 
-LocalGPT.Public 1.7.2 is in development alongside LocalGPT 9.1.2. Check the shared setup guide in both Peanut and Taco before deployment.
+LocalGPT.Public 1.7.2 accompanies LocalGPT 9.1.2. Check the shared setup guide in both Peanut and Taco before deployment.
 
 Starting with 9.1.2 the final bundle also includes one optional `LocalGPT-WebServer-<version>-<rid>.zip` per selected runtime. Upload these alongside the app packages and checksums. They require the ASP.NET Core 10 runtime. They include the compiled browser client and the public catalog available at build time. They exclude the operator configuration, credentials and download cache. Desktop installers remain independent. Run `pwsh -File build/Publish-CommunityWebServer.ps1 -Runtime osx-arm64` to validate a Mac webserver publish without creating release archives.
 
