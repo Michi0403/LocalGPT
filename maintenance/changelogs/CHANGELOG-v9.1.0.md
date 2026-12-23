@@ -8,3 +8,4 @@
 - Reject echoed source hashes and build evidence as file repair instructions. A formatting retry uses the existing Council repair allowance and never repeats a write.
 - Verify that EF reports no pending migrations before continuing to reconciliation or seeding. Legacy adoption remains limited to explicit signatures.
 - Check both public catalogs and Peanut availability as part of the website release handoff.
+- Prepare the shared browser model picker and setup council for Taco and LocalGPT.Public 1.6.9.

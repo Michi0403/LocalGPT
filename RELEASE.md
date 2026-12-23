@@ -4,6 +4,8 @@
 
 ### Public site handoff
 
+LocalGPT.Public 1.6.9 is in development alongside LocalGPT 9.1.0. Check the shared setup guide in both Peanut and Taco before deployment.
+
 During every GitHub upload, run `pwsh -File build/Sync-PublicSiteRelease.ps1`. Confirm that the public catalogs still match both stable releases while new assets are in draft. Do not copy draft links into the public site.
 
 After publication run the same command with `-Product LocalGPT -Update -Codename "..." -Announcement "..." -Change "..."` using the reviewed release copy. Use `-Product PublisherStudio` for the partner application. Review and commit the catalog changes. Build and verify the shared site with its existing project and package tool. Deploy it to the active LocalGPT subdomain with the operator settings, download mirrors and existing gallery preserved. Run `pwsh -File build/Sync-PublicSiteRelease.ps1 -VerifyLive` and verify Peanut setup before marking the release complete.
