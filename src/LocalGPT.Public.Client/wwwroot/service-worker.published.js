@@ -17,6 +17,9 @@ self.addEventListener('install', event=>event.waitUntil((async()=>{
     const entries=[...files];
     for(let i=0;i<entries.length;i+=12)
         await cache.addAll(entries.slice(i,i+12).map(([url,integrity])=>new Request(url,{integrity,cache:'reload',credentials:'omit',redirect:'error'})));
+    // Older tabs can remain open for days. Only promote a complete cache. Existing pages
+    // keep their running WASM instance and their tab-scoped 1-Wire credentials.
+    await self.skipWaiting();
 })()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
     for(const key of await caches.keys()) if(key.startsWith(prefix) && key!==cacheName) await caches.delete(key);
