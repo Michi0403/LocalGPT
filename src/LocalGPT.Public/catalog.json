@@ -3,6 +3,11 @@
   "news": [
     {
       "date": "2026-12-24",
+      "title": "LocalGPT 9.1.4 · Reluctant Redshank",
+      "text": "Connect a phone or another computer with a verified public LAN certificate. Use the certificate QR or share the public file from 1-Wire Security."
+    },
+    {
+      "date": "2026-12-24",
       "title": "LocalGPT 9.1.3 · Irrelevant Zebra",
       "text": "Pair a phone from 1-Wire Security → Browser pairing. Scan the QR code, check the host’s HTTPS address and choose what the browser can access. Ubuntu and Debian installers are available again."
     },
@@ -83,6 +88,11 @@
     }
   ],
   "changes": [
+    {
+      "version": "9.1.4",
+      "codename": "Reluctant Redshank",
+      "text": "Browser pairing offers separate QR codes for the public certificate and the client. Check the SHA-256 fingerprint on the host. For MFA on the same phone, choose Invite a device manually on the host first."
+    },
     {
       "version": "9.1.3",
       "codename": "Irrelevant Zebra",
@@ -178,150 +188,150 @@
   "downloads": [
     {
       "name": "setupwinx64.zip",
-      "label": "Windows setup · x64 · 9.1.3",
-      "bytes": 33379448,
-      "sha256": "e26c0e2472ba5e5297104a23ba13b5ceb32ab997d27218df74d5d0c016a3c3bb",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.3/setupwinx64.zip"
+      "label": "Windows setup · x64 · 9.1.4",
+      "bytes": 33379339,
+      "sha256": "15c298f9025611638dc3e79b3a7bdb1a2b72321d1a0942215537b37e3429b20d",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.4/setupwinx64.zip"
     },
     {
       "name": "setupwinarm64.zip",
-      "label": "Windows setup · ARM64 · 9.1.3",
-      "bytes": 31855138,
-      "sha256": "beaa0237f79746efd29d4d0ee0bd3cf4d64033b64af7bb90ca287732a07b4dc9",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.3/setupwinarm64.zip"
+      "label": "Windows setup · ARM64 · 9.1.4",
+      "bytes": 31855106,
+      "sha256": "99ed3e8a1abdb73800415fe9e4dcdc177cd5281b9becdc36d93bf1f99f4ef891",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.4/setupwinarm64.zip"
     },
     {
       "name": "setupwinx86.zip",
-      "label": "Windows setup · x86 · 9.1.3",
-      "bytes": 31086328,
-      "sha256": "0f2f370a4420d83ba286ba3a0973c7146cd859064e7ef587bc0f33f6adb7917a",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.3/setupwinx86.zip"
+      "label": "Windows setup · x86 · 9.1.4",
+      "bytes": 31086253,
+      "sha256": "93c1b85b5c3264e56e5e9a4d090194f5ddb38b74e79ddd8f35469ee6cf200f7a",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.4/setupwinx86.zip"
     },
     {
       "name": "winx64.zip",
-      "label": "Windows app · x64 · 9.1.3",
-      "bytes": 568602944,
-      "sha256": "e76deca7f2cd702cb5a3fef5f9e7744a8b75e10ec8a6c964e300dcc90a8d1f7b",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.3/winx64.zip"
+      "label": "Windows app · x64 · 9.1.4",
+      "bytes": 568845522,
+      "sha256": "83c384e199227575836bb07e9e85f0e012f8672d2b3016bd600794ad4e105f9d",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.4/winx64.zip"
     },
     {
       "name": "winarm64.zip",
-      "label": "Windows app · ARM64 · 9.1.3",
-      "bytes": 559328940,
-      "sha256": "2103106f6d1d30ac3c6dc6dea35906a0e08a23ef921c2ccdcafba3746eec6d04",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.3/winarm64.zip"
+      "label": "Windows app · ARM64 · 9.1.4",
+      "bytes": 559571624,
+      "sha256": "919dacefefdb1cf2063ffbaf180f4e7382f217b3202877bc5e350a68499d362a",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.4/winarm64.zip"
     },
     {
       "name": "winx86.zip",
-      "label": "Windows app · x86 · 9.1.3",
-      "bytes": 309242362,
-      "sha256": "6238c69edda04b0a24e23551ec05d83c4c19435d9a7b1a84def4079a84388e75",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.3/winx86.zip"
+      "label": "Windows app · x86 · 9.1.4",
+      "bytes": 309485123,
+      "sha256": "d440aab5715987567c9d491d149164562732f426361d9422465dca149a1eadd9",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.4/winx86.zip"
     },
     {
-      "name": "LocalGPT-9.1.3-osx-arm64-full.pkg",
-      "label": "macOS · Apple silicon · 9.1.3",
-      "bytes": 543966182,
-      "sha256": "033ed6ced7d64005fe974707b84c1abd929e6e6f8d70d49ddff0d142363af16e",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.3/LocalGPT-9.1.3-osx-arm64-full.pkg"
+      "name": "LocalGPT-9.1.4-osx-arm64-full.pkg",
+      "label": "macOS · Apple silicon · 9.1.4",
+      "bytes": 544224005,
+      "sha256": "af0e3c026b5c8d01d6c2e28b2ab9bf3ddce42ae55dd1f63d67dad40f3cd6e1c2",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.4/LocalGPT-9.1.4-osx-arm64-full.pkg"
     },
     {
-      "name": "LocalGPT-9.1.3-osx-x64-full.pkg",
-      "label": "macOS · Intel · 9.1.3",
-      "bytes": 304212629,
-      "sha256": "51928b7542e385c7e17ad201b72d1e1a3b57d09cea603a5526937e1b5f0bf850",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.3/LocalGPT-9.1.3-osx-x64-full.pkg"
+      "name": "LocalGPT-9.1.4-osx-x64-full.pkg",
+      "label": "macOS · Intel · 9.1.4",
+      "bytes": 304441137,
+      "sha256": "da8d3d8864e3705698a99384a16b6ab617fb9bbc627ee027484634bff8f24216",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.4/LocalGPT-9.1.4-osx-x64-full.pkg"
     },
     {
-      "name": "LocalGPT-9.1.3-linux-x64-full.deb",
-      "label": "Ubuntu / Debian · x64 · 9.1.3",
-      "bytes": 550081366,
-      "sha256": "5767c8aceffeb1b41789ca891af1d8c3fb175142fe536b76977d5dc8bb1aa8d8",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.3/LocalGPT-9.1.3-linux-x64-full.deb"
+      "name": "LocalGPT-9.1.4-linux-x64-full.deb",
+      "label": "Ubuntu / Debian · x64 · 9.1.4",
+      "bytes": 550351036,
+      "sha256": "1ff732b20eb21c6c86ce00562725d844d318af2e671dfac5dc165c9e48af3cf1",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.4/LocalGPT-9.1.4-linux-x64-full.deb"
     },
     {
-      "name": "LocalGPT-9.1.3-linux-arm64-full.deb",
-      "label": "Ubuntu / Debian · ARM64 · 9.1.3",
-      "bytes": 540969734,
-      "sha256": "2533ce7862b079f4861c24d5ed74bbdcf48875a674c66e710b5aea51267e8e1f",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.3/LocalGPT-9.1.3-linux-arm64-full.deb"
+      "name": "LocalGPT-9.1.4-linux-arm64-full.deb",
+      "label": "Ubuntu / Debian · ARM64 · 9.1.4",
+      "bytes": 541173340,
+      "sha256": "d31b70b3a46f93e1086e60af361171caace3ad559861f5f0ecf60ba48f48230f",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.4/LocalGPT-9.1.4-linux-arm64-full.deb"
     },
     {
-      "name": "LocalGPT-9.1.3-linux-x64-full.tar.gz",
-      "label": "Linux TAR · x64 · 9.1.3",
-      "bytes": 550080342,
-      "sha256": "4cebb62d121659a61be9fe3e2d77deb88cf827a3b72e794ef0b284423142b7b6",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.3/LocalGPT-9.1.3-linux-x64-full.tar.gz"
+      "name": "LocalGPT-9.1.4-linux-x64-full.tar.gz",
+      "label": "Linux TAR · x64 · 9.1.4",
+      "bytes": 550350240,
+      "sha256": "b630a4d15bfda66ca6e78d35243e376b3503ecc6ceff52eca72c6c23d737fbc3",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.4/LocalGPT-9.1.4-linux-x64-full.tar.gz"
     },
     {
-      "name": "LocalGPT-9.1.3-linux-arm64-full.tar.gz",
-      "label": "Linux TAR · ARM64 · 9.1.3",
-      "bytes": 540960358,
-      "sha256": "2814587b1a3135ab5c72d05a830d63b42c764320c4591505401479465f6509ad",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.3/LocalGPT-9.1.3-linux-arm64-full.tar.gz"
+      "name": "LocalGPT-9.1.4-linux-arm64-full.tar.gz",
+      "label": "Linux TAR · ARM64 · 9.1.4",
+      "bytes": 541176497,
+      "sha256": "a4bc751b91b0f0042dca3c0a2f0729e339c8082c96ad548768ceaa724fedb247",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.4/LocalGPT-9.1.4-linux-arm64-full.tar.gz"
     },
     {
-      "name": "LocalGPT-9.1.3-osx-arm64-full.dmg",
-      "label": "macOS DMG · Apple silicon · 9.1.3",
-      "bytes": 593168660,
-      "sha256": "a53e094a7d88cdb559594e14f6c81101680c053e2cdd2a9f67e27808f8d4a2bc",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.3/LocalGPT-9.1.3-osx-arm64-full.dmg"
+      "name": "LocalGPT-9.1.4-osx-arm64-full.dmg",
+      "label": "macOS DMG · Apple silicon · 9.1.4",
+      "bytes": 597994844,
+      "sha256": "1b82f200293543a3a588072a10f067355a957b7639f851dd8eacf764a7fd68f8",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.4/LocalGPT-9.1.4-osx-arm64-full.dmg"
     },
     {
-      "name": "LocalGPT-9.1.3-osx-x64-full.dmg",
-      "label": "macOS DMG · Intel · 9.1.3",
-      "bytes": 353172371,
-      "sha256": "78dee33401cd50dc8a1457d07e71fe9b15c0d2a860da7d99b896514f44e3b231",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.3/LocalGPT-9.1.3-osx-x64-full.dmg"
+      "name": "LocalGPT-9.1.4-osx-x64-full.dmg",
+      "label": "macOS DMG · Intel · 9.1.4",
+      "bytes": 360555666,
+      "sha256": "93751641c22bf307004268aae0c98c0000892121f3177c98eb1a6ddfb3b02fed",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.4/LocalGPT-9.1.4-osx-x64-full.dmg"
     },
     {
-      "name": "LocalGPT-WebServer-9.1.3-win-x64.zip",
-      "label": "Optional WebServer 9.1.3 · win-x64",
-      "bytes": 155143455,
-      "sha256": "afeebb371d7eba4d710a00a0c969502af8fc49517778e59ffc94cdf13331425c",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.3/LocalGPT-WebServer-9.1.3-win-x64.zip"
+      "name": "LocalGPT-WebServer-9.1.4-win-x64.zip",
+      "label": "Optional WebServer 9.1.4 · win-x64",
+      "bytes": 155175502,
+      "sha256": "694938e12dd78a654033b57f41df6f4035b1048ce1e6923edda5767b72c7a758",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.4/LocalGPT-WebServer-9.1.4-win-x64.zip"
     },
     {
-      "name": "LocalGPT-WebServer-9.1.3-win-x86.zip",
-      "label": "Optional WebServer 9.1.3 · win-x86",
-      "bytes": 155143555,
-      "sha256": "9d315bd30ea1c99c8d9efe4953ea0b2162aa8798d44e910ac4beb2f7ad64f929",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.3/LocalGPT-WebServer-9.1.3-win-x86.zip"
+      "name": "LocalGPT-WebServer-9.1.4-win-x86.zip",
+      "label": "Optional WebServer 9.1.4 · win-x86",
+      "bytes": 155175546,
+      "sha256": "03d6495a93bc156a243f5a011f2ad0f159ac9e4d66e356e55ea56ca89aba2c17",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.4/LocalGPT-WebServer-9.1.4-win-x86.zip"
     },
     {
-      "name": "LocalGPT-WebServer-9.1.3-win-arm64.zip",
-      "label": "Optional WebServer 9.1.3 · win-arm64",
-      "bytes": 155143464,
-      "sha256": "120883fae5fde56a665e2032d9e13c052c93bbc2fa0f290e93e076d815a230bb",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.3/LocalGPT-WebServer-9.1.3-win-arm64.zip"
+      "name": "LocalGPT-WebServer-9.1.4-win-arm64.zip",
+      "label": "Optional WebServer 9.1.4 · win-arm64",
+      "bytes": 155175477,
+      "sha256": "956fc85be549277c644e3369a771e2d0174d801b2535397873e093c2eaff7a89",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.4/LocalGPT-WebServer-9.1.4-win-arm64.zip"
     },
     {
-      "name": "LocalGPT-WebServer-9.1.3-linux-x64.zip",
-      "label": "Optional WebServer 9.1.3 · linux-x64",
-      "bytes": 155121846,
-      "sha256": "f179ab4f2235f58d843e82ead54008d1afb07939a9ce7b92fe34eb845ae82bac",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.3/LocalGPT-WebServer-9.1.3-linux-x64.zip"
+      "name": "LocalGPT-WebServer-9.1.4-linux-x64.zip",
+      "label": "Optional WebServer 9.1.4 · linux-x64",
+      "bytes": 155153891,
+      "sha256": "975e5cab61b7a0f93e71fcf5688fbdefe1e871e2d31079a9924b986ee0ec5558",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.4/LocalGPT-WebServer-9.1.4-linux-x64.zip"
     },
     {
-      "name": "LocalGPT-WebServer-9.1.3-linux-arm64.zip",
-      "label": "Optional WebServer 9.1.3 · linux-arm64",
-      "bytes": 155121897,
-      "sha256": "0e77a52e9128067a6e8f67823c9422acce43a5ae4bf388952532a330034a63db",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.3/LocalGPT-WebServer-9.1.3-linux-arm64.zip"
+      "name": "LocalGPT-WebServer-9.1.4-linux-arm64.zip",
+      "label": "Optional WebServer 9.1.4 · linux-arm64",
+      "bytes": 155153902,
+      "sha256": "c6e5caa4680e92f7c6c92d6e090011ae70f54a3d52ca46a42ba522fbab6ff5cc",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.4/LocalGPT-WebServer-9.1.4-linux-arm64.zip"
     },
     {
-      "name": "LocalGPT-WebServer-9.1.3-osx-x64.zip",
-      "label": "Optional WebServer 9.1.3 · osx-x64",
-      "bytes": 155121894,
-      "sha256": "7583c56ce0bab22e56e4f50f11d7047e483cb1cba3854d4258ee4ecee24b8854",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.3/LocalGPT-WebServer-9.1.3-osx-x64.zip"
+      "name": "LocalGPT-WebServer-9.1.4-osx-x64.zip",
+      "label": "Optional WebServer 9.1.4 · osx-x64",
+      "bytes": 155153897,
+      "sha256": "31dbf8359d4fa41b0952730c5d2167e2696a80b80e6237b3d24f3925a2c3cf11",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.4/LocalGPT-WebServer-9.1.4-osx-x64.zip"
     },
     {
-      "name": "LocalGPT-WebServer-9.1.3-osx-arm64.zip",
-      "label": "Optional WebServer 9.1.3 · osx-arm64",
-      "bytes": 155121889,
-      "sha256": "a2612991032a61e5838c81af11de9d3915c6fcdb4c2ab3f4d712a52b4d0d5514",
-      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.3/LocalGPT-WebServer-9.1.3-osx-arm64.zip"
+      "name": "LocalGPT-WebServer-9.1.4-osx-arm64.zip",
+      "label": "Optional WebServer 9.1.4 · osx-arm64",
+      "bytes": 155153844,
+      "sha256": "6c171f19470310b29ecf9cc26797a732bd7551eda718d3ad8e08a4e078c2740e",
+      "mirror": "https://github.com/Michi0403/LocalGPT/releases/download/v9.1.4/LocalGPT-WebServer-9.1.4-osx-arm64.zip"
     }
   ]
 }
