@@ -6,6 +6,7 @@ namespace LocalGPT.PublicSite.Client;
 /// <summary>Device-scoped conversations, editable drafts and owner-approved calendar proposals.</summary>
 public partial class App
 {
+    private readonly CancellationTokenSource lifetime = new();
     private readonly List<HostState> hosts = [];
     private readonly string[] repeats = ["Once", "Hourly", "Daily", "Weekdays", "Weekly", "Monthly"];
     private HostState? active;
@@ -199,7 +200,10 @@ public partial class App
         {
             target.Busy = true;
             target.ShowNetworkHelp = false;
-            target.Status = "Waiting for " + target.Host.Name + "…";
+            target.Error = null;
+            target.Status = operation == "chat" && target.Transcribe
+                ? "Transcribing on " + target.Host.Name + " and sending your prompt…"
+                : "Waiting for " + target.Host.Name + "…";
             var result = await Devices.CallAsync<DeviceReply>("exchange", target.Host.Address, operation, body, code);
             target.ShowNetworkHelp = result.ShowNetworkHelp;
             if (operation == "request") target.Reviewing = result.Pending;
@@ -211,7 +215,7 @@ public partial class App
                 if (active == target) active = replacement;
                 return;
             }
-            if (result.Error != null) { target.Status = result.Error; return; }
+            if (result.Error != null) { target.Status = target.Error = result.Error; return; }
             switch (operation)
             {
                 case "request":
@@ -221,20 +225,58 @@ public partial class App
                     if (!result.Models.Any(m => m.Id == target.Model)) { target.Model = ""; target.Conversation = null; }
                     if (!result.Models.Any(m => m.Id == target.MeetingModel)) target.MeetingModel = "";
                     target.Council.RemoveWhere(id => !result.Models.Any(m => m.Id == id));
+                    target.Members.RemoveWhere(id => !result.Models.Any(m => m.Id == id));
+                    if (!result.Councils || !result.Teams.Any(t => t.Id == target.Preset)) target.Preset = "";
                     target.Status = operation == "catalog" ? result.Models.Length + " local models available." : "Connected. Loading models…";
                     break;
                 case "chat":
-                    if (string.IsNullOrEmpty(result.Answer)) { target.Status = "Missing reply. Check LocalGPT before trying again."; break; }
-                    target.Messages.Add(new("You", target.Prompt));
+                    if (result.Run == null && string.IsNullOrEmpty(result.Answer)) { target.Status = "Missing reply. Check LocalGPT before trying again."; break; }
+                    if (result.Transcript != null) target.Messages.Add(new("You · voice transcript", result.Transcript));
+                    else if (target.Transcribe) target.Messages.Add(new("You", "Voice note · update LocalGPT to see the transcript here."));
+                    if (!string.IsNullOrWhiteSpace(target.Prompt)) target.Messages.Add(new("You", target.Prompt));
                     if (result.Receipt != null) target.Messages.Add(new("Host receipt", result.Receipt));
-                    target.Messages.Add(new(target.Catalog!.Models.First(m => m.Id == target.Model).Name, result.Answer));
+                    if (result.Run != null)
+                    {
+                        target.CurrentRun = result.Run;
+                        target.AwaitingRun = true;
+                        target.Status = "Council accepted. You can check results after switching apps.";
+                    }
+                    else
+                    {
+                        target.Messages.Add(new(target.Catalog!.Models.First(m => m.Id == target.Model).Name, result.Answer!));
+                        target.Conversation = result.Conversation;
+                        target.Status = result.Conversation == null ? "Reply received. Host could not save the chat." : "Saved in LocalGPT.";
+                    }
                     if (target == active) showReply = true;
-                    target.Conversation = result.Conversation;
                     target.Prompt = "";
                     target.File = null;
                     target.Transcribe = false;
                     previewDirty = true;
-                    target.Status = result.Conversation == null ? "Reply received. Host could not save the chat." : "Saved in LocalGPT.";
+                    break;
+                case "tools":
+                    target.Tools = result.Tools;
+                    target.Tool = target.ToolResult = target.Filter = "";
+                    target.Arguments = "{}";
+                    target.Status = result.Tools.Length + " available tools. Review the inputs before sending.";
+                    break;
+                case "draft":
+                    if (result.Draft != null)
+                    {
+                        target.Arguments = result.Draft;
+                        target.Status = "Draft only. Review each input before requesting the tool.";
+                    }
+                    break;
+                case "tool":
+                    target.ToolResult = string.Join("\n", result.State, result.Output).Trim();
+                    target.Status = result.State ?? "Check the host for the outcome.";
+                    break;
+                case "file":
+                    if (result.Download?.StartsWith("blob:", StringComparison.Ordinal) == true)
+                    {
+                        target.Download = result.Download;
+                        target.DownloadName = result.Name;
+                        target.Status = "File verified. Tap Save to keep a copy on this device.";
+                    }
                     break;
                 case "plan":
                     if (result.Pending) target.Status = "Waiting in Approvals & team on " + target.Host.Name + ".";
@@ -248,14 +290,26 @@ public partial class App
                     break;
                 case "activities":
                     target.Events = result.Activities;
-                    target.Status = target.Events.Length == 1 ? "1 occurrence." : target.Events.Length + " occurrences.";
+                    var current = target.Events.SingleOrDefault(e => e.Run && e.Id == target.CurrentRun);
+                    if (current != null)
+                    {
+                        target.AwaitingRun = current.Active;
+                        target.Status = current.Title + " · " + current.Phase;
+                        if (!current.Active && current.Conversation != null) target.Conversation = current.Conversation;
+                        if (!current.Active && current.Summary?.Length > 0 && target.Displayed.Add(current.Id))
+                        {
+                            target.Messages.Add(new(current.Title, current.Summary));
+                            if (target == active) showReply = true;
+                        }
+                    }
+                    else target.Status = target.Events.Length == 1 ? "1 occurrence." : target.Events.Length + " occurrences.";
                     break;
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Logger.LogWarning("Browser exchange failed ({Type}).", ex.GetType().Name);
-            target.Status = "No confirmed reply. Check the host before repeating a request.";
+            target.Status = target.Error = "No confirmed reply. Check the host before repeating a request.";
         }
         finally { target.Busy = false; }
     }
@@ -318,26 +372,81 @@ public partial class App
         try
         {
             if (active == null || active.Busy) return;
-            active.Messages.Clear(); active.Conversation = null;
+            active.Messages.Clear(); active.Conversation = active.CurrentRun = null;
+            active.AwaitingRun = false;
             active.Status = "New context. Previous messages stay on the host.";
         }
         catch (Exception ex) { Logger.LogError("New chat failed ({Type}).", ex.GetType().Name); throw; }
     }
 
+    /// <summary>Apply only installed members assigned to the selected host preset. Keep calendar drafts separate.</summary>
+    private void SelectPreset(HostState target, bool calendar)
+    {
+        try
+        {
+            var members = calendar ? target.Council : target.Members;
+            members.Clear();
+            if (target.Catalog?.Teams.FirstOrDefault(t => t.Id == (calendar ? target.Team : target.Preset)) is { } preset)
+                members.UnionWith(preset.Members ?? []);
+            if (!calendar) NewChat();
+        }
+        catch (Exception ex) { Logger.LogError("Preset selection failed ({Type}).", ex.GetType().Name); throw; }
+    }
+
+    /// <summary>Submit a voice or typed prompt once. Subsequent requests only read the host’s activity list.</summary>
     private async Task ChatAsync()
     {
         try
         {
-            if (active is not { } target || target.Recording || target.Model.Length == 0) return;
-            await ExchangeAsync(target, "chat", new { id = Guid.NewGuid(), models = new[] { target.Model },
-                target.Prompt, target.Conversation, target.Transcribe });
+            if (active is not { CanSend: true } target || target.AwaitingRun) return;
+            var models = target.Preset == "" ? new[] { target.Model } : target.Members.Order().ToArray();
+            var prompt = target.Prompt ?? "";
+            if (string.IsNullOrWhiteSpace(prompt) && target.Catalog?.VoicePrompt != true)
+                prompt = "Use my voice transcript as my request and answer it directly.";
+            await ExchangeAsync(target, "chat", new { id = Guid.NewGuid(), models, prompt, team = target.Preset,
+                target.Conversation, target.Transcribe, target.RequireFiles, format = target.Preset == "" ? "" : target.Format });
+            var run = target.CurrentRun;
+            if (run == null || !target.AwaitingRun || target.Error != null) return;
+            StateHasChanged();
+            var token = lifetime.Token;
+            for (var attempt = 0; attempt < 60; attempt++)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(attempt < 4 ? 2 : 8), token);
+                if (active != target || target.CurrentRun != run || target.Busy || planning || !target.AwaitingRun) break;
+                await ExchangeAsync(target, "activities");
+                StateHasChanged();
+                if (target.Error != null || !target.AwaitingRun) break;
+            }
         }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { Logger.LogDebug("Stopped observing mobile work."); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Logger.LogError("Chat failed ({Type}).", ex.GetType().Name); throw; }
+    }
+
+    /// <summary>Send the currently reviewed tool selection to the host without forwarding confirmation flags.</summary>
+    private async Task ToolAsync(HostState target, bool draft = false)
+    {
+        try
+        {
+            if (target.Catalog?.ToolsAllowed != true || !target.Tools.Any(t => t.Id == target.Tool)) return;
+            target.ToolResult = "";
+            if (draft)
+            {
+                await ExchangeAsync(target, "draft", new { id = Guid.NewGuid(), key = target.Tool, arguments = target.ToolNote, model = target.DraftModel });
+                return;
+            }
+            await ExchangeAsync(target, "tool", new { id = Guid.NewGuid(), key = target.Tool, arguments = target.Arguments });
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Logger.LogWarning("Tool request failed ({Type}).", ex.GetType().Name); throw; }
     }
 
     private void Member(HostState target, string key, ChangeEventArgs args)
     {
-        try { if (args.Value is true) target.Council.Add(key); else target.Council.Remove(key); }
+        try
+        {
+            var members = planning ? target.Council : target.Members;
+            if (args.Value is true) members.Add(key); else members.Remove(key);
+            if (!planning) NewChat();
+        }
         catch (Exception ex) { Logger.LogWarning("Member selection failed ({Type}).", ex.GetType().Name); throw; }
     }
 
@@ -390,7 +499,7 @@ public partial class App
         {
             if (target?.Catalog == null) return;
             target.File = await Devices.CallAsync<string>("choose", target.Host.Address, fileInput, target.Catalog.MaxBytes);
-            target.Transcribe = false;
+            target.Transcribe = target.Catalog.Speech && target.File?.EndsWith(".wav", StringComparison.OrdinalIgnoreCase) == true;
             previewDirty = true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -448,7 +557,7 @@ public partial class App
             if (target == null) return;
             target.Recording = false;
             if (ready) { target.File = "voice.wav"; target.Transcribe = target.Catalog?.Speech == true; previewDirty = true; }
-            else target.Status = "Recording was too large.";
+            else target.Status = "Recording stopped without a usable WAV. Check microphone access and try again.";
             StateHasChanged();
         }
         catch (Exception ex) { Logger.LogWarning("Voice review failed ({Type}).", ex.GetType().Name); }
@@ -477,7 +586,7 @@ public partial class App
     /// <inheritdoc />
     public ValueTask DisposeAsync()
     {
-        try { self?.Dispose(); return ValueTask.CompletedTask; }
+        try { lifetime.Cancel(); lifetime.Dispose(); self?.Dispose(); return ValueTask.CompletedTask; }
         catch (Exception ex) { Logger.LogWarning("Companion cleanup failed ({Type}).", ex.GetType().Name); throw; }
     }
 }

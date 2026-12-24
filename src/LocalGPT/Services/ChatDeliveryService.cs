@@ -64,10 +64,10 @@ public sealed class ChatDeliveryService(ILogger<ChatDeliveryService> diagnosticL
                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)));
         const RegexOptions options = RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.NonBacktracking;
         if (!Regex.IsMatch(input, @"\b(create|make|write|export|return|give|produce|deliver|save|generate|send|render|provide|download|attach|draw|build|erstell\w*|schreib\w*|liefer\w*|speicher\w*|exportier\w*|gib|als|as)\b", options)) return [];
-        return Regex.Matches(input, @"\b(pdf|docx|xlsx|rtf|html|txt|csv|zip|png|jpg|jpeg|mp4|wav|mp3|image|picture|illustration|video|audio|gallery|bild|galerie)\b", options)
+        return Regex.Matches(input, @"\b(pdf|docx|xlsx|excel|spreadsheet|workbook|arbeitsmappe|rtf|html|txt|csv|zip|png|jpg|jpeg|mp4|wav|mp3|image|picture|illustration|video|audio|gallery|bild|galerie)\b", options)
             .Select(m => m.Value.ToLowerInvariant() switch
             {
-                "docx" => "text", "xlsx" => "spreadsheet",
+                "docx" => "text", "xlsx" or "excel" or "spreadsheet" or "workbook" or "arbeitsmappe" => "spreadsheet",
                 "bild" or "picture" or "illustration" => "image", "galerie" => "gallery",
                 var value => value
             }).Distinct().Select(kind => new ChatOutputRequirement { Kind = kind }).ToList();
@@ -398,6 +398,43 @@ public sealed class ChatDeliveryService(ILogger<ChatDeliveryService> diagnosticL
         catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
             diagnosticLogger.LogError("ChatDeliveryService.IsCouncilDownload failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <summary>Read a freshly produced artifact from one of the two owned stores for encrypted delivery.</summary>
+    /// <param name="file">File recorded by the scheduler, never a link submitted by a browser.</param>
+    /// <param name="startedUtc">Reject older artifacts, even if a model mentions their names.</param>
+    /// <param name="token">Cancels the bounded read.</param>
+    /// <returns>Bytes within the browser transfer limit or null for unavailable artifacts.</returns>
+    internal async Task<byte[]?> ReadCompanionOutputAsync(ScheduledFile file, DateTime startedUtc, CancellationToken token)
+    {
+        try
+        {
+            if (file.Digest != null) return null;
+            var path = IsCouncilDownload(file.Url)
+                ? Path.Combine(council.ArtifactRoot, Uri.UnescapeDataString(Path.GetFileName(file.Url)))
+                : media.GetChatPreviews(file.Url).SingleOrDefault(item => item.DownloadUrl == file.Url)?.FullPath;
+            if (path == null) return null;
+            var info = new FileInfo(path);
+            if (!info.Exists || info.LinkTarget != null || info.Directory?.LinkTarget != null ||
+                info.Attributes.HasFlag(FileAttributes.ReparsePoint) || info.CreationTimeUtc < startedUtc ||
+                info.Length is <= 0 or > 16 * 1024 * 1024) return null;
+            await using var stream = new FileStream(info.FullName, FileMode.Open, FileAccess.Read, FileShare.Read,
+                65536, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            if (stream.Length != info.Length) return null;
+            var bytes = new byte[(int)info.Length];
+            await stream.ReadExactlyAsync(bytes, token);
+            return stream.Length == bytes.Length ? bytes : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            diagnosticLogger.LogWarning("Companion result unavailable ({Type}).", ex.GetType().Name);
+            return null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("Companion result read failed ({Type}).", ex.GetType().Name);
             throw;
         }
     }

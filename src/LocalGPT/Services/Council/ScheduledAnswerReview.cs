@@ -17,7 +17,7 @@ public sealed class ScheduledAnswerReview(ILogger<ScheduledAnswerReview> diagnos
             if (!string.IsNullOrWhiteSpace(plan.RequiredResponse) &&
                 !answer.Contains(plan.RequiredResponse.Trim(), StringComparison.OrdinalIgnoreCase))
                 return outcome with { Failed = true, Warning = warning, Summary = "Required text missing. Check the session and any follow-ups.\n" + answer };
-            if (plan.Kind == ScheduledActivityKind.Council && plan.GenerateArtifacts && outcome.Files is not { Count: > 0 })
+            if (plan.Kind == ScheduledActivityKind.Council && (plan.GenerateArtifacts || plan.RequireOutput) && outcome.Files is not { Count: > 0 })
                 warning ??= "No requested file was returned. Open the Council session to check for a draft, a required approval or a missing output.";
             return outcome with { Warning = warning, Summary = answer };
         }

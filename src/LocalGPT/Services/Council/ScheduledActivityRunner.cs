@@ -275,6 +275,7 @@ public sealed class ScheduledActivityRunner(ILogger<ScheduledActivityRunner> dia
     {
         try
         {
+            var executionStart = DateTime.UtcNow;
             var models = await ModelsAsync(plan, token);
             var council = plan.Kind == ScheduledActivityKind.Council;
             var memory = Service<IChatMemoryService>();
@@ -328,6 +329,8 @@ public sealed class ScheduledActivityRunner(ILogger<ScheduledActivityRunner> dia
                     MaxParallelModels = plan.MaxParallelModels, ResourceLoadPercent = plan.ResourceLoadPercent,
                     ModelRoutes = plan.Routes, AllowParallelHardwareRoads = plan.ParallelRoads,
                     GenerateImplementationArtifact = plan.GenerateArtifacts,
+                    ChatFileFormats = plan.OutputFormat.Length == 0 ? [] : [plan.OutputFormat],
+                    KeyaccountExpectedArtifacts = plan.RequireOutput ? 1 : 0,
                     IncludeMemory = plan.IncludeMemory, SaveToMemory = true
                 };
                 var goal = await Service<IGoalExecutionService>().ExecuteAsync(new GoalExecutionRequest
@@ -348,6 +351,15 @@ public sealed class ScheduledActivityRunner(ILogger<ScheduledActivityRunner> dia
                 var links = string.Join("\n", verified);
                 files.AddRange(Service<ILocalAiArtifactService>().GetChatPreviews(links)
                     .Select(item => new ScheduledFile(item.FileName, item.DownloadUrl)));
+                if (plan.PinCompanionOutputs)
+                {
+                    var delivery = Service<ChatDeliveryService>();
+                    for (int index = 0; index < files.Count; index++)
+                    {
+                        var bytes = await delivery.ReadCompanionOutputAsync(files[index], executionStart, token);
+                        if (bytes != null) files[index] = files[index] with { CompanionDigest = Convert.ToHexString(SHA256.HashData(bytes)) };
+                    }
+                }
                 return Service<ScheduledAnswerReview>().Assess(plan, new(result.FinalAnswer, result.MemoryConversationId, result.RunId, files, result.UserPoll != null,
                     !string.IsNullOrWhiteSpace(result.FailureCode) || result.UserPoll == null &&
                     (string.IsNullOrWhiteSpace(result.FinalAnswer) || result.MemoryConversationId == null),

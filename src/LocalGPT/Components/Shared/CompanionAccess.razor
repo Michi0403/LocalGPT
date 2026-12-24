@@ -68,14 +68,23 @@
                             <DxFormLayoutItem Caption='@T("Device label")' ColSpanMd="8">
                                 <DxTextBox @bind-Text="requestName" MaxLength="60" BindValueMode="BindValueMode.OnInput" />
                             </DxFormLayoutItem>
-                            <DxFormLayoutItem Caption='@T("Minutes")' ColSpanMd="4">
-                                <DxSpinEdit @bind-Value="requestMinutes" MinValue="1" MaxValue="1440" />
+                            <DxFormLayoutItem Caption='@T("Access in minutes · up to 7 days")' ColSpanMd="4">
+                                <DxSpinEdit @bind-Value="requestMinutes" MinValue="1" MaxValue="@CompanionGrant.MaximumMinutes" />
                             </DxFormLayoutItem>
                             <DxFormLayoutItem ColSpanMd="6">
                                 <DxCheckBox @bind-Checked="requestMedia">@T("Allow pictures, videos and WAV notes")</DxCheckBox>
                             </DxFormLayoutItem>
                             <DxFormLayoutItem ColSpanMd="6">
                                 <DxCheckBox @bind-Checked="requestCalendar">@T("Allow calendar proposals and results. Each meeting requires approval.")</DxCheckBox>
+                            </DxFormLayoutItem>
+                            <DxFormLayoutItem ColSpanMd="4">
+                                <DxCheckBox @bind-Checked="requestCouncils">@T("Start Councils over HTTPS. Accepted runs continue on the host after disconnect.")</DxCheckBox>
+                            </DxFormLayoutItem>
+                            <DxFormLayoutItem ColSpanMd="4">
+                                <DxCheckBox @bind-Checked="requestTools">@T("Use Taco Gent tools over HTTPS. Tool policies and approvals still apply.")</DxCheckBox>
+                            </DxFormLayoutItem>
+                            <DxFormLayoutItem ColSpanMd="4">
+                                <DxCheckBox @bind-Checked="requestDownloads">@T("Download files over HTTPS from this device’s own results.")</DxCheckBox>
                             </DxFormLayoutItem>
                             <DxFormLayoutItem Caption='@T("1-Wire MFA on this computer")' ColSpanMd="6">
                                 <DxTextBox @bind-Text="requestCode" BindValueMode="BindValueMode.OnInput" Password="true" MaxLength="6" />
@@ -192,7 +201,9 @@
                             <div class="browser-row">
                                 <strong>@device.Grant.Device</strong>
                                 <span>@(device.Connected ? T("Connected") : device.AwaitingBrowser ? T("Waiting for browser") : T("Invitation")) · @T("Expires") @device.Expires.ToLocalTime().ToString("g")
-                                    @(device.Grant.Media ? T(" · media") : "") @(device.Grant.Calendar ? T(" · calendar") : "")</span>
+                                    @(device.Grant.Media ? T(" · media") : "") @(device.Grant.Calendar ? T(" · calendar") : "")
+                                    @(device.Grant.Councils ? T(" · Councils") : "") @(device.Grant.Tools ? T(" · Taco tools") : "")
+                                    @(device.Grant.Downloads ? T(" · files") : "")</span>
                                 <DxButton Text='@T("Revoke")' Click="@(() => Revoke(device.Id))" RenderStyle="ButtonRenderStyle.Danger" />
                             </div>
                         </Template>
@@ -220,8 +231,8 @@
                     <DxFormLayoutItem Caption='@T("Device name")' ColSpanMd="8">
                         <DxTextBox @bind-Text="name" MaxLength="60" BindValueMode="BindValueMode.OnInput" />
                     </DxFormLayoutItem>
-                    <DxFormLayoutItem Caption='@T("Minutes")' ColSpanMd="4">
-                        <DxSpinEdit @bind-Value="minutes" MinValue="1" MaxValue="1440" />
+                    <DxFormLayoutItem Caption='@T("Access in minutes · up to 7 days")' ColSpanMd="4">
+                        <DxSpinEdit @bind-Value="minutes" MinValue="1" MaxValue="@CompanionGrant.MaximumMinutes" />
                     </DxFormLayoutItem>
                     <DxFormLayoutItem Caption='@T("Host HTTPS address for QR (optional)")' ColSpanMd="6">
                         <DxTextBox @bind-Text="address" NullText="https://my-mac.local:5443" BindValueMode="BindValueMode.OnInput" />
@@ -234,6 +245,15 @@
                     </DxFormLayoutItem>
                     <DxFormLayoutItem ColSpanMd="6">
                         <DxCheckBox @bind-Checked="calendar">@T("Allow calendar proposals and results. Each meeting requires approval.")</DxCheckBox>
+                    </DxFormLayoutItem>
+                    <DxFormLayoutItem ColSpanMd="4">
+                        <DxCheckBox @bind-Checked="councils">@T("Start Councils over HTTPS. Accepted runs continue on the host after disconnect.")</DxCheckBox>
+                    </DxFormLayoutItem>
+                    <DxFormLayoutItem ColSpanMd="4">
+                        <DxCheckBox @bind-Checked="tools">@T("Use Taco Gent tools over HTTPS. Tool policies and approvals still apply.")</DxCheckBox>
+                    </DxFormLayoutItem>
+                    <DxFormLayoutItem ColSpanMd="4">
+                        <DxCheckBox @bind-Checked="downloads">@T("Download files over HTTPS from this device’s own results.")</DxCheckBox>
                     </DxFormLayoutItem>
                     <DxFormLayoutItem Caption='@T("Host authenticator code")' ColSpanMd="6">
                         <DxTextBox @bind-Text="code" BindValueMode="BindValueMode.OnInput" Password="true" MaxLength="6" />
@@ -275,12 +295,12 @@
     private CompanionPairing[] requests = [];
     private CompanionPairing? review;
     private string requestName = "", requestCode = "", requestStatus = "";
-    private int requestMinutes = 60;
-    private bool requestMedia, requestCalendar;
+    private int requestMinutes = CompanionGrant.DefaultMinutes;
+    private bool requestMedia, requestCalendar, requestCouncils, requestTools, requestDownloads;
     private readonly CancellationTokenSource lifetime = new();
     private CompanionDevice[] devices = [];
-    private bool media, calendar, busy;
-    private int minutes = 60;
+    private bool media, calendar, busy, councils, tools, downloads;
+    private int minutes = CompanionGrant.DefaultMinutes;
     private string origin = CompanionSessions.Site;
     private string name = "", address = "", ticket = "", code = "", status = "", qr = "";
 
@@ -405,8 +425,8 @@
             review = item;
             requestName = "Browser " + item.Match[..4];
             requestCode = requestStatus = "";
-            requestMinutes = 60;
-            requestMedia = requestCalendar = false;
+            requestMinutes = CompanionGrant.DefaultMinutes;
+            requestMedia = requestCalendar = requestCouncils = requestTools = requestDownloads = false;
         }
         catch (Exception ex) { Logger.LogError("Browser review failed ({Type}).", ex.GetType().Name); throw; }
     }
@@ -421,7 +441,7 @@
         try
         {
             busy = true;
-            var grant = approve ? new CompanionGrant(requestName.Trim(), requestMedia, requestCalendar, requestMinutes) : null;
+            var grant = approve ? new CompanionGrant(requestName.Trim(), requestMedia, requestCalendar, requestMinutes, requestCouncils, requestTools, requestDownloads) : null;
             var accepted = await Sessions.DecideAsync(item.Id, grant, requestCode, lifetime.Token);
             var approved = item.Resumable ? T("Approved. Open the original tab and resume pairing before access expires.") :
                 T("Browser approved. Check the model list in My LocalGPTs.");
@@ -474,7 +494,7 @@
                 status = "Use an HTTPS site.";
                 return;
             }
-            ticket = await Sessions.InviteAsync(new(name.Trim(), media, calendar, minutes), code, lifetime.Token, origin) ?? "";
+            ticket = await Sessions.InviteAsync(new(name.Trim(), media, calendar, minutes, councils, tools, downloads), code, lifetime.Token, origin) ?? "";
             status = ticket.Length == 0 ? "Check your authenticator code and wait a few seconds." : "One invitation created.";
             devices = Sessions.Devices();
             if (ticket.Length != 0)

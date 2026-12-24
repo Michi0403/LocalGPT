@@ -46,8 +46,11 @@ internal sealed class DeviceService(IJSRuntime js, ILogger<DeviceService> logger
 
 internal sealed record SavedHost(string Name, string Address);
 internal sealed record Startup(SavedHost[] Hosts, string Address, string Invitation);
-internal sealed record Choice(string Id, string Name, bool Vision = false);
-internal sealed record Occurrence(Guid Id, string Title, DateTimeOffset DueUtc, string Phase, string? Summary, string? Warning);
+internal sealed record Choice(string Id, string Name, bool Vision = false, string[]? Members = null);
+internal sealed record MobileTool(string Id, string Name, string Purpose, string Schema, bool Approval);
+internal sealed record ResultFile(int Index, string Name, bool Available, string? Digest);
+internal sealed record Occurrence(Guid Id, string Title, DateTimeOffset DueUtc, string Phase, string? Summary, string? Warning,
+    bool Run = false, Guid? Conversation = null, bool Active = false, ResultFile[]? Files = null);
 internal sealed record Line(string Sender, string Text);
 internal sealed class DeviceReply
 {
@@ -59,6 +62,18 @@ internal sealed class DeviceReply
     public DateTimeOffset Expires { get; set; }
     public long MaxBytes { get; set; }
     public bool Speech { get; set; }
+    public bool VoicePrompt { get; set; }
+    public bool Councils { get; set; }
+    public bool ToolsAllowed { get; set; }
+    public bool Downloads { get; set; }
+    public MobileTool[] Tools { get; set; } = [];
+    public string? Draft { get; set; }
+    public string? State { get; set; }
+    public string? Output { get; set; }
+    public string? Transcript { get; set; }
+    public string? Download { get; set; }
+    public string? Name { get; set; }
+    public Guid? Run { get; set; }
     public Choice[] Models { get; set; } = [];
     public Choice[] Teams { get; set; } = [];
     public Occurrence[] Activities { get; set; } = [];
@@ -77,7 +92,18 @@ internal sealed class HostState(SavedHost host)
     internal SavedHost Host { get; } = host;
     internal DeviceReply? Catalog;
     internal string Model = "", MeetingModel = "", Prompt = "", Instructions = "", Status = "", Team = "", Title = "", Repeat = "Once", RequiredResponse = "";
-    internal bool Busy, Recording, Transcribe;
+    internal bool Busy, Recording, Transcribe, RequireFiles;
+    internal string Preset = "", Format = "", Tool = "", Arguments = "{}", ToolResult = "", Filter = "";
+    internal string DraftModel = "", ToolNote = "";
+    internal MobileTool[] Tools = [];
+    internal readonly HashSet<string> Members = [];
+    internal bool CanSend => !Busy && !Recording && (Preset.Length == 0 ? Model.Length > 0 : Members.Count > 0 && (File == null || Transcribe))
+        && (!string.IsNullOrWhiteSpace(Prompt) || File != null && Transcribe && Catalog?.Speech == true);
+    internal Guid? CurrentRun;
+    internal bool AwaitingRun;
+    internal string? Error;
+    internal readonly HashSet<Guid> Displayed = [];
+    internal string? Download, DownloadName;
     internal DateTime Start = DateTime.Now.AddHours(1);
     internal Guid? Conversation;
     internal object? Proposal;

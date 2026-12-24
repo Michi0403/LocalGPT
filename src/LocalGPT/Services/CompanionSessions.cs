@@ -25,6 +25,8 @@ public sealed class CompanionSessions(OneWireRuntimeSecurityService security, IO
         internal CancellationTokenSource Lifetime { get; } = new(device.Expires - DateTimeOffset.UtcNow);
         internal SemaphoreSlim Active { get; } = new(1, 1);
         internal HashSet<Guid> Conversations { get; } = [];
+        internal HashSet<Guid> Runs { get; } = [];
+        internal Guid ToolContext { get; } = Guid.NewGuid();
         internal HashSet<Guid> Meetings { get; } = [];
         internal HashSet<Guid> Started { get; } = [];
     }
@@ -359,7 +361,7 @@ public sealed class CompanionSessions(OneWireRuntimeSecurityService security, IO
                 (site.Scheme != "https" && origin != Preview) || site.UserInfo.Length != 0 ||
                 origin != site.GetLeftPart(UriPartial.Authority) ||
                 string.IsNullOrWhiteSpace(grant.Device) || grant.Device.Length > 60 || grant.Device.Any(char.IsControl)
-                || grant.Minutes is < 1 or > 1440 || code.Length != 6) return null;
+                || grant.Minutes is < 1 or > CompanionGrant.MaximumMinutes || code.Length != 6) return null;
             lock (sync)
             {
                 if (DateTimeOffset.UtcNow < nextAttempt) return null;

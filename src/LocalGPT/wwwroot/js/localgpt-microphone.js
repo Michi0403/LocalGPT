@@ -5,7 +5,8 @@
 const captures = new Map();
 let nextCaptureId = 1;
 
-export function create(owner, element, onLocalRecording) {
+// An optional meter consumes sample statistics only. Audio stays in the capture until stop.
+export function create(owner, element, onLocalRecording, onProgress, onInterrupted) {
     let stream, context, source, processor, observer;
     let samples = [], frames = 0, active = false, disposed = false;
     const maximumBytes = 16 * 1024 * 1024;
@@ -24,7 +25,8 @@ export function create(owner, element, onLocalRecording) {
         const count = frames;
         samples = []; frames = 0;
         await release();
-        if (!submit || disposed || !count) return;
+        if (disposed) return;
+        if (!submit || !count) { await onInterrupted?.(); return; }
         const bytes = new Uint8Array(44 + count * 2);
         const view = new DataView(bytes.buffer);
         const label = (offset, value) => [...value].forEach((char, i) => view.setUint8(offset + i, char.charCodeAt(0)));
@@ -48,6 +50,7 @@ export function create(owner, element, onLocalRecording) {
                 if (!navigator.mediaDevices?.getUserMedia) throw new Error("Microphone capture is not supported by this browser or origin.");
                 stream = await navigator.mediaDevices.getUserMedia({ audio: true });
                 if (disposed) { await release(); return; }
+                if (disposed) { await release(); return; }
                 const AudioContextType = globalThis.AudioContext || globalThis.webkitAudioContext;
                 if (!AudioContextType) throw new Error("Web Audio is not supported by this browser.");
                 context = new AudioContextType();
@@ -61,6 +64,12 @@ export function create(owner, element, onLocalRecording) {
                     if (!active) return;
                     const block = event.inputBuffer.getChannelData(0).slice(0, Math.max(0, limit - frames));
                     samples.push(block); frames += block.length;
+                    if (onProgress) {
+                        let power = 0;
+                        for (const sample of block) power += sample * sample;
+                        onProgress(frames / context.sampleRate, limit / context.sampleRate,
+                            Math.min(1, Math.sqrt(power / Math.max(1, block.length)) * 5));
+                    }
                     if (frames >= limit) void finish(true).catch(async () => {
                         console.error("Microphone transfer failed; audio omitted.");
                         await release();

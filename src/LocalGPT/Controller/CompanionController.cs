@@ -45,7 +45,7 @@ public sealed class CompanionController(CompanionSessions sessions, OneWireRunti
             var origin = Request.Headers.Origin.ToString();
             var loopback = HttpContext.Connection.RemoteIpAddress is { } ip && IPAddress.IsLoopback(ip)
                 && Request.Host.Host is "127.0.0.1" or "localhost" or "[::1]";
-            if (operation is not ("request" or "review" or "withdraw" or "pair" or "catalog" or "chat" or "plan" or "activities" or "leave") ||
+            if (operation is not ("request" or "review" or "withdraw" or "pair" or "catalog" or "chat" or "plan" or "activities" or "tools" or "tool" or "draft" or "file" or "leave") ||
                 (!Request.IsHttps && !loopback) || (origin == CompanionSessions.Preview && !(loopback && environment.IsDevelopment())) ||
                 (origin != CompanionSessions.Site && origin != CompanionSessions.Preview && !sessions.TrustedOrigin(origin))) return false;
             Response.Headers.AccessControlAllowOrigin = origin;
@@ -164,14 +164,23 @@ public sealed class CompanionController(CompanionSessions sessions, OneWireRunti
         try
         {
             if (action == "leave") return new { disconnected = true };
-            if (action == "catalog") return await companion.CatalogAsync(session, token);
-            if (action == "activities" && session.Device.Grant.Calendar) return await companion.ActivitiesAsync(session, token);
+            var grant = session.Device.Grant;
+            if (action == "catalog") return await companion.CatalogAsync(session, Request.IsHttps, token);
+            if (action == "activities" && (grant.Calendar || Request.IsHttps && grant.Councils))
+                return await companion.ActivitiesAsync(session, Request.IsHttps, token);
+            if (action == "tools" && Request.IsHttps && grant.Tools)
+                return await companion.ToolsAsync(session, null, token);
             if (payload == null || !payload.TryGetValue("request", out var data) || data.GetRawText().Length > 65536)
                 throw new InvalidDataException();
-            var command = data.Deserialize<CompanionRequest>(new JsonSerializerOptions(JsonSerializerDefaults.Web)
-                { AllowDuplicateProperties = false, RespectNullableAnnotations = true });
+            var json = new JsonSerializerOptions(JsonSerializerDefaults.Web)
+                { AllowDuplicateProperties = false, RespectNullableAnnotations = true };
+            if (action == "file" && Request.IsHttps && grant.Downloads)
+                return await companion.FileAsync(session, data.Deserialize<CompanionFileRequest>(json) ?? throw new InvalidDataException(), token);
+            if (action is "draft" or "tool" && Request.IsHttps && grant.Tools)
+                return await companion.ToolsAsync(session, data.Deserialize<CompanionToolRequest>(json) ?? throw new InvalidDataException(), token, draft: action == "draft");
+            var command = data.Deserialize<CompanionRequest>(json);
             if (command == null || command.Id == Guid.Empty || command.Models is not { Length: > 0 } ||
-                command.Models.Any(string.IsNullOrWhiteSpace) || string.IsNullOrWhiteSpace(command.Prompt) ||
+                command.Models.Any(string.IsNullOrWhiteSpace) || command.Prompt == null || command.Team == null ||
                 command.Prompt.Length > 16000 || command.Models.Distinct().Count() != command.Models.Length) throw new InvalidDataException();
             if (session.Started.Contains(command.Id)) return new { error = "Already submitted. Check the original chat or calendar." };
             CompanionMedia? file = null;
@@ -181,6 +190,10 @@ public sealed class CompanionController(CompanionSessions sessions, OneWireRunti
                 file = part.Deserialize<CompanionMedia>(JsonSerializerOptions.Web);
                 if (file?.Bytes == null || string.IsNullOrEmpty(file.ContentType)) throw new InvalidDataException();
             }
+            if (string.IsNullOrWhiteSpace(command.Prompt) && !(action == "chat" && command.Transcribe && file != null))
+                throw new CompanionInputException("Type a message or include a WAV with transcription enabled.");
+            if (action == "chat" && command.Team.Length != 0 && (!grant.Councils || !Request.IsHttps))
+                throw new CompanionInputException("Use HTTPS and pair with Council access on the host.");
             if (action == "chat") return await companion.ChatAsync(session, command, file, token);
             if (action == "plan" && session.Device.Grant.Calendar) return await companion.ScheduleAsync(session, command, token);
             throw new InvalidDataException();

@@ -87,12 +87,13 @@ const columns = row.scores.map((_, index) => ({index, planned:10}));
     const devices = await import(moduleUrl(readFileSync(client+"devices.js","utf8")
         .replace("./onewire.js",wire).replace("./microphone.js",mic)));
     const home = "https://host.invalid", id="a".repeat(32), identity="B".repeat(64);
-    const calls = [], tickets = [], matches = [];
+    const calls = [], tickets = [], matches = [], voice = [];
     globalThis.document = new EventTarget();
     globalThis.window = {};
     globalThis.location = {origin:"https://site.invalid"};
     let phase = "later";
     devices.init({async invokeMethodAsync(name,address,match) {
+        if (name==="VoiceReady") voice.push([address,match]);
         if (name==="CompareBrowser") matches.push(match);
         if (name==="ReviewWaiting" && ["later","withdraw"].includes(phase))
             devices.interrupt(address,phase==="later");
@@ -131,7 +132,72 @@ const columns = row.scores.map((_, index) => ({index, planned:10}));
     assert.notEqual(matches.at(-1),matches[0]);
     assert.equal((await devices.exchange(home,"catalog")).expired,true);
     assert.deepEqual(calls.slice(3),["request","review"]);
+    // Feed the real microphone adapter an empty stream and one silent block. No audio device or host.
+    globalThis.window = new EventTarget();
+    globalThis.MutationObserver = class { observe(){} disconnect(){} };
+    const track = {stop(){}};
+    Object.defineProperty(globalThis,"navigator",{configurable:true,value:{mediaDevices:{
+        async getUserMedia(){return {getTracks:()=>[track],getAudioTracks:()=>[track]};}
+    }}});
+    const node={connect(){},disconnect(){}};
+    globalThis.AudioContext = class {
+        sampleRate=16000;
+        async resume(){} async close(){}
+        createMediaStreamSource(){return node;}
+        createScriptProcessor(){return node;}
+    };
+    const level={},progress={},time={};
+    const surface={isConnected:true,querySelector:key=>key.includes("level")?level:key.includes("time")?time:progress};
+    await devices.record(home,surface,1048576);
+    await devices.stop(home);
+    assert.deepEqual(voice,[[home,false]]);
+    await devices.record(home,surface,1048576);
+    node.onaudioprocess({inputBuffer:{getChannelData:()=>new Float32Array(16000)}});
+    assert.equal(level.value,0);
+    assert.equal(progress.value,0.2);
+    assert.equal(time.textContent,"0:01 / 0:05");
+    await devices.stop(home);
+    assert.deepEqual(voice,[[home,false],[home,true]]);
+    document.createElement=tag=>({tag});
+    let preview;
+    devices.preview(home,{replaceChildren(){},append(part){preview=part;}});
+    assert.equal(preview.tag,"audio");
+    assert.equal(preview.controls,true);
+    assert.ok(preview.src.startsWith("blob:"));
+    devices.clearMedia(home);
+    await devices.record(home,surface,1048576);
+    track.onended();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(voice.at(-1),[home,false]);
+    for(const action of ["file","tools","tool","draft","chat"])
+        assert.equal((await devices.exchange(home,action,{})).expired,true);
+    assert.deepEqual(calls.slice(3),["request","review"]);
     await devices.closeAll();
+
+    // Isolate the client-side receipt check from the signed frame tests above. No host or disk I/O.
+    const transport = moduleUrl(`
+        export const begin=()=>({ticket:{}});
+        export const finish=()=>({id:"test"});
+        export const command=()=>({});
+        export const openReply=(_,__,reply)=>reply;
+    `);
+    const download = await import(moduleUrl(readFileSync(client+"devices.js","utf8")
+        .replace("./onewire.js",transport).replace("./microphone.js",mic)));
+    const sample = Buffer.from("sample");
+    const digest = Buffer.from(await crypto.subtle.digest("SHA-256",sample)).toString("hex").toUpperCase();
+    let result={};
+    globalThis.fetch=async()=>Response.json(result);
+    await download.exchange(home,"pair",null,id);
+    result={name:"sample.txt",bytes:sample.toString("base64"),digest};
+    assert.ok((await download.exchange(home,"file",{digest:"0".repeat(64)})).error);
+    const saved=await download.exchange(home,"file",{digest});
+    assert.ok(saved.download.startsWith("blob:"));
+    assert.equal(saved.name,"sample.txt");
+    result.bytes="QQ==";
+    assert.ok((await download.exchange(home,"file",{digest})).error);
+    download.forget(home);
+    assert.ok((await download.exchange(home,"file",{digest})).expired);
+    await download.closeAll();
 }
 console.log(JSON.stringify({
     tips: fields.map(field => models.map(model => advice(models, model, field))),

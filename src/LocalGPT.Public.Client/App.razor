@@ -154,7 +154,7 @@
                 @if (planning)
                 {
                     <label>Meeting title<input required maxlength="160" @bind="current.Title" /></label>
-                    <label>Participants<select @bind="current.Team">
+                    <label>Participants<select @bind="current.Team" @bind:after="() => SelectPreset(current, true)">
                         <option value="">One model · tools off</option>
                         @foreach (var team in catalog.Teams) { <option value="@team.Id">@team.Name</option> }
                     </select></label>
@@ -165,14 +165,46 @@
                         </select></label>
                     </div>
                 }
-                @if (planning && current.Team.Length > 0)
+                else if (catalog.Councils)
                 {
-                    <div class="participants">
+                    <label>Send to<select @bind="current.Preset" @bind:after="() => SelectPreset(current, false)">
+                        <option value="">One local model</option>
+                        @foreach (var team in catalog.Teams) { <option value="@team.Id">@team.Name</option> }
+                    </select></label>
+                }
+                else
+                {
+                    <small>For Council presets, use HTTPS and enable Councils in Browser pairing on LocalGPT 9.1.6 or later.</small>
+                }
+                @if (planning ? current.Team.Length > 0 : current.Preset.Length > 0)
+                {
+                    var picked = planning ? current.Council : current.Members;
+                    <details class="participants" open>
+                        <summary>Participants · @picked.Count selected</summary>
+                        <small>Installed members of the preset are selected first. Choose others here.</small>
                         @foreach (var model in catalog.Models)
                         {
-                            <label><input type="checkbox" checked="@current.Council.Contains(model.Id)" @onchange="args => Member(current,model.Id,args)" />@model.Name</label>
+                            <label><input type="checkbox" checked="@picked.Contains(model.Id)" @onchange="args => Member(current,model.Id,args)" />@model.Name</label>
                         }
-                    </div>
+                    </details>
+                    @if (!planning)
+                    {
+                        <label>Deliver a file
+                            <select @bind="current.Format">
+                                <option value="">Use my instructions</option>
+                                <option value="xlsx">Excel workbook (.xlsx)</option>
+                                <option value="pdf">PDF document</option>
+                                <option value="docx">Word document (.docx)</option>
+                                <option value="csv">CSV table</option>
+                            </select>
+                        </label>
+                        @if (current.Format.Length == 0)
+                        {
+                            <label class="inline"><input type="checkbox" @bind="current.RequireFiles" />Require a file with the answer</label>
+                        }
+                        <small>Accepted work continues on the host. Check Approvals &amp; team there if a step needs review.</small>
+                        @if (!catalog.Downloads) { <small>To receive files here, enable downloads when pairing.</small> }
+                    }
                 }
                 else if (planning)
                 {
@@ -200,7 +232,7 @@
                 @if (!planning)
                 {
                     <div class="thread" role="log" aria-label="Conversation" aria-live="polite" tabindex="0">
-                        @if (!current.Messages.Any()) { <p>Send a message or use Peanut to draft one first. Tool calls are off in private chat.</p> }
+                        @if (!current.Messages.Any()) { <p>@(current.Preset.Length == 0 ? "Ask one model for a reply. Choose a Council for work that needs tools or files." : "Describe what the team should deliver. You can speak your request or type it.")</p> }
                         @foreach (var line in current.Messages) { <div class="bubble"><strong>@line.Sender</strong><div>@line.Text</div></div> }
                     </div>
                     @if (catalog.MaxBytes > 0)
@@ -208,15 +240,22 @@
                         <div class="row-actions">
                             <label class="picker">＋ Photo, video or WAV<input type="file" disabled="@(current.Busy || current.Recording)" @ref="fileInput" accept="image/png,image/jpeg,video/mp4,video/quicktime,video/webm,audio/wav" @onchange="ChooseAsync" /></label>
                             <button @onclick="VoiceAsync" disabled="@current.Busy">@(current.Recording ? "Stop recording" : "Record voice")</button>
-                            @if (current.File != null) { <button @onclick="ClearAsync" disabled="@current.Busy">Remove</button> }
+                            @if (current.File != null && !current.Recording) { <button @onclick="ClearAsync" disabled="@current.Busy">Remove</button> }
                         </div>
-                        <small>Up to @(catalog.MaxBytes / 1048576d) MiB. Videos are saved for review. Choose a vision model for pictures.</small>
+                        <div class="voice-meter" hidden="@(!current.Recording)">
+                            <strong>● Recording</strong><output data-voice-time aria-live="off"></output>
+                            <meter data-voice-level min="0" max="1" value="0" aria-label="Microphone level"></meter>
+                            <progress data-voice-progress max="1" value="0" aria-label="Recording time used"></progress>
+                        </div>
+                        <small>Up to @(catalog.MaxBytes / 1048576d) MiB. @(current.Preset.Length == 0 ? "Videos are saved for review. Choose a vision model for pictures." : "Councils accept transcribed voice notes.")</small>
                         <div class="preview" @ref="preview"></div>
                         @if (current.File != null)
                         {
                             <small>@current.File</small>
                             @if (catalog.Speech && current.File.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
-                            { <label class="inline"><input type="checkbox" @bind="current.Transcribe" /> Transcribe locally and include in prompt</label> }
+                            { <label class="inline"><input type="checkbox" disabled="@(current.Busy || current.Recording)" @bind="current.Transcribe" />Use my voice as the prompt · typing is optional</label> }
+                            else if (current.File.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
+                            { <small>Install a speech recognition model on the host and refresh. Without one, audio is only saved.</small> }
                         }
                     }
                 }
@@ -229,7 +268,7 @@
                     else
                     {
                         <DxMemo @bind-Text="current.Prompt" Rows="4" MaxLength="16000" BindValueMode="BindValueMode.OnInput"
-                            Enabled="@(!current.Busy)" NullText="What should this host do?" />
+                            Enabled="@(!current.Busy)" NullText='@(current.Transcribe ? "Optional extra instructions" : "What should this host do?")' />
                     }
                 </label>
                 <div class="row-actions">
@@ -242,18 +281,72 @@
                     }
                     else
                     {
-                        <DxButton Text="@("Send to " + current.Host.Name)" Click="ChatAsync" Enabled="@(!current.Recording && current.Model.Length != 0 && !string.IsNullOrWhiteSpace(current.Prompt))" />
+                        <DxButton Text='@(current.Preset.Length == 0 ? "Send to " + current.Host.Name : "Start Council")' Click="ChatAsync" Enabled="@(current.CanSend && !current.AwaitingRun)" />
+                        @if (catalog.Councils) { <button @onclick="AgendaAsync" disabled="@current.Recording">Check results</button> }
                         <button @onclick="NewChat" disabled="@current.Recording">New chat</button>
                     }
                 </div>
                 @if (planning)
                 {
                     <small>Approve the exact request on this host, then check it here. Missed starts are never replayed. Only this connection’s activities appear below.</small>
-                    @foreach (var item in current.Events)
-                    {
-                        <article class="occurrence"><strong>@item.Title · @item.Phase</strong><p>@item.DueUtc.ToLocalTime().ToString("g")</p>
-                        <p>@item.Summary @item.Warning</p><a target="_blank" rel="noopener noreferrer" href="@(current.Host.Address + "/schedule?eventId=" + item.Id)">Open result ↗</a></article>
-                    }
+                }
+                @if (current.Download != null)
+                {
+                    <a class="save-result" href="@current.Download" download="@current.DownloadName">Save @current.DownloadName</a>
+                }
+                @foreach (var item in current.Events.Where(item => item.Run != planning).OrderByDescending(item => item.DueUtc))
+                {
+                    <article class="occurrence" @key="item.Id">
+                        <strong>@item.Title · @item.Phase</strong>
+                        <small>@item.DueUtc.ToLocalTime().ToString("g")</small>
+                        @if (item.Summary?.Length > 0 && !current.Displayed.Contains(item.Id)) { <p>@item.Summary</p> }
+                        @if (item.Warning?.Length > 0) { <p>@item.Warning</p> }
+                        @foreach (var file in item.Files ?? [])
+                        {
+                            @if (file.Available)
+                            {
+                                <button disabled="@(current.Busy || current.Recording)" @onclick='() => ExchangeAsync(current, "file", new { activity = item.Id, file.Index, file.Digest })'>Get @file.Name</button>
+                            }
+                            else { <small>@file.Name · Check the original on the host. Mobile files must be verified and at most 16 MiB.</small> }
+                        }
+                        <a target="_blank" rel="noopener noreferrer" href="@(current.Host.Address + "/schedule?eventId=" + item.Id)">Open on host ↗</a>
+                    </article>
+                }
+                @if (!planning && catalog.ToolsAllowed)
+                {
+                    <details class="occurrence mobile-tools">
+                        <summary>Taco Gent tools</summary>
+                        <fieldset disabled="@(current.Busy || current.Recording)">
+                            <button @onclick='() => ExchangeAsync(current, "tools")'>Load available tools</button>
+                            @if (current.Tools.Length > 0)
+                            {
+                                <label>Find a tool<input type="search" @bind="current.Filter" @bind:event="oninput" placeholder="Search by name or purpose" /></label>
+                                <label>Host tool<select @bind="current.Tool" @bind:after='() => { current.Arguments = "{}"; current.ToolResult = ""; }'>
+                                    <option value="">Choose a tool</option>
+                                    @foreach (var tool in current.Tools.Where(t => t.Id == current.Tool || t.Name.Contains(current.Filter, StringComparison.OrdinalIgnoreCase) || t.Purpose.Contains(current.Filter, StringComparison.OrdinalIgnoreCase)))
+                                    { <option value="@tool.Id">@tool.Name</option> }
+                                </select></label>
+                                @if (current.Tools.FirstOrDefault(t => t.Id == current.Tool) is { } choice)
+                                {
+                                    <p>@choice.Purpose</p>
+                                    <details><summary>Inputs for @choice.Name</summary><pre>@choice.Schema</pre></details>
+                                    <label>Have a local model prepare the inputs
+                                        <select @bind="current.DraftModel">
+                                            <option value="">Choose a model</option>
+                                            @foreach (var model in catalog.Models) { <option value="@model.Id">@model.Name</option> }
+                                        </select>
+                                    </label>
+                                    <DxMemo @bind-Text="current.ToolNote" Rows="2" MaxLength="2000" NullText="What should this tool do?" BindValueMode="BindValueMode.OnInput" />
+                                    <DxButton Text="Draft inputs only" Click="() => ToolAsync(current, true)"
+                                        Enabled="@(!current.Busy && current.DraftModel.Length > 0 && !string.IsNullOrWhiteSpace(current.ToolNote))" />
+                                    <label>Review arguments (JSON)<DxMemo @bind-Text="current.Arguments" Rows="4" MaxLength="8000" BindValueMode="BindValueMode.OnInput" /></label>
+                                    <small>@(choice.Approval ? "Review the request in Approvals & team on the host." : "This tool can run immediately under the host policy.")</small>
+                                    <DxButton Text="Request selected tool" Click="() => ToolAsync(current)" Enabled="@(!current.Busy && !string.IsNullOrWhiteSpace(current.Arguments))" />
+                                    @if (current.ToolResult != "") { <pre role="status">@current.ToolResult</pre> }
+                                }
+                            }
+                        </fieldset>
+                    </details>
                 }
             }
             <p class="hint" role="status">@current.Status</p>

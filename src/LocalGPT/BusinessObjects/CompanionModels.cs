@@ -30,16 +30,44 @@ public sealed record CompanionAddress(string Origin, bool Covered);
 /// <param name="Repeat">One of the calendar repeat options.</param>
 /// <param name="Transcribe">Request local speech recognition for an attached WAV.</param>
 /// <param name="RequiredResponse">Optional text the calendar must find in the returned answer before it accepts delivery.</param>
+/// <param name="RequireFiles">Ask the Council to check for a returned artifact before marking work complete.</param>
+/// <param name="Format">Optional explicit document type for the Council's delivery checks.</param>
 public sealed record CompanionRequest(Guid Id, string[] Models, string Prompt, Guid? Conversation = null,
     string Team = "", string Title = "", DateTimeOffset? Start = null, string Repeat = "Once", bool Transcribe = false,
-    string RequiredResponse = "");
+    string RequiredResponse = "", bool RequireFiles = false, string Format = "");
 
 /// <summary>Permissions explicitly selected on the host. A device never supplies this record.</summary>
 /// <param name="Device">Friendly name shown to the approving operator.</param>
 /// <param name="Media">Allow media uploads into the chat workspace.</param>
 /// <param name="Calendar">Allow submission of meeting proposals for separate approval.</param>
 /// <param name="Minutes">Access lifetime starting at deferred approval or at immediate connection.</param>
-public sealed record CompanionGrant(string Device, bool Media, bool Calendar, int Minutes);
+/// <param name="Councils">Allow one-off Council runs through the host scheduler.</param>
+/// <param name="Tools">Offer Taco Gent's approved tool catalog and invocation path.</param>
+/// <param name="Downloads">Allow verified outputs from this device's own jobs.</param>
+public sealed record CompanionGrant(string Device, bool Media, bool Calendar, int Minutes,
+    bool Councils = false, bool Tools = false, bool Downloads = false)
+{
+    /// <summary>One day by default for a newly approved browser.</summary>
+    public const int DefaultMinutes = 1440;
+    /// <summary>One week at most. A host restart or revocation always ends access earlier.</summary>
+    public const int MaximumMinutes = 10080;
+}
+
+/// <summary>Session-bound request for a catalog entry. The host resolves the descriptor again before invocation.</summary>
+/// <param name="Id">One submission identifier used to prevent duplicate execution.</param>
+/// <param name="Key">Host-issued digest of the complete tool descriptor.</param>
+/// <param name="Arguments">Arguments reviewed by the operator, subject to normal function policy.</param>
+/// <param name="Model">Optional installed model used only by the separate, non-executing draft action.</param>
+internal sealed record CompanionToolRequest(Guid Id, string Key, string Arguments, string Model = "");
+
+/// <summary>Request for one file in a result belonging to this session.</summary>
+/// <param name="Activity">Exact scheduler occurrence owned by the session.</param>
+/// <param name="Index">Position in the host result, never a path from the client.</param>
+/// <param name="Digest">Receipt shown in this device's result list, checked again at transfer.</param>
+internal sealed record CompanionFileRequest(Guid Activity, int Index, string Digest);
+
+/// <summary>Device-visible receipt. The host resolves the index within the authorized occurrence.</summary>
+internal sealed record CompanionResultFile(int Index, string Name, bool Available, string? Digest);
 
 /// <summary>A device session or unused invitation visible to the host operator.</summary>
 /// <param name="Id">Public revocation identifier, distinct from all credentials.</param>

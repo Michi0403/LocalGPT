@@ -52,6 +52,14 @@ public sealed record CouncilActivityPlan
     public Guid? SettingsSource { get; set; }
     public ScheduledChatContext Context { get; set; }
     public Guid? ConversationId { get; set; }
+    /// <summary>Originating browser scope for matching scheduled results without trusting incoming activity IDs.</summary>
+    public Guid? CompanionOwner { get; set; }
+    /// <summary>Pin newly produced files for a device that has been granted result downloads.</summary>
+    public bool PinCompanionOutputs { get; set; }
+    /// <summary>Check for a returned file without forcing an implementation archive.</summary>
+    public bool RequireOutput { get; set; }
+    /// <summary>Optional document type requested through the companion's format picker.</summary>
+    public string OutputFormat { get; set; } = "";
     public bool GenerateArtifacts { get; set; }
     public int MaxContextTokens { get; set; } = 4096;
     public int MaxOutputTokens { get; set; } = 1024;
@@ -91,7 +99,11 @@ public sealed record CouncilActivityPlan
     public string CapabilityKey { get; set; } = "";
 }
 
-public sealed record ScheduledFile(string Name, string Url, string? Digest = null);
+public sealed record ScheduledFile(string Name, string Url, string? Digest = null)
+{
+    /// <summary>SHA-256 of a managed artifact at delivery. Separate from a report's path verification.</summary>
+    public string? CompanionDigest { get; init; }
+}
 public sealed record ScheduledOutcome(string Summary, Guid? Conversation = null,
     Guid? Run = null, List<ScheduledFile>? Files = null, bool NeedsReview = false, bool Failed = false,
     string? ReviewHash = null, string? Revision = null, List<Guid>? Operations = null, string? Warning = null, string? ApprovalNote = null,

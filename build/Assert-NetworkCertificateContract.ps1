@@ -109,12 +109,15 @@ foreach ($fragment in @('<DxFormLayoutGroup', 'CompanionSessions.Site + "/compan
 # The website can reconnect to a review, but a status poll must never create a new grant.
 $sessionSource = [IO.File]::ReadAllText((Join-Path $RepositoryRoot 'src/LocalGPT/Services/CompanionSessions.cs'))
 $browserController = [IO.File]::ReadAllText((Join-Path $RepositoryRoot 'src/LocalGPT/Controller/CompanionController.cs'))
+$mobileService = [IO.File]::ReadAllText((Join-Path $RepositoryRoot 'src/LocalGPT/Services/MobileCompanionService.cs'))
 $tabAdapter = [IO.File]::ReadAllText((Join-Path $RepositoryRoot 'src/LocalGPT.Public.Client/wwwroot/devices.js'))
 foreach ($contract in @(
     @{ Code=[regex]::Match($sessionSource, '(?s)private Guid ValidateProof\(.*?\n    }').Value; Required=@('security.ValidateBrowserTicket(ticket);', 'ticket.ExpiresUtc - ticket.CreatedUtc != TimeSpan.FromMinutes(5)') }
     @{ Code=$sessionSource; Required=@('now.AddHours(48)', 'if (pending.Review != null) return (null, pending.View, pending.Identity);', 'await VerifyGrantAsync(grant, code, token, request.View.Origin)', 'result.Review != browser', 'result.Origin != origin', 'result.Identity != identity', 'replay.TryAccept("companion-review"', 'if (found.Review == null) found.Lifetime.CancelAfter') },
     @{ Code=$browserController; Required=@('await sessions.RequestAsync(', 'await sessions.ReviewAsync(', 'if (host.Fingerprint != session.Identity)') },
-    @{ Code=$tabAdapter; Required=@('wire.reviewTicket(entry.local,entry.id,action)', 'result.host?.Fingerprint!==entry.identity', 'const entry={id:data.id,identity:data.identity,until,local};') }
+    @{ Code=$browserController; Required=@('action == "file" && Request.IsHttps && grant.Downloads', 'action is "draft" or "tool" && Request.IsHttps && grant.Tools', '(!grant.Councils || !Request.IsHttps)', 'frame.SecurityMode != OneWireSecurityMode.EncryptedAndSigned', 'frame.UserConfirmed ||', 'session.Lifetime.Token') },
+    @{ Code=$mobileService; Required=@('e.Plan.CompanionOwner == session.Device.Id', 'session.Runs.Contains(e.Item.Id)', 'checkpoint.DeliveryConversationId != id', 'delivery.Returned(file, id)', 'item.ApprovedDocumentKind != file.Kind', 'file.CompanionDigest != request.Digest', 'Convert.ToHexString(SHA256.HashData(bytes)) != request.Digest', 'return new { draft = tools.Suggestion', 'await tools.RequestAsync(selected,') },
+    @{ Code=$tabAdapter; Required=@('hex!==result.digest || hex!==request.digest', 'wire.reviewTicket(entry.local,entry.id,action)', 'result.host?.Fingerprint!==entry.identity', 'const entry={id:data.id,identity:data.identity,until,local};') }
 )) {
     $sourceText = $contract.Code
     foreach ($requiredText in $contract.Required) {

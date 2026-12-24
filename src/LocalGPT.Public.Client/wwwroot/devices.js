@@ -1,6 +1,7 @@
 import * as wire from './onewire.js';
 import * as microphone from './microphone.js';
 
+const downloads=new Map();
 const storage='localgpt.companion.hosts.v1';
 const sessions=new Map(), operations=new Map(), media=new Map(), reviews=new Map();
 let recording, owner;
@@ -152,7 +153,7 @@ async function followReview(address,entry,signal) {
 }
 
 export async function exchange(address,action,request,invitation) {
-    if(!address || normalize(address)!==address || !['request','pair','catalog','chat','activities','plan','leave'].includes(action))
+    if(!address || normalize(address)!==address || !['request','pair','catalog','chat','activities','plan','tools','tool','draft','file','leave'].includes(action))
         return {error:'Check the host address.'};
     const initiating=action==='request',pairing=initiating||action==='pair', session=sessions.get(address);
     const credential=initiating?crypto.randomUUID().replaceAll('-','').toUpperCase():pairing?invitation?.trim().toUpperCase():session?.id;
@@ -161,7 +162,7 @@ export async function exchange(address,action,request,invitation) {
     if(operations.has(address))return {error:'A request is still in progress.'};
     const controller=new AbortController();
     operations.set(address,controller);
-    const deadline=setTimeout(()=>controller.abort(),initiating?305000:action==='chat'?240000:60000);
+    const deadline=setTimeout(()=>controller.abort(),initiating?305000:action==='chat'||action==='draft'?240000:60000);
     let permission,reportAccess;
     try {
         const saved=initiating && reviews.get(address);
@@ -212,7 +213,20 @@ export async function exchange(address,action,request,invitation) {
             return {};
         }
         const result=await wire.openReply(session,frame,data);
-        if(action==='chat' && result.answer) clearMedia(address);
+        if(action==='chat' && (result.answer || result.run)) clearMedia(address);
+        if(action==='file' && !result.error) {
+            if(typeof result.bytes!=='string' || result.bytes.length>22369624 || !result.bytes.length)
+                return {error:'Invalid file size.'};
+            const data=Uint8Array.from(atob(result.bytes),c=>c.charCodeAt(0));
+            const sum=new Uint8Array(await crypto.subtle.digest('SHA-256',data));
+            const hex=Array.from(sum,b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
+            if(hex!==result.digest || hex!==request.digest || sessions.get(address)!==session || controller.signal.aborted)
+                return {error:'File verification failed. Check this result on the host.'};
+            clearDownload(address);
+            const url=URL.createObjectURL(new Blob([data],{type:'application/octet-stream'}));
+            downloads.set(address,url);
+            return {download:url,name:result.name.replace(/[\\/\u0000-\u001f]/g,'_')};
+        }
         if(action==='leave') forget(address);
         return result;
     } catch {
@@ -230,7 +244,12 @@ export function showReply(surface) {
     if(thread) thread.scrollTop=thread.scrollHeight;
 }
 export function interrupt(address,later=false){operations.get(address)?.abort(later?'later':'cancel');}
-export function forget(address){interrupt(address);reviews.delete(address);sessions.delete(address);clearMedia(address);}
+function clearDownload(address) {
+    const url=downloads.get(address);
+    if(url)URL.revokeObjectURL(url);
+    downloads.delete(address);
+}
+export function forget(address){clearDownload(address);interrupt(address);reviews.delete(address);sessions.delete(address);clearMedia(address);}
 export function clearMedia(address) {
     const part=media.get(address);
     if(part) URL.revokeObjectURL(part.url);
@@ -274,6 +293,13 @@ export function preview(address,box) {
 }
 export async function record(address,element,max) {
     if(recording)throw Error('Already recording');
+    const meter=element.querySelector('[data-voice-level]');
+    const duration=element.querySelector('[data-voice-time]');
+    const progress=element.querySelector('[data-voice-progress]');
+    const clock=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+    if(meter)meter.value=0;
+    if(duration)duration.textContent='Starting microphone…';
+    if(progress)progress.value=0;
     const capture=microphone.create(null,element,bytes=>{
         const file=new File([bytes],'voice.wav',{type:'audio/wav'});
         try {
@@ -281,6 +307,15 @@ export async function record(address,element,max) {
             return owner.invokeMethodAsync('VoiceReady',address,true);
         } catch {return owner.invokeMethodAsync('VoiceReady',address,false);}
         finally {recording=null; void microphone.dispose(capture);}
+    }, (elapsed,limit,level)=>{
+        if(meter)meter.value=level;
+        if(progress)progress.value=elapsed/limit;
+        if(duration)duration.textContent=clock(elapsed)+' / '+clock(limit);
+    }, async ()=>{
+        if(recording?.capture!==capture)return;
+        recording=null;
+        await microphone.dispose(capture);
+        await owner?.invokeMethodAsync('VoiceReady',address,false);
     });
     recording={capture,address};
     try {await microphone.start(capture,Math.max(1,Math.min(120,Math.floor((max-44)/192000))));}
@@ -299,7 +334,7 @@ export async function closeAll() {
         if(reviews.has(device))operation.abort('later');
         else interrupt(device);
     }
-    for(const device of [...sessions.keys(),...media.keys()])forget(device);
+    for(const device of [...sessions.keys(),...media.keys(),...downloads.keys()])forget(device);
     if(recording)await microphone.dispose(recording.capture);
     reviews.clear();recording=null;owner=null;
 }

@@ -145,3 +145,13 @@ header .tools button{font-size:1.1rem}
 .desk .certificate-check [role=status]:empty{display:none}
 .desk .lan-trust-steps details{padding-block:.4rem}
 .desk .lan-trust-steps p{margin-block:.45rem}
+
+.desk .voice-meter:not([hidden]){display:grid;grid-template-columns:1fr auto;gap:.45rem .8rem;align-items:center;padding:.85rem 1rem;background:var(--soft);border:1px solid var(--line);border-radius:1rem}
+.voice-meter strong{color:var(--blue)}
+.voice-meter output{font-variant-numeric:tabular-nums}
+.voice-meter :is(meter,progress){width:100%;height:.65rem;grid-column:1/-1;accent-color:var(--blue)}
+.desk .save-result{display:block;background:var(--soft);padding:1rem;border-radius:.9rem;overflow-wrap:anywhere}
+.desk .occurrence :is(pre,p,button){overflow-wrap:anywhere;white-space:pre-wrap;max-width:100%;word-break:break-word}
+.desk .occurrence :is(a,small){display:block;margin-block:.5rem}
+.desk .mobile-tools fieldset{margin-top:.8rem}
+.desk .participants summary{cursor:pointer}
