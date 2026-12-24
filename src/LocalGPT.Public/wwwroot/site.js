@@ -1,5 +1,23 @@
 import {websiteGuide} from './peanut.js?v=1.6.9-scratch';
 
+// WebKit needs the native editor to receive focus during the original tap, before any async interop.
+document.addEventListener('click', event => {
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    const trigger = event.target.closest?.('[data-open-peanut],a[href="#peanut-setup"],#peanut-setup .nut-guide > summary');
+    if (!trigger) return;
+    const guide = document.querySelector('#peanut-setup .nut-guide');
+    const field = guide?.querySelector('.nut-ask input[type=text]');
+    if (!field || (trigger.matches('summary') && guide.open)) return;
+    // A native summary toggle or anchor jump after focus would hide the editor on small screens.
+    event.preventDefault();
+    guide.open = true;
+    if (field.disabled) { guide.scrollIntoView({block:'start'}); return; }
+    field.inputMode = 'text';
+    field.enterKeyHint = 'send';
+    field.focus({preventScroll:true});
+    field.scrollIntoView({block:'center', behavior:'instant'});
+}, true);
+
 const root = document.documentElement;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const theme = document.getElementById('theme');

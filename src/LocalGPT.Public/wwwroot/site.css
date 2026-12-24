@@ -22,6 +22,13 @@ a{color:inherit;text-underline-offset:.2em;font-weight:600}
 a:hover,nav a[aria-current=page]:not(.brand){color:var(--mint);text-decoration:underline}
 :focus-visible{outline:3px solid var(--blue);outline-offset:3px}
 a,button,summary,input,select{touch-action:manipulation}
+#peanut-setup .nut-ask input{font-size:max(1em,16px);min-height:44px;scroll-margin-block:1rem;-webkit-user-select:text;user-select:text}
+#peanut-setup .nut-ask input:focus{outline:2px solid var(--mint);outline-offset:2px}
+@media (max-width: 44rem){
+  #peanut-setup .nut-talk{display:flex;flex-direction:column}
+  #peanut-setup .nut-talk>:is(small:first-child,.nut-members,.nut-history,.nut-ask){order:-1}
+  #peanut-setup .nut-ask input{flex:1 1 9rem}
+}
 button,select,input{font:inherit;background:var(--solid);color:var(--ink);border:1px solid var(--line);padding:.5rem .65rem;border-radius:.65rem;min-width:0}
 button,select,summary{cursor:pointer}
 button:hover,select:hover,input:hover{border-color:var(--lilac)}

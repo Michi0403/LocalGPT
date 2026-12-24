@@ -45,9 +45,23 @@
         {
             <details @key="guide.Device">
                 <summary>@guide.Device</summary>
-                @foreach (var step in guide.Steps)
+                @if (guide.Device == "iPhone or iPad")
                 {
-                    <p>@step</p>
+                    <ol>
+                        <li>Accept the public certificate by AirDrop or allow the profile download in Safari. If asked to choose a device, select the iPhone or iPad you are connecting. Close the download notice.</li>
+                        <li>Within eight minutes, open Settings → Profile Downloaded, or General → VPN &amp; Device Management → Downloaded Profile. Open the LocalGPT LAN profile and compare its SHA-256 fingerprint under More Details with the computer.</li>
+                        <li>Only for a match, tap Install, enter your device passcode in Settings and review any additional Install confirmations. The number of prompts can vary.</li>
+                        <li>@guide.Steps.Last()</li>
+                        <li>Return to My LocalGPTs. Request pairing, compare the code on both screens and enter 1-Wire MFA on the host. A model list confirms the connection.</li>
+                    </ol>
+                    <a href="https://support.apple.com/en-us/102400" target="_blank" rel="noopener noreferrer">Apple profile installation ↗</a>
+                }
+                else
+                {
+                    @foreach (var step in guide.Steps)
+                    {
+                        <p>@step</p>
+                    }
                 }
             </details>
         }

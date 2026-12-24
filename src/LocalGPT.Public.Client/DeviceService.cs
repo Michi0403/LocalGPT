@@ -72,6 +72,8 @@ internal sealed class HostState(SavedHost host)
 {
     /// <summary>Recovery steps for this host only. Cleared on the next attempt.</summary>
     internal bool ShowNetworkHelp;
+    /// <summary>A pending browser review can resume in this tab without persisting keys.</summary>
+    internal bool Reviewing;
     internal SavedHost Host { get; } = host;
     internal DeviceReply? Catalog;
     internal string Model = "", MeetingModel = "", Prompt = "", Instructions = "", Status = "", Team = "", Title = "", Repeat = "Once", RequiredResponse = "";

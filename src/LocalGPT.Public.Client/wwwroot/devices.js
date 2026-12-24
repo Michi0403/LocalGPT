@@ -2,7 +2,7 @@ import * as wire from './onewire.js';
 import * as microphone from './microphone.js';
 
 const storage='localgpt.companion.hosts.v1';
-const sessions=new Map(), operations=new Map(), media=new Map();
+const sessions=new Map(), operations=new Map(), media=new Map(), reviews=new Map();
 let recording, owner;
 export function normalize(value) {
     try {
@@ -75,6 +75,82 @@ export function save(hosts) {
         return true;
     } catch {return false;}
 }
+function waitForCheck(signal,ms) {
+    return new Promise(resolve=>{
+        const ready=()=>{
+            clearTimeout(timer);
+            signal.removeEventListener('abort',ready);
+            document.removeEventListener('visibilitychange',ready);
+            resolve();
+        };
+        const timer=setTimeout(ready,ms);
+        signal.addEventListener('abort',ready,{once:true});
+        document.addEventListener('visibilitychange',ready);
+        if(signal.aborted) ready();
+    });
+}
+
+async function checkReview(address,entry,action,signal) {
+    const ticket=await wire.reviewTicket(entry.local,entry.id,action);
+    const stop=new AbortController();
+    const interrupt=()=>stop.abort();
+    signal?.addEventListener('abort',interrupt,{once:true});
+    const timer=setTimeout(interrupt,15000);
+    try {
+        signal?.throwIfAborted();
+        return await fetch(address+'/api/companion/v1/'+action,{
+            method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',
+            headers:{'Content-Type':'application/json'},signal:stop.signal,body:JSON.stringify(ticket)
+        });
+    } finally {clearTimeout(timer);signal?.removeEventListener('abort',interrupt);}
+}
+
+async function followReview(address,entry,signal) {
+    const pending=()=>({pending:true,error:'Review paused. Resume in this tab before '+new Date(entry.until).toLocaleString()+'.'});
+    let interval=1500;
+    while(Date.now()<entry.until) {
+        if(signal.aborted) {
+            if(signal.reason==='later')return pending();
+            reviews.delete(address);
+            try {
+                const reply=await checkReview(address,entry,'withdraw');
+                if(reply.ok)return {error:'Pairing cancelled.'};
+            } catch { /* The host may be offline. Never report an unconfirmed withdrawal. */ }
+            return {error:'Cancellation unconfirmed. Decline the request on the computer.'};
+        }
+        if(!document.hidden) {
+            let response;
+            try {response=await checkReview(address,entry,'review',signal);}
+            catch {
+                if(signal.aborted || document.hidden)continue;
+                return pending();
+            }
+            if(response.status!==202) {
+                if(response.status>=500 || response.status===429)return pending();
+                if(!response.ok) {
+                    reviews.delete(address);
+                    return {error:'Review closed, declined or expired. Check the computer before requesting again.'};
+                }
+                let result;
+                try {result=await response.json();}
+                catch {return pending();}
+                if(signal.aborted)continue;
+                reviews.delete(address);
+                if(result.host?.Fingerprint!==entry.identity || result.id!==entry.id)
+                    return {error:'The computer identity changed. Review pairing again.'};
+                const session=await wire.finish(entry.local,result);
+                if(signal.aborted) {reviews.set(address,entry);continue;}
+                sessions.set(address,session);
+                return {};
+            }
+        }
+        await waitForCheck(signal,document.hidden?60000:interval);
+        interval=Math.min(15000,interval+500);
+    }
+    reviews.delete(address);
+    return {error:'Review expired. Request a new match code.'};
+}
+
 export async function exchange(address,action,request,invitation) {
     if(!address || normalize(address)!==address || !['request','pair','catalog','chat','activities','plan','leave'].includes(action))
         return {error:'Check the host address.'};
@@ -88,7 +164,8 @@ export async function exchange(address,action,request,invitation) {
     const deadline=setTimeout(()=>controller.abort(),initiating?305000:action==='chat'?240000:60000);
     let permission,reportAccess;
     try {
-        const local=pairing?await wire.begin(credential):null;
+        const saved=initiating && reviews.get(address);
+        const local=saved?saved.local:pairing?await wire.begin(credential,initiating):null;
         const frame=pairing?local.ticket:await wire.command(session,action,request,action==='chat'?media.get(address)?.file:null);
         const body=JSON.stringify(frame);
         const headers={'Content-Type':'application/json'};
@@ -102,10 +179,15 @@ export async function exchange(address,action,request,invitation) {
             };
             permission?.addEventListener('change',reportAccess);
             await reportAccess();
+            if(saved){
+                clearTimeout(deadline);
+                await owner?.invokeMethodAsync('ReviewWaiting',address,new Date(saved.until).toLocaleString());
+                return await followReview(address,saved,controller.signal);
+            }
         }
         const response=await fetch(address+'/api/companion/v1/'+action,{
             method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',
-            headers,signal:controller.signal,body
+            headers,signal:controller.signal,body,keepalive:initiating
         });
         if(response.status===401){
             sessions.delete(address);
@@ -115,6 +197,16 @@ export async function exchange(address,action,request,invitation) {
             return {error:'Check the host address, device permissions and LocalGPT version.'};
         const data=await response.json();
         if(!response.ok)return {error:typeof data.error==='string'?data.error:'Host rejected the request. Review it in LocalGPT.'};
+        if(initiating && response.status===202) {
+            const until=Date.parse(data.expires);
+            if(!/^[a-f0-9]{32}$/.test(data.id) || !/^[a-f0-9]{64}$/i.test(data.identity) || !Number.isFinite(until))
+                return {error:'Invalid review receipt. Check the host.'};
+            clearTimeout(deadline);
+            const entry={id:data.id,identity:data.identity,until,local};
+            reviews.set(address,entry);
+            await owner?.invokeMethodAsync('ReviewWaiting',address,new Date(until).toLocaleString());
+            return await followReview(address,entry,controller.signal);
+        }
         if(pairing) {
             sessions.set(address,await wire.finish(local,data));
             return {};
@@ -126,7 +218,7 @@ export async function exchange(address,action,request,invitation) {
     } catch {
         if(initiating && permission?.state==='denied')return {error:'Browser access blocked. Open “Missing or blocked prompt?” and check site permissions.'};
         if(initiating)return {showNetworkHelp:!controller.signal.aborted,error:controller.signal.aborted?'Pairing stopped or expired. Check browser access and request a new code.':
-            'No pairing response. Check the host address and browser network permission. On another device, check HTTPS below before trying again.'};
+            'No pairing response. Check HTTPS and browser access. If the review vanished when you switched apps, use Invite a device manually on the host, then enter its invitation here.'};
         return {error:'No confirmed reply. Check the host, HTTPS certificate and local network access. Check LocalGPT before repeating work.'};
     } finally {
         permission?.removeEventListener('change',reportAccess);
@@ -137,8 +229,8 @@ export function showReply(surface) {
     const thread=surface?.querySelector('.thread');
     if(thread) thread.scrollTop=thread.scrollHeight;
 }
-export function interrupt(address){operations.get(address)?.abort();}
-export function forget(address){interrupt(address);sessions.delete(address);clearMedia(address);}
+export function interrupt(address,later=false){operations.get(address)?.abort(later?'later':'cancel');}
+export function forget(address){interrupt(address);reviews.delete(address);sessions.delete(address);clearMedia(address);}
 export function clearMedia(address) {
     const part=media.get(address);
     if(part) URL.revokeObjectURL(part.url);
@@ -200,14 +292,14 @@ export async function stop(address) {
     try {await microphone.stop(capture);}
     finally {recording=null;await microphone.dispose(capture);}
 }
-export function focusHelper(){
-    const guide=document.querySelector('.nut-guide');
-    if(guide){guide.open=true;guide.scrollIntoView();guide.querySelector('.nut-ask input')?.focus();}
-}
 export async function closeAll() {
     document.removeEventListener('companion-draft',suggest);
     for(const type of linkEvents)document.removeEventListener(type,acceptHostLink,true);
-    for(const device of [...operations.keys(),...sessions.keys(),...media.keys()])forget(device);
+    for(const [device,operation] of operations) {
+        if(reviews.has(device))operation.abort('later');
+        else interrupt(device);
+    }
+    for(const device of [...sessions.keys(),...media.keys()])forget(device);
     if(recording)await microphone.dispose(recording.capture);
-    recording=null;owner=null;
+    reviews.clear();recording=null;owner=null;
 }

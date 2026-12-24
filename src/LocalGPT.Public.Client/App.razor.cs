@@ -134,7 +134,7 @@ public partial class App
     {
         try
         {
-            if (!connecting || active?.Host.Address != host || reference.Length != 12 || !reference.All(char.IsAsciiHexDigit) ||
+            if (!connecting || active?.Host.Address != host || (active.Reviewing && match.Length > 0) || reference.Length != 12 || !reference.All(char.IsAsciiHexDigit) ||
                 (match.Length > 0 && match != reference)) return;
             match = reference;
             browserAccess = access;
@@ -202,6 +202,7 @@ public partial class App
             target.Status = "Waiting for " + target.Host.Name + "…";
             var result = await Devices.CallAsync<DeviceReply>("exchange", target.Host.Address, operation, body, code);
             target.ShowNetworkHelp = result.ShowNetworkHelp;
+            if (operation == "request") target.Reviewing = result.Pending;
             if (result.Expired || operation == "leave")
             {
                 await Devices.CallAsync<object?>("forget", target.Host.Address);
@@ -269,6 +270,29 @@ public partial class App
         try { if (active != null) await ExchangeAsync(active, "leave"); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Logger.LogError("Disconnect failed ({Type}).", ex.GetType().Name); throw; }
     }
+    /// <summary>Show the host receipt only for the computer being paired in this tab.</summary>
+    /// <param name="host">Selected host origin.</param>
+    /// <param name="until">Review deadline in this device’s local time.</param>
+    [JSInvokable]
+    public void ReviewWaiting(string host, string until)
+    {
+        try
+        {
+            if (!connecting || active?.Host.Address != host) return;
+            active.Reviewing = true;
+            active.Status = "Waiting for review until " + until + ". Switch apps for MFA if needed. Keep this tab and LocalGPT open.";
+            StateHasChanged();
+        }
+        catch (Exception ex) { Logger.LogWarning("Pairing receipt display failed ({Type}).", ex.GetType().Name); throw; }
+    }
+
+    /// <summary>Pause a resumable request without withdrawing it or saving credentials to disk.</summary>
+    private async Task ReviewLaterAsync()
+    {
+        try { if (connecting && active?.Reviewing == true) await Devices.CallAsync<object?>("interrupt", active.Host.Address, true); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Logger.LogWarning("Pause failed ({Type}).", ex.GetType().Name); throw; }
+    }
+
     private async Task CancelAsync()
     {
         try { if (active != null) await Devices.CallAsync<object?>("interrupt", active.Host.Address); }
@@ -428,12 +452,6 @@ public partial class App
             StateHasChanged();
         }
         catch (Exception ex) { Logger.LogWarning("Voice review failed ({Type}).", ex.GetType().Name); }
-    }
-
-    private async Task HelpAsync()
-    {
-        try { await Devices.CallAsync<object?>("focusHelper"); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { Logger.LogWarning("Peanut unavailable ({Type}).", ex.GetType().Name); }
     }
 
     /// <summary>Offer generated plain text for review without authority to send it.</summary>

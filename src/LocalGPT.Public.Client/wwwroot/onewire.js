@@ -27,18 +27,27 @@ function signed(data,fields) {
     return canonical(Object.fromEntries(fields.split(' ').map(k=>[k,data[k]])));
 }
 const fingerprint=async (a,b)=>hex(await digest(new Uint8Array([...a,...b])));
-export async function begin(invite) {
+export async function begin(invite,review=false) {
     const sign=await crypto.subtle.generateKey(signing,false,['sign','verify']);
     const agree=await crypto.subtle.generateKey(agreement,false,['deriveBits']);
     const spki=async pair=>new Uint8Array(await crypto.subtle.exportKey('spki',pair.publicKey));
     const a=await spki(agree), b=await spki(sign), key=uid(), now=Date.now();
     const ticket={
-        Scheme:'onewire-pair-v1',PeerId:'browser-'+key,DisplayName:'WebAssembly',Application:'LocalGPT Companion',
+        Scheme:'onewire-pair-v1',PeerId:'browser-'+key,DisplayName:review?'WebAssembly review':'WebAssembly',Application:'LocalGPT Companion',
         ProtocolVersion:version,KeyId:key,Fingerprint:await fingerprint(a,b),KeyAgreementPublicKey:base(a),SigningPublicKey:base(b),
         CreatedUtc:stamp(now),ExpiresUtc:stamp(now+300000),Nonce:hex(await digest(bytes(invite)))
     };
     ticket.Signature=base(await crypto.subtle.sign(signParams,sign.privateKey,signed(ticket,ticketFields)));
     return {ticket,sign:sign.privateKey,agree:agree.privateKey};
+}
+// Every check is short-lived and proves possession of the exact keys the user compared.
+export async function reviewTicket(local,id,action) {
+    if (!/^[a-f0-9]{32}$/.test(id) || !['review','withdraw'].includes(action)) throw Error('Invalid review');
+    const now=Date.now();
+    const ticket={...local.ticket, DisplayName:action+':'+id, CreatedUtc:stamp(now), ExpiresUtc:stamp(now+300000),
+        Nonce:hex(crypto.getRandomValues(new Uint8Array(32)))};
+    ticket.Signature=base(await crypto.subtle.sign(signParams,local.sign,signed(ticket,ticketFields)));
+    return ticket;
 }
 export async function finish(local,{host,id}) {
     if(!/^[a-f0-9]{32}$/.test(id)||host.Scheme!=='onewire-pair-v1'||host.PeerId!=='localgpt'||

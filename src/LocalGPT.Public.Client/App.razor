@@ -28,7 +28,7 @@
                 </button>
             }
             <button type="button" class="add" @onclick="Add" disabled="@locked">＋ Add computer</button>
-            <button class="guide" @onclick="HelpAsync"><svg viewBox="60 30 250 260" aria-hidden="true"><PeanutFigure /></svg>
+            <button type="button" class="guide" data-open-peanut aria-controls="peanut-setup"><svg viewBox="60 30 250 260" aria-hidden="true"><PeanutFigure /></svg>
                 <span>Ask Peanut<small>Local models & prompt help</small></span>
             </button>
         </aside>
@@ -69,19 +69,27 @@
                             {
                                 <a href="@(active.Host.Address + "/onewire-security#browser-requests")" rel="noopener noreferrer" target="_blank">Open 1-Wire Security ↗</a>
                             }
+                            @if (active?.Reviewing == true)
+                            {
+                                <button @onclick="ReviewLaterAsync">Check later</button>
+                            }
+                            else
+                            {
+                                <small>On hosts up to 9.1.4 keep this app in front. If you need to switch to an authenticator, use a manual invitation instead.</small>
+                            }
                             <button @onclick="CancelAsync">Cancel pairing</button>
                         </div>
                     }
                     else
                     {
                         <div class="row-actions">
-                            <DxButton Text="Request pairing" Click="@(() => PairAsync(false))" Enabled="@(!string.IsNullOrWhiteSpace(address))" />
+                            <DxButton Text='@(active?.Reviewing == true ? "Resume pairing" : "Request pairing")' Click="@(() => PairAsync(false))" Enabled="@(!string.IsNullOrWhiteSpace(address))" />
                             @if (active == null) { <button @onclick="SaveAsync">Save address only</button> }
-                            else { <button @onclick="RemoveAsync">Forget computer</button> }
+                            else if (!active.Reviewing) { <button @onclick="RemoveAsync">Forget computer</button> }
                         </div>
-                        <details class="manual" open="@(invitation.Length != 0)">
+                        <details class="manual" hidden="@(active?.Reviewing == true)" open="@(invitation.Length != 0)">
                             <summary>Have an invitation or a QR code?</summary>
-                            <p>Scan the QR code on the computer or paste its five-minute invitation here. Use this option for a self-hosted site.</p>
+                            <p>In 1-Wire Security → Browser pairing, choose Invite a device manually. Enter MFA on the host first. Then scan its invitation QR or paste the five-minute invitation here. This also works if switching apps interrupts a review.</p>
                             <label>One-time invitation <DxTextBox @bind-Text="invitation" MaxLength="38" NullText="32 characters from the host" Password="true" BindValueMode="BindValueMode.OnInput" /></label>
                             <DxButton Text="Use invitation" Click="@(() => PairAsync(true))" Enabled="@(invitation.Trim().Length == 32 && !string.IsNullOrWhiteSpace(address))" />
                         </details>

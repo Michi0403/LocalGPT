@@ -78,6 +78,61 @@ const {models, roles} = JSON.parse(readFileSync("../../../public-results/council
 const fields = roles.map((role, index) => ({...role, index}));
 const row = {model:"example", platform:"Mac", scores:[null,[10,10,9,0],[10,0,0,2],[10,4,4,0]]};
 const columns = row.scores.map((_, index) => ({index, planned:10}));
+// Run the actual tab adapter with ephemeral browser keys and synthetic responses. Never contact a host.
+{
+    const client = "../../LocalGPT.Public.Client/wwwroot/";
+    const moduleUrl = source => "data:text/javascript;base64," + Buffer.from(source).toString("base64");
+    const wire = moduleUrl(readFileSync(client+"onewire.js"));
+    const mic = moduleUrl(readFileSync("../../LocalGPT/wwwroot/js/localgpt-microphone.js"));
+    const devices = await import(moduleUrl(readFileSync(client+"devices.js","utf8")
+        .replace("./onewire.js",wire).replace("./microphone.js",mic)));
+    const home = "https://host.invalid", id="a".repeat(32), identity="B".repeat(64);
+    const calls = [], tickets = [], matches = [];
+    globalThis.document = new EventTarget();
+    globalThis.window = {};
+    globalThis.location = {origin:"https://site.invalid"};
+    let phase = "later";
+    devices.init({async invokeMethodAsync(name,address,match) {
+        if (name==="CompareBrowser") matches.push(match);
+        if (name==="ReviewWaiting" && ["later","withdraw"].includes(phase))
+            devices.interrupt(address,phase==="later");
+    }});
+    globalThis.fetch = async (url,options)=>{
+        const action=url.split("/").pop();
+        calls.push(action);
+        tickets.push(JSON.parse(options.body));
+        if(action==="request")return Response.json({id,identity,expires:new Date(Date.now()+172800000)}, {status:202});
+        if(action==="withdraw")return new Response(null,{status:204});
+        if(phase==="offline")throw Error("offline");
+        return Response.json({error:"declined"},{status:403});
+    };
+    const pair = ()=>devices.exchange(home,"request");
+    assert.equal((await pair()).pending,true);
+    phase="offline";
+    assert.equal((await pair()).pending,true);
+    phase="withdraw";
+    assert.match((await pair()).error,/cancelled/);
+    assert.deepEqual(calls,["request","review","withdraw"]);
+    assert.equal(new Set(matches).size,1);
+    assert.equal(matches[0],tickets[0].Fingerprint.slice(0,12));
+    assert.equal(new Set(tickets.map(t=>t.Nonce)).size,3);
+    const key=await crypto.subtle.importKey("spki",Buffer.from(tickets[0].SigningPublicKey,"base64"),
+        {name:"ECDSA",namedCurve:"P-256"},false,["verify"]);
+    for(const [index,{Signature,...ticket}] of tickets.entries()){
+        assert.equal(ticket.DisplayName,index?calls[index]+":"+id:"WebAssembly review");
+        assert.equal(ticket.Fingerprint,tickets[0].Fingerprint);
+        assert.equal(ticket.KeyId,tickets[0].KeyId);
+        assert.equal(Date.parse(ticket.ExpiresUtc)-Date.parse(ticket.CreatedUtc),300000);
+        assert.ok(await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},key,Buffer.from(Signature,"base64"),
+            Buffer.from(JSON.stringify(ticket).replace(/\+(?!00:00")/g,"\\u002B"))));
+    }
+    phase="decline";
+    assert.match((await pair()).error,/declined/);
+    assert.notEqual(matches.at(-1),matches[0]);
+    assert.equal((await devices.exchange(home,"catalog")).expired,true);
+    assert.deepEqual(calls.slice(3),["request","review"]);
+    await devices.closeAll();
+}
 console.log(JSON.stringify({
     tips: fields.map(field => models.map(model => advice(models, model, field))),
     samples: columns.map(column => advice([row], row, column)),

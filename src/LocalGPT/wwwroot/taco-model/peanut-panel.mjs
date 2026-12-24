@@ -504,7 +504,8 @@ class PeanutGuide extends HTMLElement {
         signal.addEventListener('abort',()=>{
             silence();
             unload('Optional. No download starts automatically.');
-            field.value='';
+            // Collapse releases the worker. Keep the unsent draft in the same editor until reset or removal.
+            if(!thisGuide.isConnected) field.value='';
             plan=null;
             preview.hidden=copy.disabled=save.disabled=true;
         },{once:true});
