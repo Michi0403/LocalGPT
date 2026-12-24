@@ -1,5 +1,7 @@
 @inject LocalGPT.Services.Localization.ILocalGptLocalizationService Localization
 @inject ILogger<LanCertificateTransfer> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
 
 <div class="razor-component-boundary">
 <DxFormLayout CssClass="razor-component-layout-owner LanCertificateTransfer">
@@ -23,7 +25,19 @@
     </details>
     <span>@T("Public certificate fingerprint · SHA-256")</span>
     <code dir="ltr">@Fingerprint</code>
-    <LanTrustInstructions Translate="T" />
+    <strong>@T("Install on the receiving device")</strong>
+    <p>@T(LanTrustInstructions.Before)</p>
+    @foreach (var guide in LanTrustInstructions.Platforms)
+    {
+        <details @key="guide.Device">
+            <summary>@T(guide.Device)</summary>
+            @foreach (var step in guide.Steps)
+            {
+                <p>@T(step)</p>
+            }
+        </details>
+    }
+    <p>@T(LanTrustInstructions.After)</p>
 </div>
         </Template>
     </DxFormLayoutItem>

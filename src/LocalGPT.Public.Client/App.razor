@@ -98,7 +98,6 @@
                             }
                             <p>If the host opens without warnings, skip certificate setup. Otherwise open <strong>1-Wire Security → Browser pairing</strong> on the original computer. Use <strong>Install → TLS certificate → Check addresses and trust file</strong> on 9.1.3 or to set up a new certificate. Review the endpoint, save and restart after changing it.</p>
                             <LanCertificateCheck Host="@(active?.Host.Address)" @key="active?.Host.Address" />
-                            <LanTrustInstructions />
                         </details>
                     }
                 </section>

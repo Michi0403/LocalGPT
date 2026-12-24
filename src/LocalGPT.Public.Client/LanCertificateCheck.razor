@@ -38,6 +38,22 @@
         }
         else { @status }
     </div>
+    <div class="lan-trust-steps">
+        <strong>Install on the receiving device</strong>
+        <p>@LanTrustInstructions.Before</p>
+        @foreach (var guide in LanTrustInstructions.Platforms)
+        {
+            <details @key="guide.Device">
+                <summary>@guide.Device</summary>
+                @foreach (var step in guide.Steps)
+                {
+                    <p>@step</p>
+                }
+            </details>
+        }
+        <p><a href="https://support.apple.com/en-us/102390" target="_blank" rel="noopener noreferrer">Apple trust settings ↗</a></p>
+        <p>@LanTrustInstructions.After</p>
+    </div>
 </div>
         </Template>
     </DxFormLayoutItem>
