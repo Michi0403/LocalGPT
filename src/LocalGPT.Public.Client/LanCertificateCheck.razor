@@ -2,7 +2,10 @@
 @inject DeviceService Devices
 @inject ILogger<LanCertificateCheck> Logger
 
-<section class="certificate-check" aria-label="Public certificate transfer">
+<DxFormLayout CssClass="connect-form">
+    <DxFormLayoutItem ColSpanMd="12">
+        <Template Context="certificateCheckContext">
+<div role="region" class="certificate-check" aria-label="Public certificate transfer">
     <strong>Get the public .cer on this device</strong>
     @if (Host is not null && Host.StartsWith("https://", StringComparison.Ordinal))
     {
@@ -35,7 +38,10 @@
         }
         else { @status }
     </div>
-</section>
+</div>
+        </Template>
+    </DxFormLayoutItem>
+</DxFormLayout>
 
 @code {
     /// <summary>Normalized saved origin. Never build a link from an unvalidated address field.</summary>

@@ -1,7 +1,11 @@
 @inject LocalGPT.Services.Localization.ILocalGptLocalizationService Localization
 @inject ILogger<LanCertificateTransfer> Logger
 
-<section class="lan-transfer" @key="Fingerprint" aria-label='@T("Public certificate transfer")'>
+<div class="razor-component-boundary">
+<DxFormLayout CssClass="razor-component-layout-owner LanCertificateTransfer">
+    <DxFormLayoutItem ColSpanMd="12">
+        <Template Context="transferContext">
+<div role="region" class="lan-transfer" @key="Fingerprint" aria-label='@T("Public certificate transfer")'>
     <strong>@T("Send the public .cer to your phone or other computer")</strong>
     <span>@T("If the receiving device already trusts this host, skip this step. Keep the PFX, password and MFA on this computer.")</span>
     <div class="lan-actions">
@@ -20,7 +24,11 @@
     <span>@T("Public certificate fingerprint · SHA-256")</span>
     <code dir="ltr">@Fingerprint</code>
     <LanTrustInstructions Translate="T" />
-</section>
+</div>
+        </Template>
+    </DxFormLayoutItem>
+</DxFormLayout>
+</div>
 
 @code {
     /// <summary>Base64 encoding of the verified public issuer. No server key or password is accepted.</summary>
