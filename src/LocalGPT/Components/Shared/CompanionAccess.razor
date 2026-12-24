@@ -1,4 +1,7 @@
 @inject CompanionSessions Sessions
+@inject CompanionListener Listener
+@inject INetworkCertificateService Certificates
+@inject LocalGPT.Services.Localization.ILocalGptLocalizationService Localization
 @inject ILogger<CompanionAccess> Logger
 @inject INotificationService Notifier
 @inject IComponentActivityService ComponentActivity
@@ -9,87 +12,226 @@
 @if (!BadgeOnly || requests.Length > 0)
 {
 <div class="razor-component-boundary">
-    <DxFormLayout CssClass="razor-component-layout-owner">
-        <DxFormLayoutItem ColSpanMd="12">
-            <Template Context="invitationItem">
-                @if (BadgeOnly)
-                {
+    <DxFormLayout CssClass="razor-component-layout-owner CompanionAccess" CaptionPosition="CaptionPosition.Vertical">
+        @if (BadgeOnly)
+        {
+            <DxFormLayoutItem ColSpanMd="12">
+                <Template Context="badgeContext">
                     <a class="browser-request-link" role="status" href="/onewire-security#browser-requests" target="_blank" rel="noopener">
                         1-Wire pairing · @requests.Length ↗
                     </a>
-                }
-                else
-                {
-                <div id="browser-requests" class="browser-requests" role="region" aria-labelledby="browser-request-heading" aria-live="polite">
-                    <h2 id="browser-request-heading">Browser pairing requests · @requests.Length</h2>
-                    @if (requests.Length == 0)
-                    {
-                        <p>Choose <strong>Request pairing</strong> in My LocalGPTs. This list updates automatically. Each tab needs its own approval.</p>
-                    }
-                    @foreach (var item in requests)
-                    {
-                        <div class="browser-request" @key="item.Id">
-                            <span>@item.Origin</span><strong>Match @item.Match</strong><small>Expires @item.Expires.ToLocalTime().ToString("T")</small>
-                            <DxButton Text="Review request" Enabled="@(!busy)" Click="@(() => Review(item))" />
-                            <DxButton Text="Decline" Enabled="@(!busy)" RenderStyle="ButtonRenderStyle.Secondary" Click="@(() => DecideAsync(item, false))" />
+                </Template>
+            </DxFormLayoutItem>
+        }
+        else
+        {
+            <DxFormLayoutGroup Caption='@T("Browser pairing requests")' ColSpanMd="12">
+                <DxFormLayoutItem ColSpanMd="12">
+                    <Template Context="requestSummary">
+                        <div id="browser-requests" role="status" class="browser-row">
+                            @if (requests.Length == 0)
+                            {
+                                <span>@T("No requests waiting. Choose Request pairing in My LocalGPTs. This list updates automatically.")</span>
+                            }
+                            else
+                            {
+                                <strong>@T("Waiting for review") · @requests.Length</strong>
+                            }
+                            <span>@requestStatus</span>
                         </div>
-                        @if (review?.Id == item.Id)
-                        {
-                            <div class="browser-review" @key="item.Match">
-                                <p>Compare the website address and match code with the browser you are connecting. Approve only your own request. This tab can use installed models and save new chats.</p>
-                                <div class="browser-request">
-                                    <label>Device label <DxTextBox @bind-Text="requestName" MaxLength="60" BindValueMode="BindValueMode.OnInput" /></label>
-                                    <label>Minutes <DxSpinEdit @bind-Value="requestMinutes" MinValue="1" MaxValue="1440" /></label>
-                                </div>
-                                <DxCheckBox @bind-Checked="requestMedia">Allow pictures, videos and WAV notes</DxCheckBox>
-                                <DxCheckBox @bind-Checked="requestCalendar">Allow calendar proposals and results. Each meeting requires approval.</DxCheckBox>
-                                <div class="browser-request">
-                                    <label>1-Wire MFA on this computer <DxTextBox @bind-Text="requestCode" BindValueMode="BindValueMode.OnInput" Password="true" MaxLength="6" /></label>
-                                    <DxButton Text="Approve browser" Enabled="@(!busy && requestCode?.Length == 6 && !string.IsNullOrWhiteSpace(requestName))" Click="@(() => DecideAsync(item, true))" />
-                                </div>
+                    </Template>
+                </DxFormLayoutItem>
+                @foreach (var item in requests)
+                {
+                    <DxFormLayoutItem ColSpanMd="12" @key="item.Id">
+                        <Template Context="pendingBrowser">
+                            <div class="browser-row">
+                                <span>@item.Origin</span><strong>@T("Match") @item.Match</strong><small>@T("Expires") @item.Expires.ToLocalTime().ToString("T")</small>
+                                <DxButton Text='@T("Review request")' Enabled="@(!busy)" Click="@(() => Review(item))" />
+                                <DxButton Text='@T("Decline")' Enabled="@(!busy)" RenderStyle="ButtonRenderStyle.Secondary" Click="@(() => DecideAsync(item, false))" />
                             </div>
-                        }
+                        </Template>
+                    </DxFormLayoutItem>
+                    @if (review?.Id == item.Id)
+                    {
+                        <DxFormLayoutGroup Caption='@T("Review browser access")' ColSpanMd="12" @key="item.Match">
+                            <DxFormLayoutItem ColSpanMd="12">
+                                <Template Context="reviewHelp">
+                                    @T("Compare the website address and all 12 characters with the requesting tab. Approve only your own request. This tab can use installed models and save new chats.")
+                                </Template>
+                            </DxFormLayoutItem>
+                            <DxFormLayoutItem Caption='@T("Device label")' ColSpanMd="8">
+                                <DxTextBox @bind-Text="requestName" MaxLength="60" BindValueMode="BindValueMode.OnInput" />
+                            </DxFormLayoutItem>
+                            <DxFormLayoutItem Caption='@T("Minutes")' ColSpanMd="4">
+                                <DxSpinEdit @bind-Value="requestMinutes" MinValue="1" MaxValue="1440" />
+                            </DxFormLayoutItem>
+                            <DxFormLayoutItem ColSpanMd="6">
+                                <DxCheckBox @bind-Checked="requestMedia">@T("Allow pictures, videos and WAV notes")</DxCheckBox>
+                            </DxFormLayoutItem>
+                            <DxFormLayoutItem ColSpanMd="6">
+                                <DxCheckBox @bind-Checked="requestCalendar">@T("Allow calendar proposals and results. Each meeting requires approval.")</DxCheckBox>
+                            </DxFormLayoutItem>
+                            <DxFormLayoutItem Caption='@T("1-Wire MFA on this computer")' ColSpanMd="6">
+                                <DxTextBox @bind-Text="requestCode" BindValueMode="BindValueMode.OnInput" Password="true" MaxLength="6" />
+                            </DxFormLayoutItem>
+                            <DxFormLayoutItem ColSpanMd="6">
+                                <Template Context="approveAction">
+                                    <DxButton Text='@T("Approve browser")' Enabled="@(!busy && requestCode?.Length == 6 && !string.IsNullOrWhiteSpace(requestName))" Click="@(() => DecideAsync(item, true))" />
+                                </Template>
+                            </DxFormLayoutItem>
+                        </DxFormLayoutGroup>
                     }
-                    <span role="status">@requestStatus</span>
-                </div>
-                <div class="onewire-security-card">
-                    <span class="onewire-security-kicker">LOCALGPT COMPANION</span>
-                    <h2>Invite a device manually</h2>
-                    <p>Allow one browser tab to list installed local models and save new chats here. Temporary 1-Wire trust signs and encrypts the connection. A remote phone needs a reachable, trusted HTTPS address under Install → Remote endpoint. This does not open a port.</p>
-                    <div class="onewire-security-inline">
-                        <label>Device name <DxTextBox @bind-Text="name" MaxLength="60" BindValueMode="BindValueMode.OnInput" /></label>
-                        <label>Minutes <DxSpinEdit @bind-Value="minutes" MinValue="1" MaxValue="1440" /></label>
-                        <label>Host HTTPS address for QR (optional) <DxTextBox @bind-Text="address" NullText="https://my-mac.local:5443" /></label>
-                    </div>
-                    <DxCheckBox @bind-Checked="media">Accept pictures, videos and WAV notes into the chat workspace</DxCheckBox>
-                    <label>Trusted client website (HTTPS origin only) <DxTextBox @bind-Text="origin" BindValueMode="BindValueMode.OnInput" /></label>
-                    <small>Only approve a website you trust to see your chats. Use its exact address without a trailing slash.</small>
-                    <DxCheckBox @bind-Checked="calendar">Allow calendar proposals and results (each meeting requires separate approval)</DxCheckBox>
-                    <div class="onewire-security-inline">
-                        <label>Host authenticator code <DxTextBox @bind-Text="code" BindValueMode="BindValueMode.OnInput" Password="true" MaxLength="6" /></label>
-                        <DxButton Text="Approve one device" Click="InviteAsync" Enabled="@(!busy && code.Length == 6 && !string.IsNullOrWhiteSpace(name))" />
-                        <DxButton Text="Refresh devices" Click="Refresh" RenderStyle="ButtonRenderStyle.Secondary" />
-                    </div>
-                    <p role="status">@status</p>
+                }
+            </DxFormLayoutGroup>
+
+            <DxFormLayoutItem ColSpanMd="12">
+                <Template Context="connectionLayout">
+                    <DxFormLayout CaptionPosition="CaptionPosition.Vertical">
+                        <DxFormLayoutGroup Caption='@T("Open My LocalGPTs")' ColSpanMd="12" ColSpanLg="5">
+                            <DxFormLayoutItem ColSpanMd="12">
+                                <Template Context="publicClient">
+                                    <div class="browser-start">
+                                        <div class="browser-guide">
+                                            <a class="browser-site" href="@ClientUrl" target="_blank" rel="noopener noreferrer">@T("Open the official website") ↗</a>
+                                            <div class="browser-qr" id="companion-site-qr"></div>
+                                            <small>@T("Scan with your phone to open the website. This QR code grants no access.")</small>
+                                            <span>@T("On iPhone, use Safari → Share → Add to Home Screen → Open as Web App. Open the installed app before pairing.")</span>
+                                        </div>
+                                    </div>
+                                </Template>
+                            </DxFormLayoutItem>
+                        </DxFormLayoutGroup>
+                        <DxFormLayoutGroup Caption='@T("Connect this computer")' ColSpanMd="12" ColSpanLg="7">
+                            <DxFormLayoutItem ColSpanMd="12">
+                                <Template Context="hostSetup">
+                                    <div class="browser-guide">
+                                        <span>@T("On the same Wi-Fi or VPN, choose Add computer. Enter the full HTTPS address of this computer, including its port. Localhost always means the device running the browser.")</span>
+                                        @if (!Listener.Tls)
+                                        {
+                                            <strong>@(Listener.Port == 0 ? T("Remote access is off for this run.") : T("The network listener uses HTTP. Phone pairing requires HTTPS."))</strong>
+                                        }
+                                        else if (Listener.ExpiresUtc <= DateTime.UtcNow)
+                                        {
+                                            <strong>@T("The host certificate has expired.")</strong>
+                                        }
+                                        else
+                                        {
+                                            @foreach (var endpoint in endpoints)
+                                            {
+                                                <div class="browser-row" @key="endpoint.Origin">
+                                                    <code>@endpoint.Origin</code>
+                                                    @if (endpoint.Covered)
+                                                    {
+                                                        <DxButton Text='@T("Show phone QR")' RenderStyle="ButtonRenderStyle.Secondary" Click="@(() => ShowAddress(endpoint))" />
+                                                    }
+                                                    else
+                                                    {
+                                                        <strong class="browser-warning">@T("Certificate does not cover this IP")</strong>
+                                                    }
+                                                </div>
+                                            }
+                                            @if (!endpoints.Any(endpoint => endpoint.Covered))
+                                            {
+                                                <span>@T("Use a reachable name listed in the certificate or issue a certificate covering the current LAN address. Select it under Remote endpoint and restart LocalGPT.")</span>
+                                            }
+                                            @if (Listener.SelfIssued)
+                                            {
+                                                <strong>@T("Self-issued certificate. Your phone must trust the issuer before it can request pairing.")</strong>
+                                            }
+                                            <span>@T("Check that the host address opens on the phone without a certificate warning. Then allow local network access and request pairing. Enter MFA only on this computer.")</span>
+                                        }
+                                        <div class="browser-row">
+                                            <a href="/install#remote">@T("Remote endpoint")</a>
+                                            <a href="/install#tls">@T("TLS certificate")</a>
+                                            <DxButton Text='@T("Check addresses")' Click="CheckAddresses" RenderStyle="ButtonRenderStyle.Secondary" />
+                                        </div>
+                                        @if (phoneAddress.Length > 0)
+                                        {
+                                            <span>@T("Scan to fill in the host address. You still need to request pairing.") <code>@phoneAddress</code></span>
+                                            <div id="companion-address-qr" class="browser-qr"></div>
+                                        }
+                                    </div>
+                                </Template>
+                            </DxFormLayoutItem>
+                        </DxFormLayoutGroup>
+                    </DxFormLayout>
+                </Template>
+            </DxFormLayoutItem>
+            <DxFormLayoutGroup Caption='@T("Devices and invitations")' ColSpanMd="12">
+                @foreach (var device in devices)
+                {
+                    <DxFormLayoutItem ColSpanMd="12" @key="device.Id">
+                        <Template Context="deviceDetails">
+                            <div class="browser-row">
+                                <strong>@device.Grant.Device</strong>
+                                <span>@(device.Connected ? T("Connected") : T("Invitation")) · @T("Expires") @device.Expires.ToLocalTime().ToString("g")
+                                    @(device.Grant.Media ? T(" · media") : "") @(device.Grant.Calendar ? T(" · calendar") : "")</span>
+                                <DxButton Text='@T("Revoke")' Click="@(() => Revoke(device.Id))" RenderStyle="ButtonRenderStyle.Danger" />
+                            </div>
+                        </Template>
+                    </DxFormLayoutItem>
+                }
+                <DxFormLayoutItem ColSpanMd="12">
+                    <Template Context="deviceActions">
+                        <div class="browser-row">
+                            @if (devices.Length == 0) { <span>@T("No active browser grants.")</span> }
+                            <DxButton Text='@T("Refresh devices")' Click="Refresh" RenderStyle="ButtonRenderStyle.Secondary" />
+                            <DxButton Text='@(manual ? T("Close invitation form") : T("Invite a device manually"))' Click="ToggleManual" Enabled="@(!busy)" RenderStyle="ButtonRenderStyle.Secondary" />
+                            <span role="status">@status</span>
+                        </div>
+                    </Template>
+                </DxFormLayoutItem>
+            </DxFormLayoutGroup>
+            @if (manual)
+            {
+                <DxFormLayoutGroup Caption='@T("Invite a device manually")' ColSpanMd="12">
+                    <DxFormLayoutItem ColSpanMd="12">
+                        <Template Context="manualHelp">
+                            @T("Allow one browser tab to list installed local models and save new chats. Temporary 1-Wire trust signs and encrypts the connection. Approve only a website you trust to see your chats.")
+                        </Template>
+                    </DxFormLayoutItem>
+                    <DxFormLayoutItem Caption='@T("Device name")' ColSpanMd="8">
+                        <DxTextBox @bind-Text="name" MaxLength="60" BindValueMode="BindValueMode.OnInput" />
+                    </DxFormLayoutItem>
+                    <DxFormLayoutItem Caption='@T("Minutes")' ColSpanMd="4">
+                        <DxSpinEdit @bind-Value="minutes" MinValue="1" MaxValue="1440" />
+                    </DxFormLayoutItem>
+                    <DxFormLayoutItem Caption='@T("Host HTTPS address for QR (optional)")' ColSpanMd="6">
+                        <DxTextBox @bind-Text="address" NullText="https://my-mac.local:5443" BindValueMode="BindValueMode.OnInput" />
+                    </DxFormLayoutItem>
+                    <DxFormLayoutItem Caption='@T("Trusted client website (HTTPS origin only)")' ColSpanMd="6">
+                        <DxTextBox @bind-Text="origin" BindValueMode="BindValueMode.OnInput" />
+                    </DxFormLayoutItem>
+                    <DxFormLayoutItem ColSpanMd="6">
+                        <DxCheckBox @bind-Checked="media">@T("Accept pictures, videos and WAV notes into the chat workspace")</DxCheckBox>
+                    </DxFormLayoutItem>
+                    <DxFormLayoutItem ColSpanMd="6">
+                        <DxCheckBox @bind-Checked="calendar">@T("Allow calendar proposals and results. Each meeting requires approval.")</DxCheckBox>
+                    </DxFormLayoutItem>
+                    <DxFormLayoutItem Caption='@T("Host authenticator code")' ColSpanMd="6">
+                        <DxTextBox @bind-Text="code" BindValueMode="BindValueMode.OnInput" Password="true" MaxLength="6" />
+                    </DxFormLayoutItem>
+                    <DxFormLayoutItem ColSpanMd="6">
+                        <Template Context="inviteAction">
+                            <DxButton Text='@T("Approve one device")' Click="InviteAsync" Enabled="@(!busy && code.Length == 6 && !string.IsNullOrWhiteSpace(name))" />
+                        </Template>
+                    </DxFormLayoutItem>
                     @if (ticket.Length != 0)
                     {
-                        <p>Enter this invitation in Companion within five minutes. Keep it private. Never enter your MFA code on the website.</p>
-                        <code style="overflow-wrap:anywhere;user-select:all">@ticket</code>
-                        <div style="width:min(16rem,100%);background:white" id="companion-invite-qr"></div>
+                        <DxFormLayoutItem ColSpanMd="12">
+                            <Template Context="privateInvitation">
+                                <div class="browser-guide">
+                                    <strong>@T("Private invitation. Use it within five minutes. Never enter MFA on the website.")</strong>
+                                    <code>@ticket</code>
+                                    @if (hasInviteQr) { <div class="browser-qr" id="companion-invite-qr"></div> }
+                                </div>
+                            </Template>
+                        </DxFormLayoutItem>
                     }
-                    @foreach (var device in devices)
-                    {
-                        <div class="onewire-security-inline" @key="device.Id">
-                            <strong>@device.Grant.Device</strong>
-                            <span>@(device.Connected ? "Connected" : "Invitation") · expires @device.Expires.ToLocalTime().ToString("g")
-                                @(device.Grant.Media ? " · media" : "") @(device.Grant.Calendar ? " · calendar" : "")</span>
-                            <DxButton Text="Revoke" Click="@(() => Revoke(device.Id))" RenderStyle="ButtonRenderStyle.Danger" />
-                        </div>
-                    }
-                </div>
-                }
-            </Template>
-        </DxFormLayoutItem>
+                </DxFormLayoutGroup>
+            }
+        }
     </DxFormLayout>
 </div>
 }
@@ -98,6 +240,10 @@
     /// <summary>Show a navigation link on the global tool rail while any browser is waiting for review.</summary>
     [Parameter] public bool BadgeOnly { get; set; }
 
+    private const string ClientUrl = CompanionSessions.Site + "/companion/";
+    private IReadOnlyList<CompanionAddress> endpoints = [];
+    private bool manual, hasInviteQr, renderAddress;
+    private string phoneAddress = "";
     private CompanionPairing[] requests = [];
     private CompanionPairing? review;
     private string requestName = "", requestCode = "", requestStatus = "";
@@ -117,9 +263,77 @@
         {
             Sessions.RequestsChanged += UpdateRequestsAsync;
             requests = Sessions.Requests();
-            if (!BadgeOnly) Refresh();
+            if (!BadgeOnly)
+            {
+                CheckAddresses();
+                Refresh();
+            }
         }
         catch (Exception ex) { Logger.LogError("Device list failed ({Type}).", ex.GetType().Name); throw; }
+    }
+
+    /// <summary>Translate a browser pairing label using the active application language.</summary>
+    /// <param name="source">English fallback label.</param>
+    /// <returns>Localized label or the fallback.</returns>
+    private string T(string source)
+    {
+        try { return Localization.GetText(source); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning("Pairing label unavailable ({Type}).", ex.GetType().Name);
+            return source;
+        }
+    }
+
+    /// <summary>Check current interface names against startup TLS settings without contacting a device.</summary>
+    private void CheckAddresses()
+    {
+        try
+        {
+            phoneAddress = "";
+            renderAddress = false;
+            endpoints = Certificates.GetCompanionAddresses(Listener);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            endpoints = [];
+            Logger.LogWarning("Phone address lookup unavailable ({Type}).", ex.GetType().Name);
+        }
+    }
+
+    /// <summary>Prepare an address-only QR for the official website. No grant or invitation is included.</summary>
+    /// <param name="endpoint">A matching private interface chosen by the operator.</param>
+    private void ShowAddress(CompanionAddress endpoint)
+    {
+        try
+        {
+            CheckAddresses();
+            if (!endpoint.Covered || !endpoints.Contains(endpoint)) return;
+            phoneAddress = endpoint.Origin;
+            renderAddress = true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogError("Address selection failed ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <summary>Keep advanced controls optional and discard displayed secrets when the operator closes them.</summary>
+    private void ToggleManual()
+    {
+        try
+        {
+            if (busy) return;
+            manual = !manual;
+            code = ticket = qr = status = "";
+            hasInviteQr = false;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogError("Invitation display failed ({Type}).", ex.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>Refresh only the pending list so unrelated requests cannot overwrite active MFA input.</summary>
@@ -192,7 +406,7 @@
     /// <summary>Reload the active devices and discard the displayed invitation.</summary>
     private void Refresh()
     {
-        try { devices = Sessions.Devices(); ticket = qr = ""; }
+        try { devices = Sessions.Devices(); ticket = qr = ""; hasInviteQr = false; }
         catch (Exception ex) { Logger.LogError("Device refresh failed ({Type}).", ex.GetType().Name); throw; }
     }
 
@@ -234,7 +448,10 @@
                 Notifier.ShowSuccess("OneWireSecurityToasts", "Invitation ready for one device.");
             }
             if (ticket.Length != 0 && host.Length != 0)
+            {
                 qr = origin + "/companion/#host=" + Uri.EscapeDataString(host) + "&invite=" + ticket;
+                hasInviteQr = true;
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -249,6 +466,15 @@
     {
         try
         {
+            if (BadgeOnly) return;
+            if (firstRender)
+                await JS.InvokeVoidAsync("localGptOneWireSecurity.renderQr", lifetime.Token, "companion-site-qr", ClientUrl, T("Open My LocalGPTs"));
+            if (renderAddress)
+            {
+                renderAddress = false;
+                await JS.InvokeVoidAsync("localGptOneWireSecurity.renderQr", lifetime.Token, "companion-address-qr",
+                    ClientUrl + "#host=" + Uri.EscapeDataString(phoneAddress), T("Fill in this computer’s address"));
+            }
             if (qr.Length == 0) return;
             var value = qr;
             qr = "";

@@ -1,5 +1,24 @@
 namespace LocalGPT.BusinessObjects;
 
+/// <summary>Public certificate facts from host startup. No private key or PFX credentials are retained.</summary>
+/// <param name="BindAddress">Effective interface selection of the optional web listener.</param>
+/// <param name="Port">Effective port, or zero when disabled.</param>
+/// <param name="Tls">Whether the listener was configured with HTTPS.</param>
+/// <param name="ExpiresUtc">End of certificate validity, when available.</param>
+/// <param name="SelfIssued">Whether issuer and subject are the same.</param>
+/// <param name="IpNames">IP subject alternative names from the validated certificate.</param>
+public sealed record CompanionListener(string BindAddress, int Port, bool Tls, DateTime? ExpiresUtc,
+    bool SelfIssued, IReadOnlyList<System.Net.IPAddress> IpNames)
+{
+    /// <summary>Public server DER used to authenticate the associated trust file after restart.</summary>
+    internal byte[]? ServerDer { get; init; }
+}
+
+/// <summary>A private address on this computer, checked against its HTTPS listener at display time.</summary>
+/// <param name="Origin">HTTPS address including the port when required.</param>
+/// <param name="Covered">An exact IP match, independent of the phone's certificate trust and network access.</param>
+public sealed record CompanionAddress(string Origin, bool Covered);
+
 /// <summary>Versioned mobile command. Identifiers are meaningful only within one approved session.</summary>
 /// <param name="Id">Unique request identifier retained across an approval check.</param>
 /// <param name="Models">Host-issued model identifiers, never endpoint URLs.</param>

@@ -62,7 +62,8 @@ namespace LocalGPT
             {
                 // Remote TLS is optional. Invalid network settings must not prevent the local UI,
                 // MFA configuration, 1-Wire transport or project services from starting.
-                var remote = ResolveRemoteWebEndpoint(args, builder.Configuration, builder.Environment.ContentRootPath, builder.Environment.ApplicationName, logger);
+                var remote = ResolveRemoteWebEndpoint(args, builder.Configuration, builder.Environment.ContentRootPath, builder.Environment.ApplicationName, logger, out var companionListener);
+                builder.Services.AddSingleton(companionListener);
                 var mcp = ResolveMcpGatewayOptions(builder.Configuration, builder.Environment.ContentRootPath, logger);
                 var requestedLoopbackPort = requestedPort;
                 if (requestedPort <= 0)
@@ -254,14 +255,17 @@ namespace LocalGPT
         /// <param name="contentRootPath">Content root path value supplied to the program operation and used when producing its result.</param>
         /// <param name="applicationName">Application name value supplied to the program operation and used when producing its result.</param>
         /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
+        /// <param name="listener">Effective port and public certificate facts for the phone pairing guide.</param>
         /// <returns>The remote web endpoint options produced by the operation.</returns>
         private static RemoteWebEndpointOptions? ResolveRemoteWebEndpoint(
             string[]? args,
             IConfiguration configuration,
             string contentRootPath,
             string applicationName,
-            ILogger logger)
+            ILogger logger,
+            out CompanionListener listener)
         {
+            listener = new("", 0, false, null, false, []);
             try
             {
                 var configured = configuration.GetSection(RemoteWebEndpointOptions.SectionName).Get<RemoteWebEndpointOptions>()
@@ -313,6 +317,16 @@ namespace LocalGPT
                     certificatePath = Environment.ExpandEnvironmentVariables(certificatePath.Trim());
                     if (!Path.IsPathRooted(certificatePath))
                         certificatePath = Path.GetFullPath(Path.Combine(contentRootPath, certificatePath));
+                    // A laptop may start away from the LAN on which the operator created its certificate.
+                    if (Path.GetFileName(certificatePath).StartsWith("LocalGPT-LAN-", StringComparison.OrdinalIgnoreCase) &&
+                        IPAddress.TryParse(normalizedAddress, out var selected) && !selected.Equals(IPAddress.Any) && !selected.Equals(IPAddress.IPv6Any) &&
+                        !System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+                            .Where(adapter => adapter.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up)
+                            .SelectMany(adapter => adapter.GetIPProperties().UnicastAddresses).Any(entry => entry.Address.Equals(selected)))
+                    {
+                        logger.LogWarning("The saved LAN address is unavailable. Reconnect and restart, or review the address under Install. Local access remains available.");
+                        return null;
+                    }
                     // A configured HTTPS endpoint must never silently downgrade to HTTP.
                     // If TLS is unavailable, disable only this optional endpoint and keep loopback active.
                     if (!File.Exists(certificatePath))
@@ -343,6 +357,22 @@ namespace LocalGPT
                                 throw new InvalidOperationException(
                                     "Configured network TLS certificate has no usable private key, is outside its validity period, or lacks Server Authentication EKU.");
                             }
+                            // Keep the pairing hint independent of the private key and of future settings edits.
+                            listener = new(normalizedAddress, port, true, endpointCertificate.NotAfter.ToUniversalTime(),
+                                endpointCertificate.SubjectName.RawData.AsSpan().SequenceEqual(endpointCertificate.IssuerName.RawData), [])
+                            {
+                                ServerDer = endpointCertificate.RawData
+                            };
+                            try
+                            {
+                                var names = endpointCertificate.Extensions.OfType<X509SubjectAlternativeNameExtension>()
+                                    .SelectMany(extension => extension.EnumerateIPAddresses()).ToArray();
+                                listener = listener with { IpNames = names };
+                            }
+                            catch (System.Security.Cryptography.CryptographicException)
+                            {
+                                logger.LogWarning("Cannot read the HTTPS certificate IP names for browser pairing.");
+                            }
                         }
                         catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or InvalidOperationException or IOException or UnauthorizedAccessException or PlatformNotSupportedException)
                         {
@@ -355,6 +385,8 @@ namespace LocalGPT
                     }
                 }
 
+                if (string.IsNullOrWhiteSpace(certificatePath))
+                    listener = new(normalizedAddress, port, false, null, false, []);
                 return new RemoteWebEndpointOptions
                 {
                     Enabled = true,
@@ -364,7 +396,7 @@ namespace LocalGPT
                     CertificatePassword = certificatePassword
                 };
             }
-            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.Security.Cryptography.CryptographicException or IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.Security.Cryptography.CryptographicException or IOException or UnauthorizedAccessException or PlatformNotSupportedException or System.Net.NetworkInformation.NetworkInformationException)
             {
                 logger.LogWarning(ex,
                     "The optional LocalGPT network endpoint configuration is invalid for {ApplicationName}. " +

@@ -73,6 +73,9 @@ public enum NetworkCertificateExtendedKeyUsage
 /// </summary>
 public sealed class NetworkCertificateCreateRequest : IValidatableObject
 {
+    /// <summary>Selected by the local LAN setup only. Never accepted as an HTTP request option.</summary>
+    internal bool IssueForLan { get; set; }
+
     /// <summary>
     /// Gets or sets the common name value that forms part of the network certificate create state consumed or produced by the surrounding workflow.
     /// </summary>
@@ -232,4 +235,13 @@ public sealed record NetworkCertificateCreateResult(
     DateTimeOffset NotBefore,
     DateTimeOffset NotAfter,
     IReadOnlyList<string> SubjectAlternativeNames,
-    string StoreDescription);
+    string StoreDescription)
+{
+    /// <summary>Public root for a single LAN host. The server and issuer private keys are never included.</summary>
+    public NetworkTrustFile? PublicTrust { get; init; }
+}
+
+/// <summary>Public X.509 data suitable for a separate, explicit client trust decision.</summary>
+/// <param name="DerBase64">DER encoded certificate for download.</param>
+/// <param name="Fingerprint">SHA-256 of the DER bytes for out-of-band comparison.</param>
+public sealed record NetworkTrustFile(string DerBase64, string Fingerprint);

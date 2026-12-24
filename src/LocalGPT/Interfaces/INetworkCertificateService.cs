@@ -7,6 +7,25 @@ namespace LocalGPT.Interfaces;
 /// </summary>
 public interface INetworkCertificateService
 {
+    /// <summary>List current private LAN and VPN addresses that can be used for a host certificate.</summary>
+    /// <returns>Distinct IP literals in deterministic order, with IPv4 first.</returns>
+    IReadOnlyList<string> GetLanAddresses();
+
+    /// <summary>Prepare a host-only server identity without writing files or changing any settings.</summary>
+    /// <param name="address">One operator-selected private address on this computer.</param>
+    /// <returns>Fresh local request. The generated PFX password stays on the host.</returns>
+    NetworkCertificateCreateRequest PrepareLanRequest(string address);
+
+    /// <summary>Read the public certificate for a previously created LAN host after verifying the issuing chain.</summary>
+    /// <param name="listener">The active HTTPS listener's public startup information.</param>
+    /// <returns>A verified public trust file, or null for a different certificate or a missing file.</returns>
+    NetworkTrustFile? ReadLanTrust(CompanionListener listener);
+
+    /// <summary>Compare this host's active private interfaces to the HTTPS certificate checked at startup.</summary>
+    /// <param name="listener">The current process's listener, independent of pending configuration changes.</param>
+    /// <returns>Applicable LAN or VPN origins, with exact IP certificate matches first. No remote requests are made.</returns>
+    IReadOnlyList<CompanionAddress> GetCompanionAddresses(CompanionListener listener);
+
     /// <summary>
     /// Creates default request as part of the network certificate service workflow, applying the service's runtime policy, state management, and diagnostics as required.
     /// </summary>

@@ -93,6 +93,25 @@ $expected = @(
     @{ Name='TLSCONTRACT0062'; Text=$uiText; Fragment='CheckedChanged="@((bool value) => OnCertificateAuthorityChanged(value))"'; Reason='DevExpress callback must bind with an explicitly typed event delegate.' },
     @{ Name='TLSCONTRACT0063'; Text=$controllerText; Fragment='[HumanApprovalRequired('; Reason='Certificate creation must remain explicitly approved when invoked through HTTP.' }
 )
+$security = [IO.File]::ReadAllText((Join-Path $RepositoryRoot 'src/LocalGPT/Components/Pages/OneWireSecurity.razor'))
+$pairing = [IO.File]::ReadAllText((Join-Path $RepositoryRoot 'src/LocalGPT/Components/Shared/CompanionAccess.razor'))
+$panels = [regex]::Matches($security, '(?s)<ConfigurationWorkbenchPanel\s+SectionKey="browser-requests"[^>]*>(.*?)</ConfigurationWorkbenchPanel>')
+$forms = [regex]::Matches($security, '<CompanionAccess\b')
+if ($panels.Count -ne 1 -or $forms.Count -ne 1 -or $panels[0].Groups[1].Value -notmatch '<CompanionAccess\b') {
+    throw "TLSCONTRACT0070: Expected one browser form inside its own workbench panel. Found $($panels.Count) panels and $($forms.Count) forms."
+}
+foreach ($fragment in @('new("browser-requests",', 'Fragment == "#browser-requests"', 'BrowserSessions.RequestsChanged -= RefreshBrowserBadgeAsync')) {
+    if (-not $security.Contains($fragment)) { throw "TLSCONTRACT0071: Missing browser navigation contract $fragment" }
+}
+foreach ($fragment in @('<DxFormLayoutGroup', 'CompanionSessions.Site + "/companion/"', 'Sessions.DecideAsync(', 'Certificates.GetCompanionAddresses(Listener)')) {
+    if (-not $pairing.Contains($fragment)) { throw "TLSCONTRACT0072: Missing browser pairing contract $fragment" }
+}
+foreach ($fragment in @('X509ChainTrustMode.CustomRootTrust', 'chain.ChainPolicy.DisableCertificateDownloads = true', 'FileMode.CreateNew', 'VerifyLanTrust(leaf, issuer)', 'issuer.RawData')) {
+    if (-not $a.Contains($fragment)) { throw "TLSCONTRACT0073: Missing LAN certificate contract $fragment" }
+}
+if ($a -match '\bissuer\.Export' -or $installText -notmatch 'trust\.DerBase64' -or $installText -notmatch 'trust\.Fingerprint') {
+    throw 'TLSCONTRACT0074: The installer must offer only the verified public certificate and its fingerprint.'
+}
 foreach ($rule in $expected) {
     if (-not $rule.Text.Contains([string]$rule.Fragment)) { throw "$($rule.Name): $($rule.Reason)" }
 }

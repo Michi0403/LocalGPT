@@ -1,15 +1,161 @@
 using LocalGPT.BusinessObjects;
 using LocalGPT.Interfaces;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
 namespace LocalGPT.Services;
 
-/// <summary>Creates explicit user-requested self-signed PFX certificates for the optional LocalGPT LAN/VPN Kestrel endpoint.</summary>
+/// <summary>Creates operator-requested server identities and verifies private LAN trust files.</summary>
 /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
-public sealed class NetworkCertificateService(ILogger<NetworkCertificateService> logger) : INetworkCertificateService
+/// <param name="protection">Platform-specific permissions applied before writing the host identity.</param>
+public sealed class NetworkCertificateService(ILogger<NetworkCertificateService> logger,
+    IRuntimeSecretFileProtectionService protection) : INetworkCertificateService
 {
+    /// <inheritdoc />
+    public IReadOnlyList<string> GetLanAddresses()
+    {
+        try
+        {
+            return NetworkInterface.GetAllNetworkInterfaces()
+                .Where(adapter => adapter.OperationalStatus == OperationalStatus.Up && adapter.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+                .SelectMany(adapter => adapter.GetIPProperties().UnicastAddresses)
+                .Select(entry => entry.Address)
+                .Where(ip => ip.GetAddressBytes() is [10, _, _, _] or [172, >= 16 and <= 31, _, _]
+                    or [192, 168, _, _] or [100, >= 64 and <= 127, _, _] || ip.IsIPv6UniqueLocal)
+                .Distinct()
+                .OrderBy(ip => ip.AddressFamily)
+                .ThenBy(ip => ip.ToString(), StringComparer.Ordinal).Select(ip => ip.ToString()).ToArray();
+        }
+        catch (Exception ex) when (ex is NetworkInformationException or PlatformNotSupportedException or System.Net.Sockets.SocketException)
+        {
+            logger.LogWarning("Cannot enumerate addresses for browser pairing ({Type}).", ex.GetType().Name);
+            return [];
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError("Browser endpoint check failed ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <inheritdoc />
+    public NetworkCertificateCreateRequest PrepareLanRequest(string address)
+    {
+        try
+        {
+            if (!GetLanAddresses().Contains(address)) throw new ArgumentException("Choose a current private address.", nameof(address));
+            if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALGPT_NETWORK_CERTIFICATE_PASSWORD")) ||
+                !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALGPT_NETWORK_CERTIFICATE")))
+                throw new InvalidOperationException("The listener uses an external certificate override.");
+            return new NetworkCertificateCreateRequest
+            {
+                CommonName = address,
+                SubjectAlternativeNames = address,
+                OutputPath = Path.Combine(LocalGptApplicationDataPaths.ResolveUserPath("certificates"), $"LocalGPT-LAN-{Guid.NewGuid():N}.pfx"),
+                Password = RandomNumberGenerator.GetHexString(48),
+                ValidityDays = 365,
+                IssueForLan = true
+            };
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            logger.LogWarning("LAN setup is unavailable for the selected address or certificate override.");
+            throw;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError("LAN certificate setup failed ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<CompanionAddress> GetCompanionAddresses(CompanionListener listener)
+    {
+        try
+        {
+            if (!listener.Tls || listener.Port <= 0 || listener.ExpiresUtc is null || listener.ExpiresUtc <= DateTime.UtcNow)
+                return [];
+            var any = listener.BindAddress is "*" or "0.0.0.0" or "::";
+            IPAddress.TryParse(listener.BindAddress, out var bound);
+            return GetLanAddresses().Select(IPAddress.Parse)
+                .Where(ip => any || ip.Equals(bound))
+                .Select(ip => new CompanionAddress(
+                    new UriBuilder(Uri.UriSchemeHttps, ip.ToString(), listener.Port).Uri.GetLeftPart(UriPartial.Authority),
+                    listener.IpNames.Contains(ip)))
+                .OrderByDescending(entry => entry.Covered)
+                .ThenBy(entry => entry.Origin, StringComparer.Ordinal).ToArray();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError("Cannot check HTTPS addresses ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <inheritdoc />
+    public NetworkTrustFile? ReadLanTrust(CompanionListener listener)
+    {
+        try
+        {
+            if (!listener.Tls || listener.SelfIssued || listener.ServerDer is null) return null;
+            using var server = X509CertificateLoader.LoadCertificate(listener.ServerDer);
+            var file = new FileInfo(TrustPath(server));
+            if (!file.Exists || file.LinkTarget != null || file.Length is < 1 or > 16384) return null;
+            using var issuer = X509CertificateLoader.LoadCertificateFromFile(file.FullName);
+            return VerifyLanTrust(server, issuer);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("LAN trust file is unavailable ({Type}).", ex.GetType().Name);
+            return null;
+        }
+    }
+
+    /// <summary>Locate the public file by server fingerprint under the configured profile only.</summary>
+    /// <param name="server">The issued TLS certificate.</param>
+    /// <returns>Path independent of certificate subjects or request paths.</returns>
+    private string TrustPath(X509Certificate2 server)
+    {
+        try
+        {
+            return Path.Combine(LocalGptApplicationDataPaths.ResolveUserPath("certificates"),
+                $"LocalGPT-{server.GetCertHashString(HashAlgorithmName.SHA256)}.cer");
+        }
+        catch (Exception ex)
+        {
+            logger.LogError("LAN trust directory unavailable ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <summary>Verify a direct server-to-root chain offline without modifying operating system trust.</summary>
+    /// <param name="server">Server authentication certificate.</param>
+    /// <param name="issuer">Expected one-use local root.</param>
+    /// <returns>Only the public issuing certificate and its SHA-256 fingerprint.</returns>
+    private NetworkTrustFile VerifyLanTrust(X509Certificate2 server, X509Certificate2 issuer)
+    {
+        try
+        {
+            using var chain = new X509Chain();
+            chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+            chain.ChainPolicy.CustomTrustStore.Add(issuer);
+            chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+            chain.ChainPolicy.DisableCertificateDownloads = true;
+            chain.ChainPolicy.ApplicationPolicy.Add(MapExtendedKeyUsage(NetworkCertificateExtendedKeyUsage.ServerAuthentication));
+            if (!chain.Build(server) || chain.ChainElements.Count != 2 || !chain.ChainElements[1].Certificate.RawData.AsSpan().SequenceEqual(issuer.RawData))
+                throw new CryptographicException("The selected trust file does not verify this server certificate.");
+            return new(Convert.ToBase64String(issuer.RawData), issuer.GetCertHashString(HashAlgorithmName.SHA256));
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning("LAN certificate chain verification failed ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
+
     /// <summary>
     /// Creates default request as part of the network certificate service workflow, applying the service's runtime policy, state management, and diagnostics as required.
     /// </summary>
@@ -78,6 +224,11 @@ public sealed class NetworkCertificateService(ILogger<NetworkCertificateService>
             if (string.IsNullOrWhiteSpace(request.CommonName)) throw new ArgumentException("A certificate common name is required.", nameof(request));
             if (string.IsNullOrWhiteSpace(request.OutputPath)) throw new ArgumentException("A PFX output path is required.", nameof(request));
             if (request.ValidityDays is < 1 or > 3650) throw new ArgumentOutOfRangeException(nameof(request), "Certificate validity must be between 1 and 3650 days.");
+            if (request.IssueForLan && (request.IsCertificateAuthority || request.InstallToStore ||
+                !request.RequireServerAuthentication || request.Password.Length < 32 || request.ValidityDays > 365 ||
+                !GetLanAddresses().Contains(request.CommonName) || request.SubjectAlternativeNames != request.CommonName ||
+                request.ExtendedKeyUsages is null || !request.ExtendedKeyUsages.SequenceEqual([NetworkCertificateExtendedKeyUsage.ServerAuthentication])))
+                throw new ArgumentException("Select a current private address and create a fresh LAN certificate.", nameof(request));
 
             var outputPath = Environment.ExpandEnvironmentVariables(request.OutputPath.Trim());
             if (!Path.IsPathRooted(outputPath)) outputPath = Path.GetFullPath(outputPath);
@@ -146,7 +297,10 @@ public sealed class NetworkCertificateService(ILogger<NetworkCertificateService>
 
             var notBefore = DateTimeOffset.UtcNow.AddMinutes(-5);
             var notAfter = notBefore.AddDays(request.ValidityDays);
-            using var certificate = certificateRequest.CreateSelfSigned(notBefore, notAfter);
+            NetworkTrustFile? publicTrust = null;
+            using var certificate = request.IssueForLan
+                ? IssueLanServer(certificateRequest, rsa, notBefore, notAfter, out publicTrust)
+                : certificateRequest.CreateSelfSigned(notBefore, notAfter);
             // Fail before touching the previous PFX if the new certificate cannot serve HTTPS.
             // Kestrel requires the real Server Authentication OID, not a similar-looking OID.
             var serverAuthenticationOid = "1.3.6.1.5.5.7.3.1";
@@ -158,9 +312,20 @@ public sealed class NetworkCertificateService(ILogger<NetworkCertificateService>
                 throw new InvalidOperationException("Generated network certificate is not valid for TLS Server Authentication.");
             }
             var pfx = certificate.Export(X509ContentType.Pfx, request.Password ?? string.Empty);
-            var temporaryPath = outputPath + ".tmp";
-            await File.WriteAllBytesAsync(temporaryPath, pfx, cancellationToken).ConfigureAwait(false);
-            File.Move(temporaryPath, outputPath, true);
+            try
+            {
+                if (publicTrust != null)
+                {
+                    await SaveLanFilesAsync(outputPath, pfx, TrustPath(certificate), publicTrust, cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    var temporaryPath = outputPath + ".tmp";
+                    await File.WriteAllBytesAsync(temporaryPath, pfx, cancellationToken).ConfigureAwait(false);
+                    File.Move(temporaryPath, outputPath, true);
+                }
+            }
+            finally { CryptographicOperations.ZeroMemory(pfx); }
 
             var storeDescription = "not installed in a certificate store";
             if (request.InstallToStore)
@@ -180,11 +345,84 @@ public sealed class NetworkCertificateService(ILogger<NetworkCertificateService>
                 notBefore,
                 notAfter,
                 sanValues,
-                storeDescription);
+                storeDescription) { PublicTrust = publicTrust };
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (ArgumentException ex)
+        {
+            logger.LogWarning("Certificate request rejected ({Type}).", ex.GetType().Name);
+            throw;
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Could not create the LocalGPT network endpoint certificate.");
+            logger.LogError("Could not create the LocalGPT network endpoint certificate ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <summary>Sign exactly one server certificate, then dispose the issuer key without exporting it.</summary>
+    /// <param name="request">Prepared server certificate with an explicit IP subject alternative name.</param>
+    /// <param name="serverKey">Private key for the host only.</param>
+    /// <param name="start">Start of server validity in UTC.</param>
+    /// <param name="end">End of server validity in UTC.</param>
+    /// <param name="trust">Verified public client trust material.</param>
+    /// <returns>Server certificate with its own private key for Kestrel.</returns>
+    private X509Certificate2 IssueLanServer(CertificateRequest request, RSA serverKey, DateTimeOffset start, DateTimeOffset end,
+        out NetworkTrustFile trust)
+    {
+        try
+        {
+            using var key = RSA.Create(3072);
+            var root = new CertificateRequest($"CN=LocalGPT LAN {RandomNumberGenerator.GetHexString(12)}",
+                key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            root.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, true, 0, true));
+            root.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
+            root.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(root.PublicKey, false));
+            using var issuer = root.CreateSelfSigned(start.AddMinutes(-1), end.AddDays(1));
+            request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, false));
+            request.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromCertificate(issuer, true, false));
+            using var leaf = request.Create(issuer, start, end, RandomNumberGenerator.GetBytes(16));
+            trust = VerifyLanTrust(leaf, issuer);
+            return leaf.CopyWithPrivateKey(serverKey);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError("LAN certificate issuance failed ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <summary>Create both files exclusively. Only files created by this invocation can be removed on failure.</summary>
+    /// <param name="path">Fresh host PFX path under the local certificate directory.</param>
+    /// <param name="pfx">Password-protected server identity.</param>
+    /// <param name="publicPath">Public client certificate path.</param>
+    /// <param name="trust">Verified public certificate.</param>
+    /// <param name="token">Cancels both writes before a draft is offered for saving.</param>
+    /// <returns>Completion of both writes.</returns>
+    private async Task SaveLanFilesAsync(string path, byte[] pfx, string publicPath, NetworkTrustFile trust, CancellationToken token)
+    {
+        var hostCreated = false;
+        var publicCreated = false;
+        try
+        {
+            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None, Options = FileOptions.Asynchronous };
+            await using var host = new FileStream(path, options);
+            hostCreated = true;
+            protection.RestrictToCurrentUser(path);
+            await host.WriteAsync(pfx, token).ConfigureAwait(false);
+            await using var client = new FileStream(publicPath, options);
+            publicCreated = true;
+            await client.WriteAsync(Convert.FromBase64String(trust.DerBase64), token).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            if (ex is not OperationCanceledException) logger.LogError("LAN certificate write failed ({Type}).", ex.GetType().Name);
+            try
+            {
+                if (hostCreated) File.Delete(path);
+                if (publicCreated) File.Delete(publicPath);
+            }
+            catch (Exception cleanup) { logger.LogWarning("Partial LAN file cleanup failed ({Type}).", cleanup.GetType().Name); }
             throw;
         }
     }

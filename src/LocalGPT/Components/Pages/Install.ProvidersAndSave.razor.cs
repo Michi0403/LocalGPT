@@ -1110,6 +1110,67 @@ namespace LocalGPT.Components.Pages
         }
     }
 
+    private IReadOnlyList<string> lanAddresses = [];
+    private string? lanAddress;
+    private bool lanConsent;
+    private string lanStatus = "";
+    private NetworkTrustFile? lanTrust;
+
+    /// <summary>Offer private addresses for the local setup and recover only a verified public trust file after restart.</summary>
+    private void CheckLanSetup()
+    {
+        try
+        {
+            if (IsCertificateBusy || !new Uri(Nav.Uri).IsLoopback) return;
+            lanConsent = false;
+            lanAddresses = NetworkCertificates.GetLanAddresses();
+            lanAddress = lanAddresses.Contains(NetworkModel.Address) ? NetworkModel.Address
+                : lanAddresses.Count == 1 ? lanAddresses[0] : null;
+            lanTrust ??= NetworkCertificates.ReadLanTrust(PhoneListener);
+            lanStatus = lanAddresses.Count == 0 ? T("Install.Lan.NoInterface", "Connect this computer to a private LAN or VPN and check again.") : "";
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning("LAN setup could not inspect local interfaces ({Type}).", ex.GetType().Name);
+            lanStatus = T("Install.Lan.CheckFailed", "Check network settings and try again.");
+        }
+    }
+
+    /// <summary>Issue a host-specific identity after a local selection. Only the unsaved endpoint draft is updated.</summary>
+    /// <returns>Completion of certificate creation and the draft update.</returns>
+    private async Task CreateLanCertificateAsync()
+    {
+        if (IsCertificateBusy || IsSaving || !lanConsent || lanAddress == null || !lanAddresses.Contains(lanAddress)) return;
+        try
+        {
+            if (!new Uri(Nav.Uri).IsLoopback) return;
+            IsCertificateBusy = true;
+            lanConsent = false;
+            var selected = lanAddress;
+            var draft = NetworkCertificates.PrepareLanRequest(selected);
+            lanStatus = T("Install.Lan.Creating", "Creating and verifying the certificate pair…");
+            var result = await NetworkCertificates.CreateAsync(draft);
+            lanTrust = result.PublicTrust ?? throw new InvalidOperationException("The LAN issuer verification did not complete.");
+            NetworkModel.Address = selected;
+            NetworkModel.Port = NetworkModel.Port > 0 ? NetworkModel.Port : 5443;
+            NetworkModel.CertificatePath = result.PfxPath;
+            NetworkModel.CertificatePassword = draft.Password;
+            NetworkModel.Enabled = true;
+            lanStatus = T("Install.Lan.Staged", "Ready to review. Download the public certificate, review the remote endpoint, save settings and restart LocalGPT.");
+        }
+        catch (ArgumentException)
+        {
+            Logger.LogWarning("A LAN setup selection is no longer valid.");
+            lanStatus = T("Install.Lan.CheckAgain", "Check addresses again and select a current private address.");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogError("LAN setup failed ({Type}).", ex.GetType().Name);
+            lanStatus = T("Install.Lan.Failed", "Could not create and verify the host certificate. Check external certificate overrides, storage and the certificate log.");
+        }
+        finally { IsCertificateBusy = false; }
+    }
+
     /// <summary>Updates the staged network endpoint after the isolated certificate editor successfully issued a certificate.</summary>
     /// <param name="result">Issued certificate metadata, never the private key.</param>
     /// <returns>The completion task for the install-side notification and draft update.</returns>
@@ -1119,6 +1180,7 @@ namespace LocalGPT.Components.Pages
         {
             if (CertificateRequest.RequireServerAuthentication)
             {
+                lanTrust = null;
                 NetworkModel.CertificatePath = result.PfxPath;
                 NetworkModel.CertificatePassword = CertificateRequest.Password ?? string.Empty;
                 if (NetworkModel.Port <= 0) NetworkModel.Port = 5443;

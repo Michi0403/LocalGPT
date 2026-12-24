@@ -4,6 +4,8 @@
 @attribute [LocalGptUiLayoutSurface("workbench", "1-Wire Security · workbench", "/onewire-security")]
 @using System.Text.Json
 @inject IOneWireRuntimeSecurityService Security
+@inject CompanionSessions BrowserSessions
+@inject NavigationManager Navigation
 @inject IOneWireCapabilityCatalog CapabilityCatalog
 @inject IOneWirePeerRegistry PeerRegistry
 @inject IOneWireConnectionRegistry ConnectionRegistry
@@ -32,11 +34,6 @@
             <span class="onewire-security-state">@(_status.HasSecret ? "Identity ready" : "Not initialized")</span>
         </Actions>
     </WorkbenchHeader>
-    @if (_status.HasSecret)
-    {
-        <CompanionAccess />
-    }
-
     <LocalGptFormLayoutSurface OwnerType="@typeof(OneWireSecurity)" SectionName="workbench" CanHide="true">
 <div class="onewire-workbench-layout">
         <ConfigurationWorkbenchNav Items="@OneWireSections"
@@ -230,6 +227,21 @@
                 </div>
             </ConfigurationWorkbenchPanel>
 
+            <ConfigurationWorkbenchPanel SectionKey="browser-requests" ActiveKey="@ActiveOneWireSection" AriaLabel="Browser pairing">
+                @if (_status.HasSecret)
+                {
+                    <CompanionAccess />
+                }
+                else
+                {
+                    <div class="onewire-security-card">
+                        <h2>Browser pairing</h2>
+                        <p>Check this computer’s 1-Wire identity before approving a browser or phone.</p>
+                        <DxButton Text="Open identity" Click="OpenIdentitySectionAsync" />
+                    </div>
+                }
+            </ConfigurationWorkbenchPanel>
+
             <ConfigurationWorkbenchPanel SectionKey="traffic" ActiveKey="@ActiveOneWireSection" AriaLabel="1-Wire traffic">
                 <OneWireTrafficPanel />
             </ConfigurationWorkbenchPanel>
@@ -364,6 +376,7 @@
     /// </summary>
     /// <value>The active one wire section value exposed by <see cref="OneWireSecurity"/>.</value>
     private string ActiveOneWireSection { get; set; } = "identity";
+    private int pendingBrowsers;
     /// <summary>
     /// Gets the one wire sections collection maintained or exposed by this one wire security instance for downstream processing.
     /// </summary>
@@ -506,13 +519,73 @@
     {
         try
         {
-        ComponentActivity.RecordInformation(nameof(OneWireSecurity), nameof(OnInitialized), "The 1-Wire Security page rendered its interactive shell; runtime state will load after the first render.");
+            if (new Uri(Navigation.Uri).Fragment == "#browser-requests")
+                ActiveOneWireSection = "browser-requests";
+            Navigation.LocationChanged += OnSecurityLocationChanged;
+            BrowserSessions.RequestsChanged += RefreshBrowserBadgeAsync;
+            pendingBrowsers = BrowserSessions.Requests().Length;
+            ComponentActivity.RecordInformation(nameof(OneWireSecurity), nameof(OnInitialized), "The 1-Wire Security page rendered its interactive shell; runtime state will load after the first render.");
     
         }
         catch (Exception __componentMethodException)
         {
             Logger.LogError(__componentMethodException, "Component method OneWireSecurity.OnInitialized failed.");
             throw;
+        }
+    }
+
+    /// <summary>Open a browser approval link even when the workbench is already mounted.</summary>
+    /// <param name="sender">The circuit navigation manager.</param>
+    /// <param name="args">Navigation destination. Only the known approval fragment selects a panel.</param>
+    private void OnSecurityLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs args)
+    {
+        try
+        {
+            if (isDisposed || Navigation.ToBaseRelativePath(args.Location) != "onewire-security#browser-requests") return;
+            TaskRunner.Run(nameof(OneWireSecurity), "BrowserPairingLink", OpenBrowserPanelAsync, lifetimeCts.Token);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning("Browser pairing navigation failed ({Type}).", ex.GetType().Name);
+        }
+    }
+
+    /// <summary>Apply a deliberate deep link on the owning circuit.</summary>
+    /// <param name="token">Cancelled when the security page is closed.</param>
+    /// <returns>Completion of the panel selection.</returns>
+    private async Task OpenBrowserPanelAsync(CancellationToken token)
+    {
+        try
+        {
+            await InvokeAsync(() =>
+            {
+                if (isDisposed || token.IsCancellationRequested) return;
+                ActiveOneWireSection = "browser-requests";
+                StateHasChanged();
+            });
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning("Browser pairing link unavailable ({Type}).", ex.GetType().Name);
+        }
+    }
+
+    /// <summary>Update the menu count without selecting a panel or resetting the current editor.</summary>
+    /// <returns>Completion of the circuit update for a change in pending requests.</returns>
+    private async Task RefreshBrowserBadgeAsync()
+    {
+        try
+        {
+            await InvokeAsync(() =>
+            {
+                if (isDisposed) return;
+                pendingBrowsers = BrowserSessions.Requests().Length;
+                StateHasChanged();
+            });
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning("Browser request count unavailable ({Type}).", ex.GetType().Name);
         }
     }
 
@@ -1070,6 +1143,8 @@
         if (isDisposed)
             return;
         isDisposed = true;
+        Navigation.LocationChanged -= OnSecurityLocationChanged;
+        BrowserSessions.RequestsChanged -= RefreshBrowserBadgeAsync;
         lifetimeCts.Cancel();
         lifetimeCts.Dispose();
     
@@ -1092,6 +1167,7 @@
         new("identity", "Identity", "Create, rotate and inspect the local runtime identity.", _status.HasSecret ? "ready" : "new"),
         new("protocol", "Protocol surface", "Browse LocalGPT and peer methods without crowding the trust controls.", _localCapabilities.Count.ToString()),
         new("pairing", "Pairing & trust", "Generate QR material and establish encrypted remote trust."),
+        new("browser-requests", "Browser pairing", "Open My LocalGPTs on a phone, review requests and manage devices.", pendingBrowsers.ToString()),
         new("peers", "Trusted peers", "Review, renew and revoke stored peer trust.", _trustedPeers.Count.ToString()),
         new("traffic", "Traffic", "Every packet sent and received over 1-Wire, with payload and raw frame.")
     ];

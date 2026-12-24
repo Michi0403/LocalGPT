@@ -19,6 +19,7 @@
 @inject IConfigurationWriter Writer
 @inject IAiProviderConfigurationRegistryService ProviderConfigurationRegistry
 @inject INetworkCertificateService NetworkCertificates
+@inject CompanionListener PhoneListener
 @inject IConsoleCommandService CommandConsole
 @inject IAiConnectivityProbe Probe
 @inject IOllamaProcessService OllamaProcesses
@@ -685,7 +686,10 @@
                 </DxFormLayoutItem>
                 <DxFormLayoutItem Caption="Configured request after restart (not live status)">
                     <div class="installer-status-line"><code>@NetworkEndpointPreview</code></div>
-                    <p class="field-help" role="status">This is a configuration preview, not the running listener. A stored PFX path does not prove HTTPS: if the PFX is missing or invalid, startup currently downgrades the optional listener to HTTP. Inspect the actual Kestrel "Now listening on" entries and TLS warning before using the network endpoint.</p>
+                    <p class="field-help" role="status">This is a configuration preview, not the running listener. A missing or invalid configured PFX disables the optional listener at startup. Check the startup log after restarting.</p>
+                    <p class="field-help">For phones, use <a href="/onewire-security#browser-requests">1-Wire Security → Browser pairing</a> to open the official website and check this computer’s addresses. Use a trusted HTTPS name or IP covered by the certificate. A bind address such as 0.0.0.0 cannot identify your computer.</p>
+                    <DxButton Text='@T("Install.Lan.Save", "Save setup settings")' Click="Save" Enabled="@(!IsSaving && !IsCertificateBusy)" />
+                    <small>@T("Install.Lan.SaveNote", "Saves the current provider, network and MCP drafts. Restart LocalGPT to apply listener changes.")</small>
                 </DxFormLayoutItem>
             </DxFormLayout>
         </div>
@@ -955,7 +959,63 @@
 
         <ConfigurationWorkbenchPanel SectionKey="tls" ActiveKey="@ActiveInstallSection" AriaLabel="TLS certificate">
         <LocalGptFormLayoutSurface OwnerType="@typeof(Install)" SectionName="tls" CanHide="true">
-        <DxFormLayout CssClass="razor-section-layout-owner">
+        <DxFormLayout CssClass="razor-section-layout-owner" CaptionPosition="CaptionPosition.Vertical">
+            <DxFormLayoutGroup Caption='@T("Install.Lan.Title", "Phone and computer setup · private LAN or VPN")' ColSpanMd="12">
+                <DxFormLayoutItem ColSpanMd="12">
+                    <Template Context="lanIntro">
+                        @if (new Uri(Nav.Uri).IsLoopback)
+                        {
+                            <p>@T("Install.Lan.Explain", "Choose this computer’s private address. LocalGPT creates a new password-protected server certificate and a public trust file for one year. The issuer key is discarded. Existing certificates and system trust stay unchanged.")</p>
+                            <p>@T("Install.Lan.Scope", "Only use this on a trusted network. Saving enables the LocalGPT web interface on the chosen address. Restrict access with your firewall. If the IP changes, repeat setup or use a stable DNS name and your own PFX below.")</p>
+                            <DxButton Text='@T("Install.Lan.Check", "Check addresses and trust file")' Enabled="@(!IsCertificateBusy && !IsSaving)" Click="CheckLanSetup" />
+                        }
+                        else
+                        {
+                            <p>@T("Install.Lan.LocalOnly", "Open LocalGPT on the host computer to set up a private network certificate.")</p>
+                        }
+                    </Template>
+                </DxFormLayoutItem>
+                @if (lanAddresses.Count > 0)
+                {
+                    <DxFormLayoutItem Caption='@T("Install.Lan.Address", "Host address")' ColSpanMd="5">
+                        <DxComboBox Data="@lanAddresses" TData="string" TValue="string" @bind-Value="lanAddress" Enabled="@(!IsCertificateBusy && !lanConsent)" />
+                    </DxFormLayoutItem>
+                    <DxFormLayoutItem ColSpanMd="7">
+                        <DxCheckBox @bind-Checked="lanConsent" Enabled="@(lanAddress != null && !IsCertificateBusy)">@T("Install.Lan.Consent", "Create a new certificate pair and stage this network endpoint for review.")</DxCheckBox>
+                    </DxFormLayoutItem>
+                    <DxFormLayoutItem ColSpanMd="12">
+                        <Template Context="lanActions">
+                            <DxButton Text='@T("Install.Lan.Create", "Create LAN certificates")' Click="CreateLanCertificateAsync" Enabled="@(lanConsent && lanAddress != null && !IsCertificateBusy && !IsSaving)" />
+                            <DxButton Text='@T("Install.Lan.Review", "Review remote endpoint")' Click='@(() => OnInstallSectionChanged("remote"))' Enabled="@(!IsCertificateBusy)" RenderStyle="ButtonRenderStyle.Secondary" />
+                        </Template>
+                    </DxFormLayoutItem>
+                }
+                <DxFormLayoutItem ColSpanMd="12">
+                    <Template Context="lanProgress">
+                        <span role="status">@lanStatus</span>
+                    </Template>
+                </DxFormLayoutItem>
+                @if (lanTrust is { } trust)
+                {
+                    <DxFormLayoutItem Caption='@T("Install.Lan.Public", "Public trust certificate · SHA-256")' ColSpanMd="12">
+                        <Template Context="lanDownload">
+                            <code style="overflow-wrap:anywhere;user-select:all">@trust.Fingerprint</code>
+                            <p><a download="@($"LocalGPT-{trust.Fingerprint[..12]}.cer")" href="@($"data:application/x-x509-ca-cert;base64,{trust.DerBase64}")">@T("Install.Lan.Download", "Download public certificate (.cer)")</a></p>
+                            <p>@T("Install.Lan.Transfer", "Transfer only this .cer using AirDrop, USB or another trusted channel. Never send the PFX or password. Compare the SHA-256 fingerprint on the receiving device before trusting it. A trusted root affects other apps too.")</p>
+                            <details>
+                                <summary>@T("Install.Lan.Client", "How to trust the certificate on your device")</summary>
+                                <ul>
+                                    <li>@T("Install.Lan.Apple", "iPhone or iPad — install the received profile in Settings. Then open General → About → Certificate Trust Settings and enable full trust only for the verified LocalGPT root.")</li>
+                                    <li>@T("Install.Lan.Android", "Android — under Security, open Encryption and credentials → Install a certificate → CA certificate. Device and browser policies vary.")</li>
+                                    <li>@T("Install.Lan.Desktop", "Windows — import into Current User → Trusted Root Certification Authorities. macOS — use Keychain Access and the certificate’s SSL trust setting. Linux — use your distribution or browser’s trusted authorities.")</li>
+                                </ul>
+                                <p>@T("Install.Lan.Finish", "Open the saved HTTPS address on the receiving device. Resolve any warnings before requesting pairing. Remove the old trust entry after replacement.")</p>
+                            </details>
+                            <a href="/onewire-security#browser-requests">@T("Install.Lan.Pair", "After restarting, open Browser pairing")</a>
+                        </Template>
+                    </DxFormLayoutItem>
+                }
+            </DxFormLayoutGroup>
     <DxFormLayoutItem ColSpanMd="12">
         <Template Context="formItemContext008">
         <NetworkCertificateEditor Request="@CertificateRequest"

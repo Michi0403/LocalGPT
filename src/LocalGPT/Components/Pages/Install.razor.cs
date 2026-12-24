@@ -471,7 +471,15 @@ namespace LocalGPT.Components.Pages
             LoggingModel.EmailCore ??= new EmailLoggerCoreOptions { CoreLogLevel = CoreLogLevel.None };
             DatabaseLoggerModel = LoggingModel.DatabaseCore ?? new DatabaseLoggerCoreOptions { CoreLogLevel = CoreLogLevel.Warning };
             LoggingModel.DatabaseCore = DatabaseLoggerModel;
-            NetworkModel = Opts.CurrentValue.LocalGPT?.RemoteEndpoint ?? new RemoteWebEndpointOptions();
+            var savedEndpoint = Opts.CurrentValue.LocalGPT?.RemoteEndpoint;
+            NetworkModel = savedEndpoint == null ? new() : new RemoteWebEndpointOptions
+            {
+                Enabled = savedEndpoint.Enabled,
+                Address = savedEndpoint.Address,
+                Port = savedEndpoint.Port,
+                CertificatePath = savedEndpoint.CertificatePath,
+                CertificatePassword = savedEndpoint.CertificatePassword
+            };
             McpGatewayModel = CloneMcpGatewayOptions(Opts.CurrentValue.LocalGPT?.McpGateway);
             CertificateRequest = NetworkCertificates.CreateDefaultRequest();
             PrefillMcpCertificateDraft();
