@@ -428,6 +428,7 @@ namespace LocalGPT
                 builder.Services.AddSingleton<OneWireRuntimeSecurityService>();
                 builder.Services.AddSingleton<IOneWireRuntimeSecurityService>(provider => provider.GetRequiredService<OneWireRuntimeSecurityService>());
                 builder.Services.AddSingleton<LocalGPT.Services.CompanionSessions>();
+                builder.Services.AddHostedService(provider => provider.GetRequiredService<LocalGPT.Services.CompanionSessions>());
                 builder.Services.AddScoped<LocalGPT.Services.MobileCompanionService>();
                 builder.Services.AddSingleton<ILocalVisionOcrService, LocalVisionOcrService>();
                 builder.Services.AddSingleton<LocalTextTranslationService>();

@@ -46,7 +46,8 @@
                     <DxFormLayoutItem ColSpanMd="12" @key="item.Id">
                         <Template Context="pendingBrowser">
                             <div class="browser-row">
-                                <span>@item.Origin</span><strong>@T("Match") @item.Match</strong><small>@T("Expires") @item.Expires.ToLocalTime().ToString("T")</small>
+                                <span>@item.Origin</span><strong>@T("Match") @item.Match</strong><small>@T("Expires") @item.Expires.ToLocalTime().ToString("g")</small>
+                                <small>@(item.Resumable ? T("Can resume in the original tab") : T("Keep the requesting tab in front"))</small>
                                 <DxButton Text='@T("Review request")' Enabled="@(!busy)" Click="@(() => Review(item))" />
                                 <DxButton Text='@T("Decline")' Enabled="@(!busy)" RenderStyle="ButtonRenderStyle.Secondary" Click="@(() => DecideAsync(item, false))" />
                             </div>
@@ -54,9 +55,13 @@
                     </DxFormLayoutItem>
                     @if (review?.Id == item.Id)
                     {
-                        <DxFormLayoutGroup Caption='@T("Review browser access")' ColSpanMd="12" @key="item.Match">
+                        <DxFormLayoutGroup Caption='@T("Review browser access")' ColSpanMd="12" @key="(item.Id, item.Match)">
                             <DxFormLayoutItem ColSpanMd="12">
                                 <Template Context="reviewHelp">
+                                    @if (item.Resumable)
+                                    {
+                                        <p>@T("Keep LocalGPT running. You can switch apps on the phone and return to the same tab. Access time starts at approval.")</p>
+                                    }
                                     @T("Compare the website address and all 12 characters with the requesting tab. Approve only your own request. This tab can use installed models and save new chats.")
                                 </Template>
                             </DxFormLayoutItem>
@@ -186,7 +191,7 @@
                         <Template Context="deviceDetails">
                             <div class="browser-row">
                                 <strong>@device.Grant.Device</strong>
-                                <span>@(device.Connected ? T("Connected") : T("Invitation")) · @T("Expires") @device.Expires.ToLocalTime().ToString("g")
+                                <span>@(device.Connected ? T("Connected") : device.AwaitingBrowser ? T("Waiting for browser") : T("Invitation")) · @T("Expires") @device.Expires.ToLocalTime().ToString("g")
                                     @(device.Grant.Media ? T(" · media") : "") @(device.Grant.Calendar ? T(" · calendar") : "")</span>
                                 <DxButton Text='@T("Revoke")' Click="@(() => Revoke(device.Id))" RenderStyle="ButtonRenderStyle.Danger" />
                             </div>
@@ -418,7 +423,9 @@
             busy = true;
             var grant = approve ? new CompanionGrant(requestName.Trim(), requestMedia, requestCalendar, requestMinutes) : null;
             var accepted = await Sessions.DecideAsync(item.Id, grant, requestCode, lifetime.Token);
-            requestStatus = accepted ? (approve ? "Browser approved. Check the model list in My LocalGPTs." : "Request declined.")
+            var approved = item.Resumable ? T("Approved. Open the original tab and resume pairing before access expires.") :
+                T("Browser approved. Check the model list in My LocalGPTs.");
+            requestStatus = accepted ? (approve ? approved : T("Request declined."))
                 : "Check the MFA code and request expiry. Wait a few seconds before trying again.";
             if (accepted && review?.Id == item.Id) review = null;
             if (accepted) ComponentActivity.RecordInformation(nameof(CompanionAccess), "Pairing", approve ? "Browser approved." : "Browser declined.");

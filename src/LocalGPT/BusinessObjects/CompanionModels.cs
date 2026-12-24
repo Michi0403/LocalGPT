@@ -38,7 +38,7 @@ public sealed record CompanionRequest(Guid Id, string[] Models, string Prompt, G
 /// <param name="Device">Friendly name shown to the approving operator.</param>
 /// <param name="Media">Allow media uploads into the chat workspace.</param>
 /// <param name="Calendar">Allow submission of meeting proposals for separate approval.</param>
-/// <param name="Minutes">Session lifetime after connecting.</param>
+/// <param name="Minutes">Access lifetime starting at deferred approval or at immediate connection.</param>
 public sealed record CompanionGrant(string Device, bool Media, bool Calendar, int Minutes);
 
 /// <summary>A device session or unused invitation visible to the host operator.</summary>
@@ -46,14 +46,22 @@ public sealed record CompanionGrant(string Device, bool Media, bool Calendar, in
 /// <param name="Grant">Approved scope.</param>
 /// <param name="Expires">Last valid instant.</param>
 /// <param name="Connected">Whether this invitation has been redeemed.</param>
-public sealed record CompanionDevice(Guid Id, CompanionGrant Grant, DateTimeOffset Expires, bool Connected);
+public sealed record CompanionDevice(Guid Id, CompanionGrant Grant, DateTimeOffset Expires, bool Connected)
+{
+    /// <summary>Approved on this computer and waiting for proof from the same browser.</summary>
+    public bool AwaitingBrowser { get; init; }
+}
 
 /// <summary>Public details of a signed browser request awaiting local review. The match code is not an authorization credential.</summary>
 /// <param name="Id">Server-generated request identity.</param>
 /// <param name="Origin">Exact browser origin from the request.</param>
 /// <param name="Match">Short display of the verified browser public-key fingerprint.</param>
-/// <param name="Expires">Time when the signed request expires.</param>
-public sealed record CompanionPairing(Guid Id, string Origin, string Match, DateTimeOffset Expires);
+/// <param name="Expires">Review deadline on the host. Individual signed proofs expire independently.</param>
+public sealed record CompanionPairing(Guid Id, string Origin, string Match, DateTimeOffset Expires)
+{
+    /// <summary>True when the original tab supports signed pickup after an interruption.</summary>
+    public bool Resumable { get; init; }
+}
 
 /// <summary>One attachment inside the signed and encrypted 1-Wire payload.</summary>
 /// <param name="ContentType">Browser media type, checked against the file signature.</param>

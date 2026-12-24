@@ -10,7 +10,7 @@ namespace LocalGPT.Services;
 /// <param name="security">The host's enrolled 1-Wire authenticator.</param>
 /// <param name="replay">Shared 1-Wire freshness and replay policy.</param>
 /// <param name="logger">Diagnostics without device names, network addresses or credentials.</param>
-public sealed class CompanionSessions(OneWireRuntimeSecurityService security, IOneWireReplayGuard replay, ILogger<CompanionSessions> logger)
+public sealed class CompanionSessions(OneWireRuntimeSecurityService security, IOneWireReplayGuard replay, ILogger<CompanionSessions> logger) : BackgroundService
 {
     internal const string Site = "https://localgptbymichi0403.legendarymichi.eu";
     internal const string Preview = "http://127.0.0.1:61073";
@@ -19,6 +19,7 @@ public sealed class CompanionSessions(OneWireRuntimeSecurityService security, IO
         internal CompanionDevice Device { get; set; } = device;
         internal string Identity { get; } = identity;
         internal OneWireTrustedPeerDescriptor? Peer { get; set; }
+        internal ReviewKey? Review { get; init; }
         internal int Sequence { get; set; }
         internal string Origin { get; set; } = "";
         internal CancellationTokenSource Lifetime { get; } = new(device.Expires - DateTimeOffset.UtcNow);
@@ -32,11 +33,53 @@ public sealed class CompanionSessions(OneWireRuntimeSecurityService security, IO
     private DateTimeOffset nextAttempt;
     private DateTimeOffset nextRequest;
     private sealed record Decision(CompanionGrant Grant, string Identity);
-    private sealed record Pending(CompanionPairing View, TaskCompletionSource<Decision?> Result);
+    internal sealed record ReviewKey(string KeyId, string Fingerprint);
+    private sealed record Pending(CompanionPairing View, string Identity, ReviewKey? Review, TaskCompletionSource<Decision?> Result);
+    private readonly SemaphoreSlim expiryChanged = new(0, 1);
     private readonly Dictionary<Guid, Pending> waiting = [];
 
     /// <summary>Notify interactive 1-Wire surfaces about changes without polling or exposing approval codes.</summary>
     internal event Func<Task>? RequestsChanged;
+
+    /// <summary>Refresh open review panels at the next deferred deadline, even when the browser is asleep.</summary>
+    /// <param name="stoppingToken">Application shutdown cancels the wait.</param>
+    /// <returns>The supervised lifetime of the review queue.</returns>
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                bool removed;
+                TimeSpan delay;
+                lock (sync)
+                {
+                    removed = PruneReviews();
+                    var next = waiting.Values.Where(item => item.Review != null).Min(item => (DateTimeOffset?)item.View.Expires);
+                    delay = next.HasValue ? next.Value - DateTimeOffset.UtcNow : Timeout.InfiniteTimeSpan;
+                    if (next.HasValue && delay <= TimeSpan.Zero) delay = TimeSpan.Zero;
+                }
+                if (removed) await NotifyRequestsAsync();
+                await expiryChanged.WaitAsync(delay, stoppingToken);
+            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { throw; }
+        catch (Exception ex) { logger.LogError("Browser review expiry failed ({Type}).", ex.GetType().Name); throw; }
+    }
+
+    /// <summary>Drop overdue entries under the session lock before applying capacity limits.</summary>
+    /// <returns>True when the host list needs an update.</returns>
+    private bool PruneReviews()
+    {
+        try
+        {
+            var expired = waiting.Values.Where(item => item.Review != null && item.View.Expires <= DateTimeOffset.UtcNow)
+                .Select(item => item.View.Id).ToArray();
+            foreach (var id in expired) waiting.Remove(id);
+            return expired.Length > 0;
+        }
+        catch (Exception ex) { logger.LogError("Review cleanup failed ({Type}).", ex.GetType().Name); throw; }
+    }
 
     /// <summary>Get the requests that can still be approved, ordered by expiry.</summary>
     /// <returns>Safe display information only.</returns>
@@ -64,15 +107,11 @@ public sealed class CompanionSessions(OneWireRuntimeSecurityService security, IO
         }
     }
 
-    /// <summary>Keep the original browser request open for one local decision. Disconnect, denial or expiry removes it.</summary>
-    /// <param name="origin">Allowed website origin checked by the controller.</param>
-    /// <param name="ticket">Signed public ticket for this browser tab.</param>
-    /// <param name="token">The original HTTP request lifetime.</param>
-    /// <returns>A peer restricted to the approved permissions, or null when the operator declines.</returns>
-    internal async Task<Session?> RequestAsync(string origin, OneWirePairingTicket ticket, CancellationToken token)
+    /// <summary>Validate a short-lived signed browser proof. A review deadline never extends ticket validity.</summary>
+    /// <param name="ticket">Public keys, signed operation and freshness fields.</param>
+    /// <returns>The validated browser key identifier.</returns>
+    private Guid ValidateProof(OneWirePairingTicket ticket)
     {
-        var id = Guid.NewGuid();
-        var registered = false;
         try
         {
             var now = DateTimeOffset.UtcNow;
@@ -80,39 +119,86 @@ public sealed class CompanionSessions(OneWireRuntimeSecurityService security, IO
                 ticket.PeerId != "browser-" + ticket.KeyId || !Guid.TryParseExact(ticket.KeyId, "N", out var key) ||
                 ticket.ExpiresUtc <= now || ticket.CreatedUtc > now.AddMinutes(1) ||
                 ticket.ExpiresUtc - ticket.CreatedUtc != TimeSpan.FromMinutes(5) ||
-                ticket.Nonce.Length != 64 || !ticket.Nonce.All(char.IsAsciiHexDigit)) throw new InvalidDataException();
+                ticket.Nonce is not { Length: 64 } || !ticket.Nonce.All(char.IsAsciiHexDigit)) throw new InvalidDataException();
+            security.ValidateBrowserTicket(ticket);
+            return key;
+        }
+        catch (Exception ex) { logger.LogWarning("Invalid browser proof ({Type}).", ex.GetType().Name); throw; }
+    }
+
+    /// <summary>Register one signed browser key for review. Only the opt-in protocol supports deferred pickup.</summary>
+    /// <param name="origin">Exact allowed browser origin.</param>
+    /// <param name="ticket">Fresh signed request from this tab.</param>
+    /// <param name="token">Cancels registration before the host accepts the request.</param>
+    /// <returns>Server receipt and decision state for this key alone.</returns>
+    private async Task<Pending> RegisterAsync(string origin, OneWirePairingTicket ticket, CancellationToken token)
+    {
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
             lock (sync)
             {
-                if (waiting.Count >= 8 || nextRequest > now) throw new CompanionInputException("Please wait before requesting another connection.");
+                if (nextRequest > now) throw new CompanionInputException("Please wait before requesting another connection.");
                 nextRequest = now.AddSeconds(1);
             }
-            security.ValidateBrowserTicket(ticket);
+            if (ticket.DisplayName is not ("WebAssembly" or "WebAssembly review")) throw new InvalidDataException();
+            var key = ValidateProof(ticket);
             if (!replay.TryAccept("companion-pair", key, ticket.CreatedUtc)) throw new InvalidDataException();
             var identity = (await security.GetPublicDescriptorAsync(token)).Fingerprint;
             if (string.IsNullOrEmpty(identity)) throw new CompanionInputException("Set up 1-Wire Security on the computer first.");
-            var deadline = ticket.ExpiresUtc < now.AddMinutes(5) ? ticket.ExpiresUtc : now.AddMinutes(5);
-            var pending = new Pending(new(id, origin, ticket.Fingerprint[..12].ToUpperInvariant(), deadline),
+            var deferred = ticket.DisplayName == "WebAssembly review";
+            var deadline = deferred ? now.AddHours(48) : (ticket.ExpiresUtc < now.AddMinutes(5) ? ticket.ExpiresUtc : now.AddMinutes(5));
+            var pending = new Pending(new(Guid.NewGuid(), origin, ticket.Fingerprint[..12].ToUpperInvariant(), deadline)
+                { Resumable = deferred }, identity, deferred ? new(ticket.KeyId, ticket.Fingerprint) : null,
                 new(TaskCreationOptions.RunContinuationsAsynchronously));
             lock (sync)
             {
+                token.ThrowIfCancellationRequested();
+                PruneReviews();
                 if (waiting.Count >= 8) throw new CompanionInputException("Pairing is busy. Please try again later.");
-                waiting.Add(id, pending);
-                registered = true;
+                waiting.Add(pending.View.Id, pending);
+                if (deferred && expiryChanged.CurrentCount == 0) expiryChanged.Release();
             }
             await NotifyRequestsAsync();
+            return pending;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("Browser registration stopped ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <summary>Return a public receipt immediately or wait on legacy clients with no polling support.</summary>
+    /// <param name="origin">Allowed website origin checked by the controller.</param>
+    /// <param name="ticket">Signed public ticket for this browser tab.</param>
+    /// <param name="token">HTTP lifetime. A delivered receipt has its own independent review deadline.</param>
+    /// <returns>A deferred receipt, a legacy peer or no result on rejection.</returns>
+    internal async Task<(Session? Session, CompanionPairing? Receipt, string? Identity)> RequestAsync(
+        string origin, OneWirePairingTicket ticket, CancellationToken token)
+    {
+        Guid? legacy = null;
+        try
+        {
+            var pending = await RegisterAsync(origin, ticket, token);
+            if (pending.Review != null) return (null, pending.View, pending.Identity);
+            var id = pending.View.Id;
+            legacy = id;
+            var identity = pending.Identity;
+            var deadline = pending.View.Expires;
             var remaining = deadline - DateTimeOffset.UtcNow;
-            if (remaining <= TimeSpan.Zero) return null;
+            if (remaining <= TimeSpan.Zero) return default;
             var decision = await pending.Result.Task.WaitAsync(remaining, token);
-            if (decision == null || decision.Identity != identity || DateTimeOffset.UtcNow >= deadline) return null;
+            if (decision == null || decision.Identity != identity || DateTimeOffset.UtcNow >= deadline) return default;
             token.ThrowIfCancellationRequested();
             var device = new CompanionDevice(id, decision.Grant, DateTimeOffset.UtcNow.AddMinutes(decision.Grant.Minutes), false);
             lock (sync)
             {
                 Prune();
-                return Connect(new(device, identity) { Origin = origin }, ticket);
+                return (Connect(new(device, identity) { Origin = origin }, ticket), null, null);
             }
         }
-        catch (TimeoutException) { logger.LogInformation("Browser pairing request expired."); return null; }
+        catch (TimeoutException) { logger.LogInformation("Browser pairing request expired."); return default; }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogWarning("Browser pairing request stopped ({Type}).", ex.GetType().Name);
@@ -120,9 +206,9 @@ public sealed class CompanionSessions(OneWireRuntimeSecurityService security, IO
         }
         finally
         {
-            if (registered)
+            if (legacy is Guid legacyId)
             {
-                lock (sync) waiting.Remove(id);
+                lock (sync) waiting.Remove(legacyId);
                 await NotifyRequestsAsync();
             }
         }
@@ -147,12 +233,91 @@ public sealed class CompanionSessions(OneWireRuntimeSecurityService security, IO
                 if (identity == null) return false;
                 decision = new(grant, identity);
             }
-            lock (sync) return request.View.Expires > DateTimeOffset.UtcNow && waiting.ContainsKey(id) &&
-                request.Result.TrySetResult(decision);
+            lock (sync)
+            {
+                token.ThrowIfCancellationRequested();
+                if (request.View.Expires <= DateTimeOffset.UtcNow || !waiting.ContainsKey(id) ||
+                    (decision != null && decision.Identity != request.Identity)) return false;
+                if (request.Review == null) return request.Result.TrySetResult(decision);
+                if (decision != null)
+                {
+                    Prune();
+                    var access = decision.Grant;
+                    var device = new CompanionDevice(id, access, DateTimeOffset.UtcNow.AddMinutes(access.Minutes), false)
+                        { AwaitingBrowser = true };
+                    sessions.Add("review:" + id.ToString("N"), new Session(device, request.Identity)
+                        { Origin = request.View.Origin, Review = request.Review });
+                }
+                waiting.Remove(id);
+            }
+            await NotifyRequestsAsync();
+            return true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogWarning("Browser review failed ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <summary>Check or withdraw a deferred request using fresh proof from the original tab. The receipt alone grants nothing.</summary>
+    /// <param name="origin">Exact allowed website origin.</param>
+    /// <param name="ticket">Signed operation, receipt id, fresh nonce and original public keys.</param>
+    /// <param name="withdraw">Explicit cancellation by that browser.</param>
+    /// <param name="token">Cancels only this status exchange.</param>
+    /// <returns>Accepted for a pending poll or successful withdrawal, OK for pickup, forbidden otherwise.</returns>
+    internal async Task<(bool Accepted, Session? Session)> ReviewAsync(
+        string origin, OneWirePairingTicket ticket, bool withdraw, CancellationToken token)
+    {
+        try
+        {
+            var prefix = withdraw ? "withdraw:" : "review:";
+            if (ticket.DisplayName == null || !ticket.DisplayName.StartsWith(prefix, StringComparison.Ordinal) ||
+                !Guid.TryParseExact(ticket.DisplayName[prefix.Length..], "N", out var id)) return default;
+            var suffix = id.ToString("N");
+            var browser = new ReviewKey(ticket.KeyId, ticket.Fingerprint);
+            ValidateProof(ticket);
+            if (!replay.TryAccept("companion-review", Guid.ParseExact(ticket.Nonce[..32], "N"), ticket.CreatedUtc))
+                return default;
+            bool cancelled = false;
+            lock (sync)
+            {
+                if (waiting.TryGetValue(id, out var item))
+                {
+                    if (item.Review != browser || item.View.Origin != origin || item.View.Expires <= DateTimeOffset.UtcNow)
+                        return default;
+                    if (!withdraw) return (true, null);
+                    cancelled = waiting.Remove(id);
+                }
+            }
+            if (cancelled)
+            {
+                await NotifyRequestsAsync();
+                return (true, null);
+            }
+
+            var identity = (await security.GetPublicDescriptorAsync(token)).Fingerprint;
+            Session? result;
+            lock (sync)
+            {
+                Prune();
+                // If the first response was interrupted, only the same tab can repeat pickup before its first command.
+                if (!sessions.TryGetValue("review:" + suffix, out result) && !sessions.TryGetValue("peer:" + suffix, out result))
+                    return default;
+                if (result.Origin != origin || result.Review != browser || result.Identity != identity || result.Sequence != 0 ||
+                    result.Lifetime.IsCancellationRequested) return default;
+                token.ThrowIfCancellationRequested();
+                if (result.Device.Connected && !withdraw) return (true, result);
+                sessions.Remove((result.Device.Connected ? "peer:" : "review:") + suffix);
+                if (!withdraw) Connect(result, ticket);
+            }
+            if (withdraw) result.Lifetime.Cancel();
+            await NotifyRequestsAsync();
+            return (true, withdraw ? null : result);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("Browser review exchange failed ({Type}).", ex.GetType().Name);
             throw;
         }
     }
@@ -309,7 +474,11 @@ public sealed class CompanionSessions(OneWireRuntimeSecurityService security, IO
         {
             lock (sync)
             {
-                found.Device = found.Device with { Connected = true, Expires = DateTimeOffset.UtcNow.AddMinutes(found.Device.Grant.Minutes) };
+                found.Device = found.Device with
+                {
+                    Connected = true, AwaitingBrowser = false,
+                    Expires = found.Review == null ? DateTimeOffset.UtcNow.AddMinutes(found.Device.Grant.Minutes) : found.Device.Expires
+                };
                 found.Peer = new OneWireTrustedPeerDescriptor
                 {
                     PeerId = ticket.PeerId, DisplayName = found.Device.Grant.Device, Fingerprint = ticket.Fingerprint,
@@ -317,7 +486,7 @@ public sealed class CompanionSessions(OneWireRuntimeSecurityService security, IO
                     TrustLevel = OneWireTrustLevel.MfaVerified, ValidUntilUtc = found.Device.Expires,
                     MfaVerifiedUntilUtc = found.Device.Expires
                 };
-                found.Lifetime.CancelAfter(TimeSpan.FromMinutes(found.Device.Grant.Minutes));
+                if (found.Review == null) found.Lifetime.CancelAfter(TimeSpan.FromMinutes(found.Device.Grant.Minutes));
                 sessions.Add("peer:" + found.Device.Id.ToString("N"), found);
                 return found;
             }

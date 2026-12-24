@@ -29,7 +29,7 @@ public sealed record LanTrustInstructions(string Device, IReadOnlyList<string> S
     [
         new("iPhone or iPad",
         [
-            "Accept AirDrop from your Mac or open the certificate in Safari. If asked, allow the profile download. In Settings, tap Profile Downloaded, check the certificate details and tap Install within eight minutes. Enter your device passcode only in Settings.",
+            "Accept AirDrop from your Mac or open the certificate in Safari. Allow the download and select this iPhone or iPad if prompted. Within eight minutes open Settings → Profile Downloaded or General → VPN & Device Management → Downloaded Profile. Check the LocalGPT LAN certificate in More Details before tapping Install. Enter your passcode only in Settings and review each confirmation.",
             "Go to Settings → General → About → Certificate Trust Settings. Enable full trust only for the LocalGPT LAN root you verified.",
         ]),
         new("Android",
