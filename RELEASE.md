@@ -1,6 +1,12 @@
-# LocalGPT 9.1.4 · Reluctant Redshank
+# LocalGPT 9.1.5 · Hesitant Hedgehog
 
-**In development.** [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.1.4.md)
+**In development.** [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.1.5.md)
+
+Review a browser pairing request after switching apps or coming back the next day. Enter MFA on the host when you are ready.
+
+## LocalGPT 9.1.4 · Reluctant Redshank
+
+[Published release](https://github.com/Michi0403/LocalGPT/releases/tag/v9.1.4) · [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.1.4.md)
 
 Transfer a verified public LAN certificate from the LocalGPT host to a phone, tablet or second computer before pairing.
 
