@@ -125,8 +125,8 @@ export async function exchange(address,action,request,invitation) {
         return result;
     } catch {
         if(initiating && permission?.state==='denied')return {error:'Browser access blocked. Open “Missing or blocked prompt?” and check site permissions.'};
-        if(initiating)return {error:controller.signal.aborted?'Pairing stopped or expired. Check browser access and request a new code.':
-            'No pairing response. Check LocalGPT 9.1.2, the host address, browser network permission and HTTPS. For a self-hosted site, try a manual invitation.'};
+        if(initiating)return {showNetworkHelp:!controller.signal.aborted,error:controller.signal.aborted?'Pairing stopped or expired. Check browser access and request a new code.':
+            'No pairing response. Check the host address and browser network permission. On another device, check HTTPS below before trying again.'};
         return {error:'No confirmed reply. Check the host, HTTPS certificate and local network access. Check LocalGPT before repeating work.'};
     } finally {
         permission?.removeEventListener('change',reportAccess);

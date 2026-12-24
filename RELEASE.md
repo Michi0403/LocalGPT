@@ -2,7 +2,9 @@
 
 **In development.** [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.1.3.md)
 
-The Debian launcher must start LocalGPT and preserve execute permissions on the application and its helpers.
+LocalGPT 9.1.3 moves browser pairing into the 1-Wire Security menu and adds private LAN certificate setup. Website 1.7.4 explains how to check the host's HTTPS address before requesting access. Test a new device and a second computer using the official client. Keep stable downloads in place until the installed build passes.
+
+Verify that both Debian launchers start LocalGPT and preserve execute permissions on the application and its helpers.
 
 ## LocalGPT 9.1.2 · Clueless Coati
 

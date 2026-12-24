@@ -51,6 +51,8 @@ internal sealed record Occurrence(Guid Id, string Title, DateTimeOffset DueUtc, 
 internal sealed record Line(string Sender, string Text);
 internal sealed class DeviceReply
 {
+    /// <summary>Show local network and HTTPS checks when a pairing request received no response.</summary>
+    public bool ShowNetworkHelp { get; set; }
     public string? Error { get; set; }
     public bool Expired { get; set; }
     public bool Calendar { get; set; }
@@ -68,6 +70,8 @@ internal sealed class DeviceReply
 }
 internal sealed class HostState(SavedHost host)
 {
+    /// <summary>Recovery steps for this host only. Cleared on the next attempt.</summary>
+    internal bool ShowNetworkHelp;
     internal SavedHost Host { get; } = host;
     internal DeviceReply? Catalog;
     internal string Model = "", MeetingModel = "", Prompt = "", Instructions = "", Status = "", Team = "", Title = "", Repeat = "Once", RequiredResponse = "";

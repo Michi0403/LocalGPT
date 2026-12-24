@@ -39,7 +39,7 @@
                 <section class="pair-form">
                     <span class="overline">@(active == null ? "NEW COMPUTER" : "SAVED COMPUTER")</span>
                     <h2>@(active == null ? "Connect to LocalGPT" : active.Host.Name)</h2>
-                    <p>Enter the address shown in <strong>Install → Remote endpoint</strong> on the computer running LocalGPT.</p>
+                    <p>On the computer running LocalGPT 9.1.3, open <strong>1-Wire Security → Browser pairing</strong>. Scan its phone QR or enter the full HTTPS address below. For 9.1.2, check <strong>Install → Remote endpoint</strong>.</p>
                     <DxFormLayout CssClass="connect-form">
                         <DxFormLayoutItem ColSpanMd="12">
                             <Template Context="connectionFields">
@@ -87,6 +87,21 @@
                         </details>
                     }
                     <p class="hint" role="status">@active?.Status</p>
+                    @if (!connecting)
+                    {
+                        <details class="manual" @key="active?.Host.Address" open="@(active?.ShowNetworkHelp == true)">
+                            <summary>Connecting from a phone or another computer?</summary>
+                            <p>Connect both devices to the same private network or VPN. Use the computer’s name or LAN address with <strong>https://</strong> and its port. Localhost points to the device you are holding. A bind address such as 0.0.0.0 cannot identify your computer.</p>
+                            @if (active is { } saved && saved.Host.Address.StartsWith("https://", StringComparison.Ordinal))
+                            {
+                                <p><a href="@saved.Host.Address" target="_blank" rel="noopener noreferrer">Check @saved.Host.Address ↗</a></p>
+                            }
+                            <p>Open the host address on this device. If a certificate warning appears, stop there. A pairing request cannot reach the host until HTTPS works.</p>
+                            <p>On the host in 9.1.3, use <strong>Install → TLS certificate → Check addresses and trust file</strong>. If you need a new certificate, choose the private address, create the pair and review the endpoint before saving and restarting.</p>
+                            <p>Transfer only the public <strong>.cer</strong> through a trusted channel. Compare its SHA-256 fingerprint on the host and client before trusting it. A trusted root affects other apps. Keep the PFX, password and MFA on the host.</p>
+                            <p>On iPhone or iPad, install the verified profile and check <a href="https://support.apple.com/en-us/102390" target="_blank" rel="noopener noreferrer">Certificate Trust Settings ↗</a>. On managed devices, ask your administrator. Once the host opens without warnings, return here and choose <strong>Request pairing</strong>.</p>
+                        </details>
+                    }
                 </section>
                 <section class="pair-help">
                     <span class="overline">1-WIRE · SECURE PAIRING</span>
@@ -104,7 +119,7 @@
                     <ol>
                         <li><strong>Request pairing</strong><small>Use HTTPS on a phone. Localhost works only on the same computer. Keep this tab open.</small></li>
                         <li><strong>Allow device access if asked</strong><small>Check the site name in the browser prompt. If you trust it, choose Allow or Zulassen so the request can reach LocalGPT.</small></li>
-                        <li><strong>Compare all 12 characters</strong><small>Open 1-Wire Security on the host. Choose Review request and check both the website and the match code.</small></li>
+                        <li><strong>Compare all 12 characters</strong><small>Open 1-Wire Security → Browser pairing on the host. Choose Review request and check both the website and the match code.</small></li>
                         <li><strong>Approve in LocalGPT</strong><small>Choose the access you need. Enter MFA only in LocalGPT and select Approve browser. Your models will appear here.</small></li>
                     </ol>
                 </section>

@@ -198,8 +198,10 @@ public partial class App
         try
         {
             target.Busy = true;
+            target.ShowNetworkHelp = false;
             target.Status = "Waiting for " + target.Host.Name + "…";
             var result = await Devices.CallAsync<DeviceReply>("exchange", target.Host.Address, operation, body, code);
+            target.ShowNetworkHelp = result.ShowNetworkHelp;
             if (result.Expired || operation == "leave")
             {
                 await Devices.CallAsync<object?>("forget", target.Host.Address);
