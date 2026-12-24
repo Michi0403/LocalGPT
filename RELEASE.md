@@ -1,6 +1,12 @@
-# LocalGPT 9.1.5 · Hesitant Hedgehog
+# LocalGPT 9.1.6 · Wary Walrus
 
-**In development.** [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.1.5.md)
+**In development.** [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.1.6.md)
+
+Use a paired browser for voice prompts, Council work and file delivery with permissions chosen on the host.
+
+## LocalGPT 9.1.5 · Hesitant Hedgehog
+
+[Published release](https://github.com/Michi0403/LocalGPT/releases/tag/v9.1.5) · [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.1.5.md)
 
 Review a browser pairing request after switching apps or coming back the next day. Enter MFA on the host when you are ready.
 
