@@ -1,10 +1,14 @@
-# LocalGPT 9.1.3 · Irrelevant Zebra
+# LocalGPT 9.1.4 · Reluctant Redshank
 
-**In development.** [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.1.3.md)
+**In development.** [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.1.4.md)
 
-LocalGPT 9.1.3 moves browser pairing into the 1-Wire Security menu and adds private LAN certificate setup. Website 1.7.4 explains how to check the host's HTTPS address before requesting access. Test a new device and a second computer using the official client. Keep stable downloads in place until the installed build passes.
+Transfer a verified public LAN certificate from the LocalGPT host to a phone, tablet or second computer before pairing.
 
-Verify that both Debian launchers start LocalGPT and preserve execute permissions on the application and its helpers.
+## LocalGPT 9.1.3 · Irrelevant Zebra
+
+[Published release](https://github.com/Michi0403/LocalGPT/releases/tag/v9.1.3) · [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.1.3.md)
+
+LocalGPT 9.1.3 moves browser pairing into the 1-Wire Security menu and adds private LAN certificate setup. Both Debian packages now launch LocalGPT.
 
 ## LocalGPT 9.1.2 · Clueless Coati
 
