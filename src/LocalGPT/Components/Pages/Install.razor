@@ -999,18 +999,7 @@
                 {
                     <DxFormLayoutItem Caption='@T("Install.Lan.Public", "Public trust certificate · SHA-256")' ColSpanMd="12">
                         <Template Context="lanDownload">
-                            <code style="overflow-wrap:anywhere;user-select:all">@trust.Fingerprint</code>
-                            <p><a download="@($"LocalGPT-{trust.Fingerprint[..12]}.cer")" href="@($"data:application/x-x509-ca-cert;base64,{trust.DerBase64}")">@T("Install.Lan.Download", "Download public certificate (.cer)")</a></p>
-                            <p>@T("Install.Lan.Transfer", "Transfer only this .cer using AirDrop, USB or another trusted channel. Never send the PFX or password. Compare the SHA-256 fingerprint on the receiving device before trusting it. A trusted root affects other apps too.")</p>
-                            <details>
-                                <summary>@T("Install.Lan.Client", "How to trust the certificate on your device")</summary>
-                                <ul>
-                                    <li>@T("Install.Lan.Apple", "iPhone or iPad — install the received profile in Settings. Then open General → About → Certificate Trust Settings and enable full trust only for the verified LocalGPT root.")</li>
-                                    <li>@T("Install.Lan.Android", "Android — under Security, open Encryption and credentials → Install a certificate → CA certificate. Device and browser policies vary.")</li>
-                                    <li>@T("Install.Lan.Desktop", "Windows — import into Current User → Trusted Root Certification Authorities. macOS — use Keychain Access and the certificate’s SSL trust setting. Linux — use your distribution or browser’s trusted authorities.")</li>
-                                </ul>
-                                <p>@T("Install.Lan.Finish", "Open the saved HTTPS address on the receiving device. Resolve any warnings before requesting pairing. Remove the old trust entry after replacement.")</p>
-                            </details>
+                            <LanCertificateTransfer DerBase64="@trust.DerBase64" Fingerprint="@trust.Fingerprint" />
                             <a href="/onewire-security#browser-requests">@T("Install.Lan.Pair", "After restarting, open Browser pairing")</a>
                         </Template>
                     </DxFormLayoutItem>

@@ -123,7 +123,11 @@
                                                     <code>@endpoint.Origin</code>
                                                     @if (endpoint.Covered)
                                                     {
-                                                        <DxButton Text='@T("Show phone QR")' RenderStyle="ButtonRenderStyle.Secondary" Click="@(() => ShowAddress(endpoint))" />
+                                                        @if (publicTrust != null)
+                                                        {
+                                                            <DxButton Text='@T("Certificate QR")' RenderStyle="ButtonRenderStyle.Secondary" Click="@(() => ShowAddress(endpoint, true))" />
+                                                        }
+                                                        <DxButton Text='@T("Pairing QR")' RenderStyle="ButtonRenderStyle.Secondary" Click="@(() => ShowAddress(endpoint))" />
                                                     }
                                                     else
                                                     {
@@ -134,6 +138,10 @@
                                             @if (!endpoints.Any(endpoint => endpoint.Covered))
                                             {
                                                 <span>@T("Use a reachable name listed in the certificate or issue a certificate covering the current LAN address. Select it under Remote endpoint and restart LocalGPT.")</span>
+                                            }
+                                            @if (publicTrust == null && !Listener.SelfIssued && endpoints.Any(endpoint => endpoint.Covered))
+                                            {
+                                                <span>@T("No matching LocalGPT public certificate is available. If this device already trusts the host, use Pairing QR. Otherwise check the issuer under TLS certificate.")</span>
                                             }
                                             @if (Listener.SelfIssued)
                                             {
@@ -148,8 +156,21 @@
                                         </div>
                                         @if (phoneAddress.Length > 0)
                                         {
-                                            <span>@T("Scan to fill in the host address. You still need to request pairing.") <code>@phoneAddress</code></span>
-                                            <div id="companion-address-qr" class="browser-qr"></div>
+                                            @if (certificateQr)
+                                            {
+                                                <strong>@T("Scan on the receiving device to download the public certificate over Wi-Fi or VPN.")</strong>
+                                                <a href="@phoneAddress" target="_blank" rel="noopener noreferrer">@phoneAddress</a>
+                                                <span>@T("If you see a security warning, stop and send the file from this computer instead.")</span>
+                                            }
+                                            else
+                                            {
+                                                <span>@T("Scan to fill in the host address. You still need to request pairing.") <code>@phoneAddress</code></span>
+                                            }
+                                            <div id="companion-address-qr" class="browser-qr" @key="phoneAddress"></div>
+                                        }
+                                        @if (publicTrust is { } trust)
+                                        {
+                                            <LanCertificateTransfer Fingerprint="@trust.Fingerprint" DerBase64="@trust.DerBase64" />
                                         }
                                     </div>
                                 </Template>
@@ -244,6 +265,8 @@
     private IReadOnlyList<CompanionAddress> endpoints = [];
     private bool manual, hasInviteQr, renderAddress;
     private string phoneAddress = "";
+    private bool certificateQr;
+    private NetworkTrustFile? publicTrust;
     private CompanionPairing[] requests = [];
     private CompanionPairing? review;
     private string requestName = "", requestCode = "", requestStatus = "";
@@ -291,8 +314,10 @@
         try
         {
             phoneAddress = "";
-            renderAddress = false;
+            renderAddress = certificateQr = false;
+            publicTrust = null;
             endpoints = Certificates.GetCompanionAddresses(Listener);
+            if (endpoints.Any(endpoint => endpoint.Covered)) publicTrust = Certificates.ReadLanTrust(Listener);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -301,15 +326,18 @@
         }
     }
 
-    /// <summary>Prepare an address-only QR for the official website. No grant or invitation is included.</summary>
+    /// <summary>Prepare an address-only pairing QR or a separate public certificate download QR. No grant or invitation is included.</summary>
     /// <param name="endpoint">A matching private interface chosen by the operator.</param>
-    private void ShowAddress(CompanionAddress endpoint)
+    /// <param name="certificate">Select the direct public file instead of the website's pairing page.</param>
+    private void ShowAddress(CompanionAddress endpoint, bool certificate = false)
     {
         try
         {
             CheckAddresses();
             if (!endpoint.Covered || !endpoints.Contains(endpoint)) return;
-            phoneAddress = endpoint.Origin;
+            if (certificate && publicTrust is null) return;
+            certificateQr = certificate;
+            phoneAddress = certificate ? endpoint.Origin + LanCertificateDownload.Path : endpoint.Origin;
             renderAddress = true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -473,7 +501,8 @@
             {
                 renderAddress = false;
                 await JS.InvokeVoidAsync("localGptOneWireSecurity.renderQr", lifetime.Token, "companion-address-qr",
-                    ClientUrl + "#host=" + Uri.EscapeDataString(phoneAddress), T("Fill in this computer’s address"));
+                    certificateQr ? phoneAddress : ClientUrl + "#host=" + Uri.EscapeDataString(phoneAddress),
+                    certificateQr ? T("Download the public LAN certificate") : T("Fill in this computer’s address"));
             }
             if (qr.Length == 0) return;
             var value = qr;

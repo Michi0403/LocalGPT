@@ -1,0 +1,44 @@
+@inject LocalGPT.Services.Localization.ILocalGptLocalizationService Localization
+@inject ILogger<LanCertificateTransfer> Logger
+
+<section class="lan-transfer" @key="Fingerprint" aria-label='@T("Public certificate transfer")'>
+    <strong>@T("Send the public .cer to your phone or other computer")</strong>
+    <span>@T("If the receiving device already trusts this host, skip this step. Keep the PFX, password and MFA on this computer.")</span>
+    <div class="lan-actions">
+        <a download="@($"LocalGPT-{Fingerprint[..12]}.cer")" href="@($"data:{LanCertificateDownload.MediaType};base64,{DerBase64}")">@T("Download public certificate (.cer)")</a>
+        <DxButton CssClass="lan-share-file" Text='@T("Share .cer…")' RenderStyle="ButtonRenderStyle.Secondary" />
+    </div>
+    <span role="status" data-share-status
+          data-unavailable='@T("File sharing is unavailable here. Download the .cer and use your computer’s Share menu or USB.")'
+          data-cancelled='@T("Sharing cancelled.")'
+          data-finished='@T("Check the receiving device and compare the fingerprint before installing.")'></span>
+    <details>
+        <summary>@T("AirDrop, Quick Share, Bluetooth or USB")</summary>
+        <p>@T("On a Mac, download the file, then use Finder → Share → AirDrop. Turn on Wi-Fi and Bluetooth on both Apple devices and accept on the intended iPhone, iPad or Mac.")</p>
+        <p>@T("For Android or Windows, use Quick Share where available or connect by USB. For Bluetooth file transfer, pair compatible devices and select Receive a file first. On Windows, use Settings → Bluetooth & devices → Devices → Send or receive files via Bluetooth → Send files.")</p>
+    </details>
+    <span>@T("Public certificate fingerprint · SHA-256")</span>
+    <code dir="ltr">@Fingerprint</code>
+    <LanTrustInstructions Translate="T" />
+</section>
+
+@code {
+    /// <summary>Base64 encoding of the verified public issuer. No server key or password is accepted.</summary>
+    [Parameter, EditorRequired] public string DerBase64 { get; set; } = "";
+
+    /// <summary>Full uppercase SHA-256 computed over the same DER file on the original host.</summary>
+    [Parameter, EditorRequired] public string Fingerprint { get; set; } = "";
+
+    /// <summary>Localize a transfer control through the current host profile.</summary>
+    /// <param name="source">English fallback label.</param>
+    /// <returns>The translated label or fallback.</returns>
+    private string T(string source)
+    {
+        try { return Localization.GetText(source); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning("Certificate transfer translation unavailable ({Type}).", ex.GetType().Name);
+            return source;
+        }
+    }
+}

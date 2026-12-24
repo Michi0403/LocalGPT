@@ -39,7 +39,7 @@
                 <section class="pair-form">
                     <span class="overline">@(active == null ? "NEW COMPUTER" : "SAVED COMPUTER")</span>
                     <h2>@(active == null ? "Connect to LocalGPT" : active.Host.Name)</h2>
-                    <p>On the computer running LocalGPT 9.1.3, open <strong>1-Wire Security → Browser pairing</strong>. Scan its phone QR or enter the full HTTPS address below. For 9.1.2, check <strong>Install → Remote endpoint</strong>.</p>
+                    <p>On the computer running LocalGPT 9.1.3 or later, open <strong>1-Wire Security → Browser pairing</strong>. Scan its pairing QR or enter the full HTTPS address below. For 9.1.2, check <strong>Install → Remote endpoint</strong>.</p>
                     <DxFormLayout CssClass="connect-form">
                         <DxFormLayoutItem ColSpanMd="12">
                             <Template Context="connectionFields">
@@ -90,16 +90,15 @@
                     @if (!connecting)
                     {
                         <details class="manual" @key="active?.Host.Address" open="@(active?.ShowNetworkHelp == true)">
-                            <summary>Connecting from a phone or another computer?</summary>
+                            <summary>Connect another device · Get and check the certificate</summary>
                             <p>Connect both devices to the same private network or VPN. Use the computer’s name or LAN address with <strong>https://</strong> and its port. Localhost points to the device you are holding. A bind address such as 0.0.0.0 cannot identify your computer.</p>
                             @if (active is { } saved && saved.Host.Address.StartsWith("https://", StringComparison.Ordinal))
                             {
                                 <p><a href="@saved.Host.Address" target="_blank" rel="noopener noreferrer">Check @saved.Host.Address ↗</a></p>
                             }
-                            <p>Open the host address on this device. If a certificate warning appears, stop there. A pairing request cannot reach the host until HTTPS works.</p>
-                            <p>On the host in 9.1.3, use <strong>Install → TLS certificate → Check addresses and trust file</strong>. If you need a new certificate, choose the private address, create the pair and review the endpoint before saving and restarting.</p>
-                            <p>Transfer only the public <strong>.cer</strong> through a trusted channel. Compare its SHA-256 fingerprint on the host and client before trusting it. A trusted root affects other apps. Keep the PFX, password and MFA on the host.</p>
-                            <p>On iPhone or iPad, install the verified profile and check <a href="https://support.apple.com/en-us/102390" target="_blank" rel="noopener noreferrer">Certificate Trust Settings ↗</a>. On managed devices, ask your administrator. Once the host opens without warnings, return here and choose <strong>Request pairing</strong>.</p>
+                            <p>If the host opens without warnings, skip certificate setup. Otherwise open <strong>1-Wire Security → Browser pairing</strong> on the original computer. Use <strong>Install → TLS certificate → Check addresses and trust file</strong> on 9.1.3 or to set up a new certificate. Review the endpoint, save and restart after changing it.</p>
+                            <LanCertificateCheck Host="@(active?.Host.Address)" @key="active?.Host.Address" />
+                            <LanTrustInstructions />
                         </details>
                     }
                 </section>

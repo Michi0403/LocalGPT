@@ -1,0 +1,73 @@
+@using LocalGPT.BusinessObjects
+@inject DeviceService Devices
+@inject ILogger<LanCertificateCheck> Logger
+
+<section class="certificate-check" aria-label="Public certificate transfer">
+    <strong>Get the public .cer on this device</strong>
+    @if (Host is not null && Host.StartsWith("https://", StringComparison.Ordinal))
+    {
+        <a href="@(Host + LanCertificateDownload.Path)" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Download .cer from @Host ↗</a>
+        <small>Available on LocalGPT 9.1.4 or later with a matching LAN certificate. A warning or missing download? Stop here and transfer the file from the original computer.</small>
+    }
+    else
+    {
+        <small>Choose Save address only for an HTTPS host to see its download link, or scan Certificate QR on LocalGPT 9.1.4 or later.</small>
+    }
+    <p>On that computer, share or download the public .cer. Use AirDrop between Apple devices, Quick Share, supported Bluetooth file transfer or USB. Keep the PFX, password and MFA on the host.</p>
+    <label>Check a saved .cer on this device
+        <input type="file" accept=".cer,application/x-x509-ca-cert" @ref="file" @onchange="CheckAsync" />
+    </label>
+    <small>Only the SHA-256 fingerprint is calculated. The file stays in this tab. If Settings opened directly, inspect the certificate details there.</small>
+    <div role="status">
+        @if (fingerprint.Length > 0)
+        {
+            <strong>File SHA-256</strong>
+            <code dir="ltr">@fingerprint</code>
+            <label>Paste the fingerprint from LocalGPT to compare (optional)
+                <DxTextBox @bind-Text="expected" BindValueMode="BindValueMode.OnInput" MaxLength="128" NullText="64 hexadecimal digits" />
+            </label>
+            @if (!string.IsNullOrWhiteSpace(expected))
+            {
+                <strong>@(string.Equals(fingerprint, expected.Replace(":", "").Replace(" ", "").Trim(), StringComparison.OrdinalIgnoreCase)
+                    ? "The fingerprints match. Confirm that you trust this computer."
+                    : "No match. Do not install this file. Check the original computer and all 64 digits.")</strong>
+            }
+        }
+        else { @status }
+    </div>
+</section>
+
+@code {
+    /// <summary>Normalized saved origin. Never build a link from an unvalidated address field.</summary>
+    [Parameter] public string? Host { get; set; }
+    private ElementReference file;
+    private string fingerprint = "", expected = "", status = "";
+    private int selection;
+
+    /// <summary>Read the selected public file locally. Ignore stale results after a new selection.</summary>
+    /// <returns>Completion of the browser hash operation, without granting trust or sending the file.</returns>
+    private async Task CheckAsync()
+    {
+        var current = ++selection;
+        try
+        {
+            fingerprint = "";
+            status = "Checking the file on this device…";
+            var hash = await Devices.CallAsync<string>("certificateFingerprint", file, LanCertificateDownload.MaximumBytes);
+            if (current != selection) return;
+            if (hash.Length != 64 || !hash.All(Uri.IsHexDigit))
+            {
+                Logger.LogInformation("The selected file was ineligible for a public certificate check.");
+                status = "Choose a public .cer file up to 16 KiB.";
+                return;
+            }
+            status = "";
+            fingerprint = hash;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning("Local fingerprint check unavailable ({Type}).", ex.GetType().Name);
+            if (current == selection) status = "Could not read the file. Verify its SHA-256 in your device’s certificate details before trusting it.";
+        }
+    }
+}

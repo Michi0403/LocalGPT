@@ -112,6 +112,28 @@ foreach ($fragment in @('X509ChainTrustMode.CustomRootTrust', 'chain.ChainPolicy
 if ($a -match '\bissuer\.Export' -or $installText -notmatch 'trust\.DerBase64' -or $installText -notmatch 'trust\.Fingerprint') {
     throw 'TLSCONTRACT0074: The installer must offer only the verified public certificate and its fingerprint.'
 }
+$shared = [IO.File]::ReadAllText((Join-Path $RepositoryRoot 'src/Shared/BusinessObjects/LanCertificateDownload.cs'))
+$transfer = [IO.File]::ReadAllText((Join-Path $RepositoryRoot 'src/LocalGPT/Components/Shared/LanCertificateTransfer.razor'))
+$client = [IO.File]::ReadAllText((Join-Path $RepositoryRoot 'src/LocalGPT.Public.Client/LanCertificateCheck.razor'))
+foreach ($check in @(
+    @{ Text=$shared; Fragment='"/api/network/certificates/lan.cer"' },
+    @{ Text=$controllerText; Fragment='[HttpGet(LanCertificateDownload.Path)]' },
+    @{ Text=$controllerText; Fragment='!Request.IsHttps || HttpContext.Features.Get<ITlsHandshakeFeature>() is null' },
+    @{ Text=$controllerText; Fragment='certificates.ReadLanDownload(listener, connection.LocalIpAddress, connection.LocalPort, connection.RemoteIpAddress)' },
+    @{ Text=$controllerText; Fragment='File(Convert.FromBase64String(trust.DerBase64), LanCertificateDownload.MediaType' },
+    @{ Text=$a; Fragment='!IsPrivateAddress(peer) || !listener.IpNames.Contains(local)' },
+    @{ Text=$a; Fragment='entry.Covered && entry.Origin == origin' },
+    @{ Text=$pairing; Fragment='endpoint.Origin + LanCertificateDownload.Path' },
+    @{ Text=$pairing; Fragment='<LanCertificateTransfer ' },
+    @{ Text=$installText; Fragment='<LanCertificateTransfer ' },
+    @{ Text=$transfer; Fragment='data:{LanCertificateDownload.MediaType};base64,{DerBase64}' },
+    @{ Text=$client; Fragment='Host + LanCertificateDownload.Path' },
+    @{ Text=$client; Fragment='"certificateFingerprint", file, LanCertificateDownload.MaximumBytes' }
+)) {
+    $count = [regex]::Matches($check.Text, [regex]::Escape($check.Fragment)).Count
+    if ($count -ne 1) { throw "TLSCONTRACT0075: Expected exactly one '$($check.Fragment)', found $count." }
+}
+Write-Host 'TLSCONTRACT0075: verified the private TLS download, separate QR and client fingerprint wiring.'
 foreach ($rule in $expected) {
     if (-not $rule.Text.Contains([string]$rule.Fragment)) { throw "$($rule.Name): $($rule.Reason)" }
 }

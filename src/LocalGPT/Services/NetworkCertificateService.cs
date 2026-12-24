@@ -22,8 +22,7 @@ public sealed class NetworkCertificateService(ILogger<NetworkCertificateService>
                 .Where(adapter => adapter.OperationalStatus == OperationalStatus.Up && adapter.NetworkInterfaceType != NetworkInterfaceType.Loopback)
                 .SelectMany(adapter => adapter.GetIPProperties().UnicastAddresses)
                 .Select(entry => entry.Address)
-                .Where(ip => ip.GetAddressBytes() is [10, _, _, _] or [172, >= 16 and <= 31, _, _]
-                    or [192, 168, _, _] or [100, >= 64 and <= 127, _, _] || ip.IsIPv6UniqueLocal)
+                .Where(IsPrivateAddress)
                 .Distinct()
                 .OrderBy(ip => ip.AddressFamily)
                 .ThenBy(ip => ip.ToString(), StringComparer.Ordinal).Select(ip => ip.ToString()).ToArray();
@@ -95,6 +94,43 @@ public sealed class NetworkCertificateService(ILogger<NetworkCertificateService>
         }
     }
 
+    /// <summary>Apply the same private address ranges to selectable interfaces and certificate recipients.</summary>
+    /// <param name="ip">An IPv4 or native IPv6 address.</param>
+    /// <returns>True for private IPv4, shared address space and unique local IPv6 addresses.</returns>
+    private bool IsPrivateAddress(IPAddress ip)
+    {
+        try
+        {
+            return ip.GetAddressBytes() is [10, _, _, _] or [172, >= 16 and <= 31, _, _]
+                or [192, 168, _, _] or [100, >= 64 and <= 127, _, _] || ip.IsIPv6UniqueLocal;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("Cannot classify a LAN address ({Type}).", ex.GetType().Name);
+            return false;
+        }
+    }
+
+    /// <inheritdoc />
+    public NetworkTrustFile? ReadLanDownload(CompanionListener listener, IPAddress? local, int port, IPAddress? peer)
+    {
+        try
+        {
+            if (local is null || peer is null || port != listener.Port || !listener.Tls || listener.SelfIssued) return null;
+            if (local.IsIPv4MappedToIPv6) local = local.MapToIPv4();
+            if (peer.IsIPv4MappedToIPv6) peer = peer.MapToIPv4();
+            if (!IsPrivateAddress(peer) || !listener.IpNames.Contains(local)) return null;
+            var origin = new UriBuilder(Uri.UriSchemeHttps, local.ToString(), port).Uri.GetLeftPart(UriPartial.Authority);
+            return GetCompanionAddresses(listener).Any(entry => entry.Covered && entry.Origin == origin)
+                ? ReadLanTrust(listener) : null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("Public certificate download unavailable ({Type}).", ex.GetType().Name);
+            return null;
+        }
+    }
+
     /// <inheritdoc />
     public NetworkTrustFile? ReadLanTrust(CompanionListener listener)
     {
@@ -103,7 +139,7 @@ public sealed class NetworkCertificateService(ILogger<NetworkCertificateService>
             if (!listener.Tls || listener.SelfIssued || listener.ServerDer is null) return null;
             using var server = X509CertificateLoader.LoadCertificate(listener.ServerDer);
             var file = new FileInfo(TrustPath(server));
-            if (!file.Exists || file.LinkTarget != null || file.Length is < 1 or > 16384) return null;
+            if (!file.Exists || file.LinkTarget != null || file.Length is < 1 or > LanCertificateDownload.MaximumBytes) return null;
             using var issuer = X509CertificateLoader.LoadCertificateFromFile(file.FullName);
             return VerifyLanTrust(server, issuer);
         }

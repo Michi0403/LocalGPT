@@ -1,0 +1,42 @@
+@inject ILogger<LanTrustInstructions> Logger
+
+<div class="lan-trust-steps">
+    <strong>@T("Install on the receiving device")</strong>
+    <p>@T("Compare all 64 SHA-256 digits with LocalGPT on the original computer first. A trusted root can affect other apps. If the file differs or your device blocks installation, stop and ask your administrator.")</p>
+    <details>
+        <summary>@T("iPhone or iPad")</summary>
+        <p>@T("Accept AirDrop from your Mac or open the certificate in Safari. If asked, allow the profile download. In Settings, tap Profile Downloaded, check the certificate details and tap Install within eight minutes. Enter your device passcode only in Settings.")</p>
+        <p>@T("Go to Settings → General → About → Certificate Trust Settings. Enable full trust only for the LocalGPT LAN root you verified.") <a href="https://support.apple.com/en-us/102390" target="_blank" rel="noopener noreferrer">@T("Apple trust settings ↗")</a></p>
+    </details>
+    <details>
+        <summary>@T("Android")</summary>
+        <p>@T("Save the .cer to Files. In Settings, search for Install a certificate or go to Security & privacy → More security settings → Encryption & credentials. Choose Install a certificate → CA certificate. Confirm with your device lock and select the file. Menu names vary and some apps ignore user-installed roots.")</p>
+    </details>
+    <details>
+        <summary>@T("Windows")</summary>
+        <p>@T("Double-click the verified .cer → Install Certificate → Current User. Select Place all certificates in the following store → Browse → Trusted Root Certification Authorities. Choose Next → Finish and confirm only the expected root.")</p>
+    </details>
+    <details>
+        <summary>@T("macOS or Linux")</summary>
+        <p>@T("On a Mac, import the .cer into your login keychain in Keychain Access. Open that certificate, expand Trust and set Secure Sockets Layer (SSL) to Always Trust. On Linux, import the verified .cer into your browser’s Authorities store or use your distribution’s CA installer.")</p>
+    </details>
+    <p>@T("Reopen the host’s exact HTTPS address on this device. Once it opens without warnings, request pairing in My LocalGPTs. Enter 1-Wire MFA only on the host. Remove old trust entries after replacement.")</p>
+</div>
+
+@code {
+    /// <summary>Optional LocalGPT translator. The standalone website uses its English labels offline.</summary>
+    [Parameter] public Func<string, string>? Translate { get; set; }
+
+    /// <summary>Render the installation steps with the caller’s language when available.</summary>
+    /// <param name="source">English instructions shared by the desktop and browser.</param>
+    /// <returns>Translated instructions or the built-in text.</returns>
+    private string T(string source)
+    {
+        try { return Translate?.Invoke(source) ?? source; }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning("Certificate instructions translation unavailable ({Type}).", ex.GetType().Name);
+            return source;
+        }
+    }
+}

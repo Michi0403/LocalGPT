@@ -2,6 +2,7 @@ using LocalGPT.BusinessObjects;
 using LocalGPT.Interfaces;
 using LocalGPT.Security;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Connections.Features;
 
 namespace LocalGPT.Controller;
 
@@ -12,6 +13,31 @@ namespace LocalGPT.Controller;
 [Route("api/network/certificates")]
 public sealed class NetworkCertificateController(INetworkCertificateService certificates, ILogger<NetworkCertificateController> logger) : ControllerBase
 {
+    /// <summary>Deliver only the public issuer of an active LAN server before browser pairing.</summary>
+    /// <param name="listener">Server-owned identity captured at startup.</param>
+    /// <returns>A DER attachment, or 404 when a private TLS connection or verified issuer is unavailable.</returns>
+    [HttpGet(LanCertificateDownload.Path)]
+    public IActionResult DownloadLanCertificate([FromServices] CompanionListener listener)
+    {
+        try
+        {
+            Response.Headers.CacheControl = "no-store";
+            Response.Headers["X-Content-Type-Options"] = "nosniff";
+            // Forwarded scheme headers alone cannot establish that Kestrel negotiated TLS.
+            if (!Request.IsHttps || HttpContext.Features.Get<ITlsHandshakeFeature>() is null) return NotFound();
+            var connection = HttpContext.Connection;
+            var trust = certificates.ReadLanDownload(listener, connection.LocalIpAddress, connection.LocalPort, connection.RemoteIpAddress);
+            if (trust is null) return NotFound();
+            return File(Convert.FromBase64String(trust.DerBase64), LanCertificateDownload.MediaType,
+                $"LocalGPT-{trust.Fingerprint[..12]}.cer");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError("Public LAN certificate unavailable ({Type}).", ex.GetType().Name);
+            return NotFound();
+        }
+    }
+
     /// <summary>Retrieves safe defaults for the local certificate editor; access is approval-gated because paths reveal host details.</summary>
     /// <returns>Default certificate request model.</returns>
     [HttpGet("defaults")]

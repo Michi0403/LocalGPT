@@ -11,7 +11,9 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" />
     <PackageReference Include="DevExpress.Blazor" Version="26.2.3" />
+    <Content Include="../LocalGPT/Components/Shared/LanTrustInstructions.razor" Link="LanTrustInstructions.razor" />
     <Content Include="../Shared/Learning/PeanutSetup.razor;../Shared/Learning/PeanutFigure.razor" Link="%(Filename)%(Extension)" />
+    <Compile Include="../Shared/BusinessObjects/LanCertificateDownload.cs" Link="LanCertificateDownload.cs" />
     <Compile Include="../Shared/Learning/BrowserHelperModelCatalog.cs" Link="BrowserHelperModelCatalog.cs" />
     <Content Include="../LocalGPT/wwwroot/js/localgpt-microphone.js" Link="wwwroot/microphone.js" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../LocalGPT/wwwroot/android-chrome-192x192.png;../LocalGPT/wwwroot/android-chrome-512x512.png" Link="wwwroot/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />

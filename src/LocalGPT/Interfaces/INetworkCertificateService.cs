@@ -1,4 +1,5 @@
 using LocalGPT.BusinessObjects;
+using System.Net;
 
 namespace LocalGPT.Interfaces;
 
@@ -20,6 +21,14 @@ public interface INetworkCertificateService
     /// <param name="listener">The active HTTPS listener's public startup information.</param>
     /// <returns>A verified public trust file, or null for a different certificate or a missing file.</returns>
     NetworkTrustFile? ReadLanTrust(CompanionListener listener);
+
+    /// <summary>Resolve the running listener's public issuer for a direct, private HTTPS connection.</summary>
+    /// <param name="listener">Startup identity, independent of draft settings.</param>
+    /// <param name="local">Address on which the request arrived.</param>
+    /// <param name="port">Actual local port of the accepted connection.</param>
+    /// <param name="peer">Client address on the LAN or VPN.</param>
+    /// <returns>Verified public certificate or null when the interface, peer or issuer is ineligible.</returns>
+    NetworkTrustFile? ReadLanDownload(CompanionListener listener, IPAddress? local, int port, IPAddress? peer);
 
     /// <summary>Compare this host's active private interfaces to the HTTPS certificate checked at startup.</summary>
     /// <param name="listener">The current process's listener, independent of pending configuration changes.</param>

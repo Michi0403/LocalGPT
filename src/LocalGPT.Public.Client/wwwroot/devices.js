@@ -152,6 +152,19 @@ function attach(address,file,max) {
     media.set(address,{file,url});
     return file.name;
 }
+// Inspect the chosen public file in this tab only. No host session, storage or network operation.
+export async function certificateFingerprint(input, maximumBytes) {
+    try {
+        const file = input.files?.[0];
+        if (!file || !/\.cer$/i.test(file.name) || file.size < 1 || file.size > maximumBytes) return "";
+        const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+        if (input.files?.[0] !== file) return "";
+        return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+    } catch {
+        throw new Error("Local certificate fingerprint unavailable.");
+    }
+}
+
 export function choose(address,input,max) {
     try {return attach(address,input.files[0],max);}
     finally {input.value='';}

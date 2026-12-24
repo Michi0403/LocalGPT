@@ -138,3 +138,10 @@ header .tools button{font-size:1.1rem}
     header{flex-wrap:wrap}header nav{order:3;width:100%;justify-content:center}
     .desk .connect-form input,.desk input,.desk select,.desk textarea{font-size:16px!important}
 }
+
+.desk .certificate-check{display:grid;grid-template-columns:minmax(0,1fr);gap:.65rem;min-width:0;padding:1rem;border-radius:1rem;border:1px solid var(--line);background:var(--panel)}
+.desk .certificate-check input{width:100%;min-width:0}
+.desk .certificate-check code{display:block;user-select:all;overflow-wrap:anywhere;white-space:normal;margin:.5rem 0;color:inherit}
+.desk .certificate-check [role=status]:empty{display:none}
+.desk .lan-trust-steps details{padding-block:.4rem}
+.desk .lan-trust-steps p{margin-block:.45rem}

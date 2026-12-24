@@ -1422,6 +1422,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\Shared\BusinessObjects\LanCertificateDownload.cs" Link="BusinessObjects\LanCertificateDownload.cs" />
     <Compile Include="..\Shared\BusinessObjects\ConsoleProductIdentity.cs" Link="BusinessObjects\ConsoleProductIdentity.cs" />
     <Compile Include="..\Shared\Extensions\StringExtensions.cs" Link="Extensions\ProjectConsoleIdentityStringExtensions.cs" />
     <Compile Include="..\Shared\Extensions\ConsoleProductIdentityExtensions.cs" Link="Extensions\ConsoleProductIdentityExtensions.cs" />
