@@ -1,6 +1,12 @@
-# LocalGPT 9.1.6 · Wary Walrus
+# LocalGPT 9.1.7 · Tentative Tapir
 
-**In development.** [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.1.6.md)
+**In development.** [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.1.7.md)
+
+Keep the same HTTPS name for a paired computer when its private IP address changes.
+
+## LocalGPT 9.1.6 · Wary Walrus
+
+[Published release](https://github.com/Michi0403/LocalGPT/releases/tag/v9.1.6) · [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.1.6.md)
 
 Use a paired browser for voice prompts, Council work and file delivery with permissions chosen on the host.
 
