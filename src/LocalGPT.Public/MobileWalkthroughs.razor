@@ -1,10 +1,10 @@
 @* Static, accessible instructions stay available when video playback is unavailable. *@
 <section class="mobile-lessons" id="mobile-client" aria-labelledby="mobile-heading">
     <span class="kicker">My LocalGPTs · LocalGPT 9.1.7</span>
-    <h2 id="mobile-heading">Use your computer’s models from your phone</h2>
+    <h2 id="mobile-heading">My LocalGPTs in six short videos</h2>
     <p>Start LocalGPT on your computer. Connect both devices to the same private network or VPN.
         Open the client in a separate tab and keep it open as you follow the steps.
-        The silent clips show the official client in a phone-sized WebKit window.</p>
+        We recorded the official client in a phone-sized WebKit window. Each silent video has a written guide and a download link.</p>
     <nav class="actions" aria-label="Phone tutorials">
         <a class="primary" href="/companion/" target="_blank" rel="noopener noreferrer">Open My LocalGPTs ↗</a>
         @foreach (var lesson in Lessons)
@@ -72,34 +72,36 @@
             "Tap Request pairing. Allow local network access for the official site if prompted. On the host, open Review request and compare the site and all 12 characters. Choose only the permissions you need, enter MFA on the host and select Approve browser.",
             "Need time? Choose Check later and Resume pairing in the same tab. Pending requests last up to 48 hours while the host stays open. If the tab was lost, decline the old request and pair again."
         ]),
-        new("client-voice", "Voice", "Speak without typing", "Grant media access and install a speech recognition model on the host. Refresh after installing it.", 0,
+        new("client-voice", "Voice", "Speak without typing", "A WAV is the entire prompt. Qwen3 4B suggested “Garden Bird Watch” after transcription.", 25,
         [
-            "Under Chat, choose one local model for a text answer. A Council can also use a transcribed voice request.",
+            "Allow media when pairing. Install a speech model on the computer, refresh, then choose one local model in Chat for a text answer. A Council can also use a transcribed voice request.",
             "Tap Record voice, allow the microphone, watch the level and elapsed time, then tap Stop recording. You can also attach an existing WAV with Photo, video or WAV.",
-            "Play it back. Turn on Use my voice as the prompt. Leave Message blank or type extra instructions. Try asking for a short title for field notes about garden birds.",
+            "Play it back. Turn on Use my voice as the prompt. Leave Message blank or type extra instructions. Try “Suggest a short title for my field notes about garden birds. Reply with just the title.”",
             "Send once. Check the transcript and reply. If the voice option is missing, check the host’s speech model. Saving audio alone does not run the spoken instruction.",
             "For a photo choose a vision model in single-model chat. Videos are saved for review. Respect the size limit shown by this host."
         ]),
-        new("client-files", "Files", "Ask a Council for Excel", "Enable Councils and downloads over HTTPS. Connect PublisherStudio for documents that need it.", 0,
+        new("client-files", "Files", "Ask a Council for Excel", "See how to recover from an offline warning and review a failed Auto Council run. The clip ends at the Spreadsheet Team draft.", 50,
         [
-            "Choose Auto Council to let LocalGPT select a team, or choose a preset and check its installed Participants. One local model gives text replies.",
+            "Pair with Councils and downloads enabled over HTTPS. Open a blank publication and connect PublisherStudio to LocalGPT through 1-Wire.",
+            "Auto Council picks a team. To choose it yourself, select Spreadsheet Team under Send to. Expand Participants and tick an installed model if the count is zero.",
             "Under Deliver a file, choose Excel, PDF, Word or CSV. For another format, describe the output and select Require a file with the answer.",
             "Try “Create a bird-count workbook with columns Species and Count. Enter Robin 3 and Finch 5. Add a total.” Review any suggested format and prompt, then choose Start Council once.",
-            "Check Approvals & team on the host and review any PublisherStudio request. If the client reports PublisherStudio is unavailable, open it and reconnect the publication.",
+            "If the client says PublisherStudio is offline, check the 1-Wire connection even when both apps are open. Check results before trying again. Review requests on the host and in PublisherStudio.",
+            "If you see Check answer, read the run details on the host. A request for source code instead of a workbook means the wrong workflow ran. Check for pending orders before starting a new request.",
             "Tap Check results in the same paired tab, including after a late render. For a verified file up to 16 MiB, tap Get and then Save. Open the workbook and check the total is 8. Larger or unverified files stay on the host."
         ]),
-        new("client-calendar", "Calendar", "Plan a meeting", "Grant calendar access. Each proposal still needs its own host approval.", 0,
+        new("client-calendar", "Calendar", "Plan a meeting", "Draft a weekly bird count. The video stops before requesting approval or scheduling a meeting.", 20,
         [
-            "Open Calendar. Enter a title and choose one model with tools off, or a team and its participants.",
+            "Allow calendar access when pairing. Open Calendar. Enter “Weekly bird count” and choose one model with tools off, or a team and its participants.",
             "Choose the first start in device time. Repeats use a fixed UTC time. Describe the result you want in Meeting instructions.",
-            "To check for specific wording, include it in the instructions and Required answer text. This checks for a phrase only.",
+            "Try “Compare Robin 3 with Finch 5. Give the total and one observation. Include ‘Bird count’.” Enter “Bird count” as Required answer text. This checks only for the phrase.",
             "Choose Request approval. Review the exact proposal under Approvals & team on the host. Return to this tab and choose Check approval and schedule.",
             "Use Check results for this connection’s activities. Missed starts are skipped. Check the host before resubmitting if a response was interrupted."
         ]),
-        new("client-tools", "Taco Gent", "Review a tool request", "Grant tool access over HTTPS. The host decides which tools are available.", 0,
+        new("client-tools", "Taco Gent", "Review a tool request", "Find the spreadsheet inspector and review what it needs. This example stops before running a tool.", 30,
         [
-            "Open Taco Gent tools. Choose Load available tools, then search by name or purpose.",
-            "Select a tool and read its purpose and Inputs. Enter the arguments yourself, or choose a local model and describe the job.",
+            "Allow tools when pairing over HTTPS. Open Taco Gent tools. Choose Load available tools, then search for “spreadsheet”.",
+            "Choose publisher.spreadsheet.inspect if available. Expand Inputs and check the required session ID. Enter the arguments yourself, or choose a local model and describe the job.",
             "Choose Draft inputs only to prepare arguments. Review the JSON, especially destinations and file names.",
             "Use Request selected tool only when ready. Some tools run immediately. If approval is required, review it under Approvals & team on the host."
         ]),
@@ -107,7 +109,7 @@
         [
             "Open Ask Peanut for installation tips, model bundles or prompt help. The setup guide works without a downloaded model.",
             "Under Setup council, load a compatible browser model or open a GGUF. Select the members you want to help with the draft.",
-            "Describe your goal and choose Draft a Council prompt. Review the suggestion in chat.",
+            "Try “Help me specify a one-sheet bird count with a total.” Choose Draft a Council prompt. Review the suggestion in chat.",
             "Use the draft in the intended connected chat. Edit the text and check the selected computer and team. Send it yourself when ready."
         ])
     ];
