@@ -667,8 +667,18 @@
                     <DxCheckBox @bind-Checked="NetworkModel.Enabled">Listen on a second network endpoint</DxCheckBox>
                 </DxFormLayoutItem>
                 <DxFormLayoutItem Caption="Bind address">
-                    <DxTextBox @bind-Text="NetworkModel.Address" />
-                    <p class="field-help">Use 0.0.0.0 for all IPv4 interfaces, :: for all IPv6 interfaces, or one concrete local interface IP.</p>
+                    <DxTextBox @bind-Text="NetworkModel.Address" Enabled="@(NetworkModel.LanName == null)" />
+                    @if (NetworkModel.LanName is { } binding)
+                    {
+                        <div class="field-help">
+                            <strong>@binding.Name</strong> · @T("Install.Lan.Follow", "Follow address changes on the selected adapter and subnet. Pair using the name.")
+                            <DxButton Text='@T("Install.Lan.Fixed", "Use fixed address")' Click="UseFixedLanAddress" Enabled="@(!IsSaving && !IsCertificateBusy)" RenderStyle="ButtonRenderStyle.Secondary" />
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="field-help">Use 0.0.0.0 for all IPv4 interfaces, :: for all IPv6 interfaces, or one concrete local interface IP.</p>
+                    }
                 </DxFormLayoutItem>
                 <DxFormLayoutItem Caption="Port">
                     <DxSpinEdit @bind-Value="NetworkModel.Port" Min="0" Max="65535" />
@@ -966,7 +976,7 @@
                         @if (new Uri(Nav.Uri).IsLoopback)
                         {
                             <p>@T("Install.Lan.Explain", "Choose this computer’s private address. LocalGPT creates a new password-protected server certificate and a public trust file for one year. The issuer key is discarded. Existing certificates and system trust stay unchanged.")</p>
-                            <p>@T("Install.Lan.Scope", "Only use this on a trusted network. Saving enables the LocalGPT web interface on the chosen address. Restrict access with your firewall. If the IP changes, repeat setup or use a stable DNS name and your own PFX below.")</p>
+                            <p>@T("Install.Lan.NetworkScope", "Use a trusted network and restrict access with your firewall. Keep a fixed or reserved IP, or add a stable name to follow DHCP changes on this adapter and subnet.")</p>
                             <DxButton Text='@T("Install.Lan.Check", "Check addresses and trust file")' Enabled="@(!IsCertificateBusy && !IsSaving)" Click="CheckLanSetup" />
                         }
                         else
@@ -980,7 +990,23 @@
                     <DxFormLayoutItem Caption='@T("Install.Lan.Address", "Host address")' ColSpanMd="5">
                         <DxComboBox Data="@lanAddresses" TData="string" TValue="string" @bind-Value="lanAddress" Enabled="@(!IsCertificateBusy && !lanConsent)" />
                     </DxFormLayoutItem>
-                    <DxFormLayoutItem ColSpanMd="7">
+                    <DxFormLayoutItem Caption='@T("Install.Lan.Name", "Stable DNS name (optional)")' ColSpanMd="7">
+                        <DxTextBox @bind-Text="lanName" NullText="studio.local" Enabled="@(!IsCertificateBusy && !lanConsent)" />
+                    </DxFormLayoutItem>
+                    <DxFormLayoutItem ColSpanMd="12">
+                        <Template Context="lanNameHelp">
+                            <p class="field-help">@T("Install.Lan.NameHelp", "Use an existing Bonjour (.local), router or VPN name both devices can resolve. LocalGPT verifies the name and includes it with the IP. Use the name QR for pairing. Leave blank for IP only.")</p>
+                            @if (OperatingSystem.IsMacOS())
+                            {
+                                <p class="field-help">@T("Install.Lan.MacName", "On the Mac, copy the local hostname from System Settings → General → Sharing. Include .local and leave out the port.")</p>
+                            }
+                            @if (PhoneListener.DnsNames.Count > 0)
+                            {
+                                <DxButton Text='@T("Install.Lan.UseName", "Use name with current certificate")' Click="UseLanNameAsync" Enabled="@(!IsSaving && !IsCertificateBusy && !lanConsent && lanAddress != null && !string.IsNullOrWhiteSpace(lanName))" RenderStyle="ButtonRenderStyle.Secondary" />
+                            }
+                        </Template>
+                    </DxFormLayoutItem>
+                    <DxFormLayoutItem ColSpanMd="12">
                         <DxCheckBox @bind-Checked="lanConsent" Enabled="@(lanAddress != null && !IsCertificateBusy)">@T("Install.Lan.Consent", "Create a new certificate pair and stage this network endpoint for review.")</DxCheckBox>
                     </DxFormLayoutItem>
                     <DxFormLayoutItem ColSpanMd="12">

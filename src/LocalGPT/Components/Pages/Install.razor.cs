@@ -476,6 +476,7 @@ namespace LocalGPT.Components.Pages
             {
                 Enabled = savedEndpoint.Enabled,
                 Address = savedEndpoint.Address,
+                LanName = savedEndpoint.LanName,
                 Port = savedEndpoint.Port,
                 CertificatePath = savedEndpoint.CertificatePath,
                 CertificatePassword = savedEndpoint.CertificatePassword

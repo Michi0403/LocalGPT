@@ -12,11 +12,23 @@ public sealed record CompanionListener(string BindAddress, int Port, bool Tls, D
 {
     /// <summary>Public server DER used to authenticate the associated trust file after restart.</summary>
     internal byte[]? ServerDer { get; init; }
+
+    /// <summary>Exact DNS identities from the validated server certificate.</summary>
+    internal IReadOnlyList<string> DnsNames { get; init; } = [];
+
+    /// <summary>Optional approved DNS identity and interface scope.</summary>
+    internal LanNameBinding? LanName { get; init; }
+
+    /// <summary>True when the LAN worker manages this concrete TLS listener independently of loopback.</summary>
+    internal bool Managed { get; init; }
+
+    /// <summary>Confirmed Kestrel binding, cleared during reconfiguration or while disconnected.</summary>
+    internal volatile System.Net.IPAddress? ActiveAddress;
 }
 
 /// <summary>A private address on this computer, checked against its HTTPS listener at display time.</summary>
 /// <param name="Origin">HTTPS address including the port when required.</param>
-/// <param name="Covered">An exact IP match, independent of the phone's certificate trust and network access.</param>
+/// <param name="Covered">An exact IP or DNS match, independent of the phone's certificate trust and network access.</param>
 public sealed record CompanionAddress(string Origin, bool Covered);
 
 /// <summary>Versioned mobile command. Identifiers are meaningful only within one approved session.</summary>

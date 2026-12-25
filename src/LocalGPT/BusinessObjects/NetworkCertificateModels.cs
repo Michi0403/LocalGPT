@@ -76,6 +76,9 @@ public sealed class NetworkCertificateCreateRequest : IValidatableObject
     /// <summary>Selected by the local LAN setup only. Never accepted as an HTTP request option.</summary>
     internal bool IssueForLan { get; set; }
 
+    /// <summary>Locally verified network scope. HTTP certificate requests cannot set this value.</summary>
+    internal LanNameBinding? LanName { get; set; }
+
     /// <summary>
     /// Gets or sets the common name value that forms part of the network certificate create state consumed or produced by the surrounding workflow.
     /// </summary>

@@ -24,9 +24,9 @@ public sealed class NetworkCertificateController(INetworkCertificateService cert
             Response.Headers.CacheControl = "no-store";
             Response.Headers["X-Content-Type-Options"] = "nosniff";
             // Forwarded scheme headers alone cannot establish that Kestrel negotiated TLS.
-            if (!Request.IsHttps || HttpContext.Features.Get<ITlsHandshakeFeature>() is null) return NotFound();
+            if (!Request.IsHttps || HttpContext.Features.Get<ITlsHandshakeFeature>() is not { } handshake) return NotFound();
             var connection = HttpContext.Connection;
-            var trust = certificates.ReadLanDownload(listener, connection.LocalIpAddress, connection.LocalPort, connection.RemoteIpAddress);
+            var trust = certificates.ReadLanDownload(listener, connection.LocalIpAddress, connection.LocalPort, connection.RemoteIpAddress, handshake.HostName);
             if (trust is null) return NotFound();
             return File(Convert.FromBase64String(trust.DerBase64), LanCertificateDownload.MediaType,
                 $"LocalGPT-{trust.Fingerprint[..12]}.cer");

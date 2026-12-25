@@ -1095,6 +1095,7 @@ namespace LocalGPT.Components.Pages
         {
             Enabled = NetworkModel.Enabled,
             Address = string.IsNullOrWhiteSpace(NetworkModel.Address) ? "0.0.0.0" : NetworkModel.Address.Trim(),
+            LanName = NetworkModel.LanName,
             Port = NetworkModel.Port,
             CertificatePath = NetworkModel.CertificatePath?.Trim() ?? string.Empty,
             CertificatePassword = NetworkModel.CertificatePassword ?? string.Empty
@@ -1112,6 +1113,7 @@ namespace LocalGPT.Components.Pages
 
     private IReadOnlyList<string> lanAddresses = [];
     private string? lanAddress;
+    private string lanName = "";
     private bool lanConsent;
     private string lanStatus = "";
     private NetworkTrustFile? lanTrust;
@@ -1124,6 +1126,7 @@ namespace LocalGPT.Components.Pages
             if (IsCertificateBusy || !new Uri(Nav.Uri).IsLoopback) return;
             lanConsent = false;
             lanAddresses = NetworkCertificates.GetLanAddresses();
+            lanName = NetworkModel.LanName?.Name ?? "";
             lanAddress = lanAddresses.Contains(NetworkModel.Address) ? NetworkModel.Address
                 : lanAddresses.Count == 1 ? lanAddresses[0] : null;
             lanTrust ??= NetworkCertificates.ReadLanTrust(PhoneListener);
@@ -1133,6 +1136,58 @@ namespace LocalGPT.Components.Pages
         {
             Logger.LogWarning("LAN setup could not inspect local interfaces ({Type}).", ex.GetType().Name);
             lanStatus = T("Install.Lan.CheckFailed", "Check network settings and try again.");
+        }
+    }
+
+    /// <summary>Stage a DNS identity already covered by the active PFX without issuing a new certificate.</summary>
+    /// <returns>Completion of the private address check and unsaved draft update.</returns>
+    private async Task UseLanNameAsync()
+    {
+        try
+        {
+            if (IsCertificateBusy || IsSaving || lanAddress is not { } address || !new Uri(Nav.Uri).IsLoopback) return;
+            IsCertificateBusy = true;
+            lanConsent = false;
+            var binding = await NetworkCertificates.CheckLanNameAsync(address, lanName);
+            if (!PhoneListener.DnsNames.Contains(binding.Name, StringComparer.OrdinalIgnoreCase) ||
+                string.IsNullOrWhiteSpace(NetworkModel.CertificatePath) ||
+                NetworkModel.CertificatePath != Opts.CurrentValue.LocalGPT?.RemoteEndpoint?.CertificatePath)
+            {
+                lanStatus = T("Install.Lan.MissingName", "The active certificate must list that exact DNS name. Keep the existing address or create a certificate for this name.");
+                return;
+            }
+            NetworkModel.Address = address;
+            NetworkModel.LanName = binding;
+            lanStatus = T("Install.Lan.Reuse", "Name verified. Review the remote endpoint, save and restart to follow this name with the current certificate.");
+        }
+        catch (ArgumentException)
+        {
+            Logger.LogWarning("The selected stable name did not match the private interface.");
+            lanStatus = T("Install.Lan.NoMatch", "Use a name that resolves to the selected private address on this computer.");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogError("Could not stage a stable LAN name ({Type}).", ex.GetType().Name);
+            lanStatus = T("Install.Lan.Unavailable", "Could not check this name. Reconnect and check the address again.");
+        }
+        finally { IsCertificateBusy = false; }
+    }
+
+    /// <summary>Release the DNS binding in the draft while retaining the original IP address and certificate.</summary>
+    private void UseFixedLanAddress()
+    {
+        try
+        {
+            if (!new Uri(Nav.Uri).IsLoopback || IsSaving || IsCertificateBusy) return;
+            NetworkModel.LanName = null;
+            lanName = "";
+            lanConsent = false;
+            lanStatus = T("Install.Lan.FixedDraft", "Fixed address selected. Review the address and certificate before saving.");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogError("Could not clear the staged LAN name ({Type}).", ex.GetType().Name);
+            throw;
         }
     }
 
@@ -1147,11 +1202,13 @@ namespace LocalGPT.Components.Pages
             IsCertificateBusy = true;
             lanConsent = false;
             var selected = lanAddress;
-            var draft = NetworkCertificates.PrepareLanRequest(selected);
+            var binding = string.IsNullOrWhiteSpace(lanName) ? null : await NetworkCertificates.CheckLanNameAsync(selected, lanName);
+            var draft = NetworkCertificates.PrepareLanRequest(selected, binding);
             lanStatus = T("Install.Lan.Creating", "Creating and verifying the certificate pair…");
             var result = await NetworkCertificates.CreateAsync(draft);
             lanTrust = result.PublicTrust ?? throw new InvalidOperationException("The LAN issuer verification did not complete.");
             NetworkModel.Address = selected;
+            NetworkModel.LanName = binding;
             NetworkModel.Port = NetworkModel.Port > 0 ? NetworkModel.Port : 5443;
             NetworkModel.CertificatePath = result.PfxPath;
             NetworkModel.CertificatePassword = draft.Password;
@@ -1161,7 +1218,7 @@ namespace LocalGPT.Components.Pages
         catch (ArgumentException)
         {
             Logger.LogWarning("A LAN setup selection is no longer valid.");
-            lanStatus = T("Install.Lan.CheckAgain", "Check addresses again and select a current private address.");
+            lanStatus = T("Install.Lan.CheckNameAgain", "Check the selected private address. For a stable name, use a DNS name that resolves to just that address in its IP family. Leave it empty for a fixed address.");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -1181,6 +1238,7 @@ namespace LocalGPT.Components.Pages
             if (CertificateRequest.RequireServerAuthentication)
             {
                 lanTrust = null;
+                NetworkModel.LanName = null;
                 NetworkModel.CertificatePath = result.PfxPath;
                 NetworkModel.CertificatePassword = CertificateRequest.Password ?? string.Empty;
                 if (NetworkModel.Port <= 0) NetworkModel.Port = 5443;

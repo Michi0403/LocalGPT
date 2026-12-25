@@ -4,6 +4,7 @@ using DevExpress.AIIntegration.Blazor.Chat;
 using DevExpress.CodeParser;
 using DevExpress.DataProcessing.InMemoryDataProcessor;
 using LocalGPT.BusinessObjects;
+using ConfigurationManager = Microsoft.Extensions.Configuration.ConfigurationManager;
 using LocalGPT.BusinessObjects.EFCore;
 using LocalGPT.Components;
 using LocalGPT.Diagnostics;
@@ -63,6 +64,12 @@ namespace LocalGPT
                 // Remote TLS is optional. Invalid network settings must not prevent the local UI,
                 // MFA configuration, 1-Wire transport or project services from starting.
                 var remote = ResolveRemoteWebEndpoint(args, builder.Configuration, builder.Environment.ContentRootPath, builder.Environment.ApplicationName, logger, out var companionListener);
+                if (companionListener.Managed && builder.Configuration.GetSection("Kestrel:Endpoints:LocalGPTLan").Exists())
+                {
+                    logger.LogWarning("A custom Kestrel endpoint already uses LocalGPTLan. Skipping the optional managed listener.");
+                    companionListener = new("", 0, false, null, false, []);
+                    remote = null;
+                }
                 builder.Services.AddSingleton(companionListener);
                 var mcp = ResolveMcpGatewayOptions(builder.Configuration, builder.Environment.ContentRootPath, logger);
                 var requestedLoopbackPort = requestedPort;
@@ -102,6 +109,18 @@ namespace LocalGPT
                     mcp.CertificatePath,
                     mcp.CertificatePassword));
 
+                ConfigurationManager? lan = null;
+                if (remote != null && companionListener.Managed)
+                {
+                    var existing = builder.Configuration.GetSection("Kestrel");
+                    // Keep Kestrel's existing settings. Only the last, process-local source changes with DHCP.
+                    lan = new ConfigurationManager();
+                    ((IConfigurationBuilder)lan).AddConfiguration(existing).AddInMemoryCollection();
+                    builder.Services.AddKeyedSingleton<ConfigurationManager>("LocalGPTLan", (_, _) => lan);
+                    builder.Services.AddKeyedSingleton("LocalGPTLan", remote);
+                    builder.Services.AddHostedService<LanEndpointHostedService>();
+                }
+
                 builder.WebHost.ConfigureKestrel(options =>
                 {
                     // Keep the historical desktop/installer endpoint exactly loopback-only.
@@ -111,6 +130,11 @@ namespace LocalGPT
 
                     if (remote is null)
                         return;
+                    if (lan != null)
+                    {
+                        options.Configure(lan, reloadOnChange: true);
+                        return;
+                    }
 
                     void ConfigureRemote(Microsoft.AspNetCore.Server.Kestrel.Core.ListenOptions listen)
                     {
@@ -139,7 +163,7 @@ namespace LocalGPT
                     }
                 });
 
-                if (remote is not null)
+                if (remote is not null && lan is null)
                 {
                     var scheme = string.IsNullOrWhiteSpace(remote.CertificatePath) ? "http" : "https";
                     logger.LogWarning(
@@ -317,16 +341,6 @@ namespace LocalGPT
                     certificatePath = Environment.ExpandEnvironmentVariables(certificatePath.Trim());
                     if (!Path.IsPathRooted(certificatePath))
                         certificatePath = Path.GetFullPath(Path.Combine(contentRootPath, certificatePath));
-                    // A laptop may start away from the LAN on which the operator created its certificate.
-                    if (Path.GetFileName(certificatePath).StartsWith("LocalGPT-LAN-", StringComparison.OrdinalIgnoreCase) &&
-                        IPAddress.TryParse(normalizedAddress, out var selected) && !selected.Equals(IPAddress.Any) && !selected.Equals(IPAddress.IPv6Any) &&
-                        !System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
-                            .Where(adapter => adapter.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up)
-                            .SelectMany(adapter => adapter.GetIPProperties().UnicastAddresses).Any(entry => entry.Address.Equals(selected)))
-                    {
-                        logger.LogWarning("The saved LAN address is unavailable. Reconnect and restart, or review the address under Install. Local access remains available.");
-                        return null;
-                    }
                     // A configured HTTPS endpoint must never silently downgrade to HTTP.
                     // If TLS is unavailable, disable only this optional endpoint and keep loopback active.
                     if (!File.Exists(certificatePath))
@@ -367,11 +381,13 @@ namespace LocalGPT
                             {
                                 var names = endpointCertificate.Extensions.OfType<X509SubjectAlternativeNameExtension>()
                                     .SelectMany(extension => extension.EnumerateIPAddresses()).ToArray();
-                                listener = listener with { IpNames = names };
+                                var dns = endpointCertificate.Extensions.OfType<X509SubjectAlternativeNameExtension>()
+                                    .SelectMany(extension => extension.EnumerateDnsNames()).ToArray();
+                                listener = listener with { IpNames = names, DnsNames = dns };
                             }
                             catch (System.Security.Cryptography.CryptographicException)
                             {
-                                logger.LogWarning("Cannot read the HTTPS certificate IP names for browser pairing.");
+                                logger.LogWarning("Cannot read the HTTPS certificate names for browser pairing.");
                             }
                         }
                         catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or InvalidOperationException or IOException or UnauthorizedAccessException or PlatformNotSupportedException)
@@ -387,6 +403,22 @@ namespace LocalGPT
 
                 if (string.IsNullOrWhiteSpace(certificatePath))
                     listener = new(normalizedAddress, port, false, null, false, []);
+                var binding = configured.LanName;
+                if (binding != null && normalizedAddress == binding.Address)
+                {
+                    if (!listener.Tls || !listener.DnsNames.Contains(binding.Name, StringComparer.OrdinalIgnoreCase))
+                    {
+                        logger.LogWarning("The selected stable name is missing from this HTTPS certificate. Review TLS setup.");
+                        listener = new("", 0, false, null, false, []);
+                        return null;
+                    }
+                    listener = listener with { LanName = binding };
+                }
+                // Follow only opted-in names or the exact saved address of a wizard-created certificate.
+                if (listener.Tls && IPAddress.TryParse(normalizedAddress, out var selected) &&
+                    !selected.Equals(IPAddress.Any) && !selected.Equals(IPAddress.IPv6Any) && !IPAddress.IsLoopback(selected) &&
+                    (listener.LanName != null || Path.GetFileName(certificatePath).StartsWith("LocalGPT-LAN-", StringComparison.OrdinalIgnoreCase)))
+                    listener = listener with { Managed = true };
                 return new RemoteWebEndpointOptions
                 {
                     Enabled = true,

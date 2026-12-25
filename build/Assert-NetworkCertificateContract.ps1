@@ -132,15 +132,30 @@ if ($a -match '\bissuer\.Export' -or $installText -notmatch 'trust\.DerBase64' -
     throw 'TLSCONTRACT0074: The installer must offer only the verified public certificate and its fingerprint.'
 }
 $shared = [IO.File]::ReadAllText((Join-Path $RepositoryRoot 'src/Shared/BusinessObjects/LanCertificateDownload.cs'))
+$lanWorker = [IO.File]::ReadAllText((Join-Path $RepositoryRoot 'src/LocalGPT/Services/LanEndpointHostedService.cs'))
 $transfer = [IO.File]::ReadAllText((Join-Path $RepositoryRoot 'src/LocalGPT/Components/Shared/LanCertificateTransfer.razor'))
 $client = [IO.File]::ReadAllText((Join-Path $RepositoryRoot 'src/LocalGPT.Public.Client/LanCertificateCheck.razor'))
 foreach ($check in @(
     @{ Text=$shared; Fragment='"/api/network/certificates/lan.cer"' },
     @{ Text=$controllerText; Fragment='[HttpGet(LanCertificateDownload.Path)]' },
-    @{ Text=$controllerText; Fragment='!Request.IsHttps || HttpContext.Features.Get<ITlsHandshakeFeature>() is null' },
-    @{ Text=$controllerText; Fragment='certificates.ReadLanDownload(listener, connection.LocalIpAddress, connection.LocalPort, connection.RemoteIpAddress)' },
+    @{ Text=$controllerText; Fragment='!Request.IsHttps || HttpContext.Features.Get<ITlsHandshakeFeature>() is not { } handshake' },
+    @{ Text=$controllerText; Fragment='certificates.ReadLanDownload(listener, connection.LocalIpAddress, connection.LocalPort, connection.RemoteIpAddress, handshake.HostName)' },
     @{ Text=$controllerText; Fragment='File(Convert.FromBase64String(trust.DerBase64), LanCertificateDownload.MediaType' },
-    @{ Text=$a; Fragment='!IsPrivateAddress(peer) || !listener.IpNames.Contains(local)' },
+    @{ Text=$a; Fragment='!IsPrivateAddress(peer) || !IsPrivateAddress(local) || (!listener.IpNames.Contains(local) && !named)' },
+    @{ Text=$a; Fragment='string.Equals(name, serverName, StringComparison.OrdinalIgnoreCase)' },
+    @{ Text=$a; Fragment='local.Equals(listener.ActiveAddress) && listener.DnsNames.Contains(name, StringComparer.OrdinalIgnoreCase)' },
+    @{ Text=$a; Fragment='item.Id == binding.InterfaceId && item.OperationalStatus == OperationalStatus.Up' },
+    @{ Text=$a; Fragment='entry.PrefixLength == binding.PrefixLength' },
+    @{ Text=$a; Fragment='matches.Length == 1 && IsPrivateAddress(matches[0])' },
+    @{ Text=$a; Fragment='new System.Net.IPNetwork(anchor, prefixLength).Contains(matches[0]) && current.Contains(matches[0])' },
+    @{ Text=$a; Fragment='SubjectAlternativeNames = binding is null ? address : $"{address};{binding.Name}"' },
+    @{ Text=$b; Fragment='!listener.DnsNames.Contains(binding.Name, StringComparer.OrdinalIgnoreCase)' },
+    @{ Text=$b; Fragment='options.Configure(lan, reloadOnChange: true)' },
+    @{ Text=$lanWorker; Fragment='certificates.GetLanAddresses().Contains(saved.ToString())' },
+    @{ Text=$lanWorker; Fragment='certificates.ResolveLanNameAsync(binding, cancellationToken)' },
+    @{ Text=$lanWorker; Fragment='new UriBuilder(Uri.UriSchemeHttps, next.ToString(), listener.Port)' },
+    @{ Text=$lanWorker; Fragment='listener.ActiveAddress = next;' },
+    @{ Text=$installText; Fragment='@bind-Text="lanName"' },
     @{ Text=$a; Fragment='entry.Covered && entry.Origin == origin' },
     @{ Text=$pairing; Fragment='endpoint.Origin + LanCertificateDownload.Path' },
     @{ Text=$pairing; Fragment='<LanCertificateTransfer ' },

@@ -131,6 +131,10 @@
                                         }
                                         else
                                         {
+                                            @if (Listener.LanName is { } stableName)
+                                            {
+                                                <div><strong>@stableName.Name</strong> · @T("Pair with the name to keep the same connection when the address changes.")</div>
+                                            }
                                             @foreach (var endpoint in endpoints)
                                             {
                                                 <div class="browser-row" @key="endpoint.Origin">
@@ -149,7 +153,13 @@
                                                     }
                                                 </div>
                                             }
-                                            @if (!endpoints.Any(endpoint => endpoint.Covered))
+                                            @if (Listener.Managed && endpoints.Count == 0)
+                                            {
+                                                <span role="status">@(Listener.LanName == null
+                                                    ? T("Waiting for the saved private IP. LocalGPT retries automatically. Reserve that address or set up a stable name under TLS certificate.")
+                                                    : T("Waiting for the name to resolve to this computer on the approved adapter and subnet. LocalGPT retries automatically. Check addresses after reconnecting."))</span>
+                                            }
+                                            else if (!endpoints.Any(endpoint => endpoint.Covered))
                                             {
                                                 <span>@T("Use a reachable name listed in the certificate or issue a certificate covering the current LAN address. Select it under Remote endpoint and restart LocalGPT.")</span>
                                             }

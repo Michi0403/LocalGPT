@@ -36,6 +36,9 @@ public sealed class RemoteWebEndpointOptions
     /// <value>The address value exposed by <see cref="RemoteWebEndpointOptions"/>.</value>
     public string Address { get; set; } = "0.0.0.0";
 
+    /// <summary>Optional local DNS identity scoped to the adapter and subnet selected in the TLS wizard.</summary>
+    public LanNameBinding? LanName { get; set; }
+
     /// <summary>Secondary listener port. Zero keeps the endpoint disabled.</summary>
     /// <value>The port value exposed by <see cref="RemoteWebEndpointOptions"/>.</value>
     public int Port { get; set; }
@@ -48,3 +51,10 @@ public sealed class RemoteWebEndpointOptions
     /// <value>The certificate password value exposed by <see cref="RemoteWebEndpointOptions"/>.</value>
     public string CertificatePassword { get; set; } = string.Empty;
 }
+
+/// <summary>Operator-approved scope for following DHCP leases without changing the paired HTTPS origin.</summary>
+/// <param name="Name">Exact DNS subject alternative name, without a scheme, port or wildcard.</param>
+/// <param name="Address">Original private address, which anchors the address family and subnet.</param>
+/// <param name="InterfaceId">Local adapter selected during setup.</param>
+/// <param name="PrefixLength">Original network prefix length. A different prefix requires review.</param>
+public sealed record LanNameBinding(string Name, string Address, string InterfaceId, int PrefixLength);

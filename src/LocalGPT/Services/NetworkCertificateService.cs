@@ -40,7 +40,99 @@ public sealed class NetworkCertificateService(ILogger<NetworkCertificateService>
     }
 
     /// <inheritdoc />
-    public NetworkCertificateCreateRequest PrepareLanRequest(string address)
+    public async Task<LanNameBinding> CheckLanNameAsync(string address, string name, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var selected = NetworkInterface.GetAllNetworkInterfaces()
+                .Where(adapter => adapter.OperationalStatus == OperationalStatus.Up && adapter.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+                .SelectMany(adapter => adapter.GetIPProperties().UnicastAddresses
+                    .Where(entry => entry.Address.ToString() == address && IsPrivateAddress(entry.Address))
+                    .Select(entry => new LanNameBinding(name.Trim().ToLowerInvariant(), address, adapter.Id, entry.PrefixLength)))
+                .ToArray();
+            if (selected.Length != 1 || (await ResolveLanNameAsync(selected[0], cancellationToken).ConfigureAwait(false))?.ToString() != address)
+                throw new ArgumentException("Use a unique DNS name that resolves to the selected private interface.", nameof(name));
+            return selected[0];
+        }
+        catch (ArgumentException)
+        {
+            logger.LogWarning("The selected DNS identity could not be verified on this interface.");
+            throw;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError("Cannot check the selected network identity ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<IPAddress?> ResolveLanNameAsync(LanNameBinding binding, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var name = binding.Name;
+            if (string.IsNullOrEmpty(name) || name.Length > 253 || !name.Contains('.') || name.EndsWith('.') ||
+                name.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase) || Uri.CheckHostName(name) != UriHostNameType.Dns ||
+                name.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not '-' and not '.') ||
+                !IPAddress.TryParse(binding.Address, out var anchor) || !IsPrivateAddress(anchor) ||
+                binding.PrefixLength < 1 || binding.PrefixLength > anchor.GetAddressBytes().Length * 8) return null;
+            var adapter = NetworkInterface.GetAllNetworkInterfaces().FirstOrDefault(item =>
+                item.Id == binding.InterfaceId && item.OperationalStatus == OperationalStatus.Up &&
+                item.NetworkInterfaceType != NetworkInterfaceType.Loopback);
+            if (adapter is null) return null;
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            var answers = await Dns.GetHostAddressesAsync(name, anchor.AddressFamily, timeout.Token).ConfigureAwait(false);
+            // DNS may have taken several seconds. Check a fresh interface snapshot before binding.
+            var current = NetworkInterface.GetAllNetworkInterfaces()
+                .Where(item => item.Id == adapter.Id && item.OperationalStatus == OperationalStatus.Up)
+                .SelectMany(item => item.GetIPProperties().UnicastAddresses)
+                .Where(entry => entry.PrefixLength == binding.PrefixLength).Select(entry => entry.Address);
+            return SelectLanAddress(anchor, binding.PrefixLength, answers, current);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogDebug("Local network name resolution timed out.");
+            return null;
+        }
+        catch (Exception ex) when (ex is System.Net.Sockets.SocketException or NetworkInformationException or ArgumentException)
+        {
+            logger.LogDebug("Local network identity unavailable ({Type}).", ex.GetType().Name);
+            return null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError("Cannot resolve the LAN interface ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <summary>Require one unambiguous private address on the approved adapter and network.</summary>
+    /// <param name="anchor">Original private address, including its address family.</param>
+    /// <param name="prefixLength">Approved network prefix length.</param>
+    /// <param name="answers">DNS or multicast DNS answers for the selected address family.</param>
+    /// <param name="current">Current addresses on that adapter with the approved prefix length.</param>
+    /// <returns>A single eligible address. Unrelated or stale answers leave the listener paused.</returns>
+    internal IPAddress? SelectLanAddress(IPAddress anchor, int prefixLength, IEnumerable<IPAddress> answers, IEnumerable<IPAddress> current)
+    {
+        try
+        {
+            // Bonjour can include a loopback alias alongside the real lease on the host itself.
+            var matches = answers.Where(address => !IPAddress.IsLoopback(address)).Distinct().Take(2).ToArray();
+            return matches.Length == 1 && IsPrivateAddress(matches[0]) && matches[0].AddressFamily == anchor.AddressFamily &&
+                prefixLength > 0 && new System.Net.IPNetwork(anchor, prefixLength).Contains(matches[0]) && current.Contains(matches[0])
+                ? matches[0] : null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("LAN address selection failed ({Type}).", ex.GetType().Name);
+            return null;
+        }
+    }
+
+    /// <inheritdoc />
+    public NetworkCertificateCreateRequest PrepareLanRequest(string address, LanNameBinding? binding = null)
     {
         try
         {
@@ -51,7 +143,8 @@ public sealed class NetworkCertificateService(ILogger<NetworkCertificateService>
             return new NetworkCertificateCreateRequest
             {
                 CommonName = address,
-                SubjectAlternativeNames = address,
+                SubjectAlternativeNames = binding is null ? address : $"{address};{binding.Name}",
+                LanName = binding,
                 OutputPath = Path.Combine(LocalGptApplicationDataPaths.ResolveUserPath("certificates"), $"LocalGPT-LAN-{Guid.NewGuid():N}.pfx"),
                 Password = RandomNumberGenerator.GetHexString(48),
                 ValidityDays = 365,
@@ -77,15 +170,25 @@ public sealed class NetworkCertificateService(ILogger<NetworkCertificateService>
         {
             if (!listener.Tls || listener.Port <= 0 || listener.ExpiresUtc is null || listener.ExpiresUtc <= DateTime.UtcNow)
                 return [];
+            var active = listener.ActiveAddress;
+            if (listener.Managed && active is null) return [];
             var any = listener.BindAddress is "*" or "0.0.0.0" or "::";
             IPAddress.TryParse(listener.BindAddress, out var bound);
-            return GetLanAddresses().Select(IPAddress.Parse)
-                .Where(ip => any || ip.Equals(bound))
+            var addresses = GetLanAddresses().Select(IPAddress.Parse)
+                .Where(ip => any || ip.Equals(active ?? bound))
                 .Select(ip => new CompanionAddress(
                     new UriBuilder(Uri.UriSchemeHttps, ip.ToString(), listener.Port).Uri.GetLeftPart(UriPartial.Authority),
                     listener.IpNames.Contains(ip)))
                 .OrderByDescending(entry => entry.Covered)
-                .ThenBy(entry => entry.Origin, StringComparer.Ordinal).ToArray();
+                .ThenBy(entry => entry.Origin, StringComparer.Ordinal).ToList();
+            if (active != null && listener.LanName is { } binding && addresses.Count != 0 &&
+                listener.DnsNames.Contains(binding.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                addresses.RemoveAll(entry => !entry.Covered);
+                addresses.Insert(0, new CompanionAddress(
+                    new UriBuilder(Uri.UriSchemeHttps, binding.Name, listener.Port).Uri.GetLeftPart(UriPartial.Authority), true));
+            }
+            return addresses;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -112,15 +215,18 @@ public sealed class NetworkCertificateService(ILogger<NetworkCertificateService>
     }
 
     /// <inheritdoc />
-    public NetworkTrustFile? ReadLanDownload(CompanionListener listener, IPAddress? local, int port, IPAddress? peer)
+    public NetworkTrustFile? ReadLanDownload(CompanionListener listener, IPAddress? local, int port, IPAddress? peer, string? serverName = null)
     {
         try
         {
             if (local is null || peer is null || port != listener.Port || !listener.Tls || listener.SelfIssued) return null;
             if (local.IsIPv4MappedToIPv6) local = local.MapToIPv4();
             if (peer.IsIPv4MappedToIPv6) peer = peer.MapToIPv4();
-            if (!IsPrivateAddress(peer) || !listener.IpNames.Contains(local)) return null;
-            var origin = new UriBuilder(Uri.UriSchemeHttps, local.ToString(), port).Uri.GetLeftPart(UriPartial.Authority);
+            var name = listener.LanName?.Name;
+            var named = name != null && string.Equals(name, serverName, StringComparison.OrdinalIgnoreCase) &&
+                local.Equals(listener.ActiveAddress) && listener.DnsNames.Contains(name, StringComparer.OrdinalIgnoreCase);
+            if (!IsPrivateAddress(peer) || !IsPrivateAddress(local) || (!listener.IpNames.Contains(local) && !named)) return null;
+            var origin = new UriBuilder(Uri.UriSchemeHttps, named ? name! : local.ToString(), port).Uri.GetLeftPart(UriPartial.Authority);
             return GetCompanionAddresses(listener).Any(entry => entry.Covered && entry.Origin == origin)
                 ? ReadLanTrust(listener) : null;
         }
@@ -260,9 +366,13 @@ public sealed class NetworkCertificateService(ILogger<NetworkCertificateService>
             if (string.IsNullOrWhiteSpace(request.CommonName)) throw new ArgumentException("A certificate common name is required.", nameof(request));
             if (string.IsNullOrWhiteSpace(request.OutputPath)) throw new ArgumentException("A PFX output path is required.", nameof(request));
             if (request.ValidityDays is < 1 or > 3650) throw new ArgumentOutOfRangeException(nameof(request), "Certificate validity must be between 1 and 3650 days.");
+            var binding = request.LanName;
+            if (binding != null && (!request.IssueForLan || binding.Address != request.CommonName ||
+                (await ResolveLanNameAsync(binding, cancellationToken).ConfigureAwait(false))?.ToString() != request.CommonName))
+                throw new ArgumentException("The selected network name no longer matches this interface.", nameof(request));
             if (request.IssueForLan && (request.IsCertificateAuthority || request.InstallToStore ||
                 !request.RequireServerAuthentication || request.Password.Length < 32 || request.ValidityDays > 365 ||
-                !GetLanAddresses().Contains(request.CommonName) || request.SubjectAlternativeNames != request.CommonName ||
+                !GetLanAddresses().Contains(request.CommonName) || request.SubjectAlternativeNames != (binding is null ? request.CommonName : $"{request.CommonName};{binding.Name}") ||
                 request.ExtendedKeyUsages is null || !request.ExtendedKeyUsages.SequenceEqual([NetworkCertificateExtendedKeyUsage.ServerAuthentication])))
                 throw new ArgumentException("Select a current private address and create a fresh LAN certificate.", nameof(request));
 
