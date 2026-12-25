@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>LocalGPT.PublicSite</RootNamespace>
     <UseAppHost>false</UseAppHost>
-    <Version>1.7.7</Version>
+    <Version>1.7.8</Version>
   </PropertyGroup>
   <ItemGroup>
     <Content Include="../Shared/Learning/PeanutSetup.razor;../Shared/Learning/PeanutFigure.razor" Link="Components/Shared/%(Filename)%(Extension)" />
