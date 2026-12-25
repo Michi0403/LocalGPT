@@ -46,6 +46,7 @@ public sealed class MobileCompanionService(IProviderModelRuntimeService provider
             return new
             {
                 calendar = grant.Calendar, expires = session.Device.Expires, voicePrompt = true,
+                defaultTeam = https && grant.Councils ? new CouncilActivityPlan().TeamKey : "",
                 councils = https && grant.Councils, toolsAllowed = https && grant.Tools, downloads = https && grant.Downloads,
                 models = models.Select(pair => new { id = pair.Key, name = pair.Value.ModelName,
                     vision = pair.Value.Capabilities.Contains("vision", StringComparer.OrdinalIgnoreCase) }).ToArray(),
@@ -90,6 +91,8 @@ public sealed class MobileCompanionService(IProviderModelRuntimeService provider
             if (request.Models.Any(key => !installed.ContainsKey(key)))
                 throw new CompanionInputException("Refresh and select installed local models.");
             var council = request.Team.Length != 0;
+            if (request.AutoCouncil && !council)
+                throw new CompanionInputException("Choose a starting preset for automatic Council selection.");
             if (!council && request.Models.Length != 1)
                 throw new CompanionInputException("Choose one model or select a Council preset.");
             var selected = installed[request.Models[0]];
@@ -134,18 +137,39 @@ public sealed class MobileCompanionService(IProviderModelRuntimeService provider
             }
             if (string.IsNullOrWhiteSpace(prompt) || prompt.Length > 16000)
                 throw new CompanionInputException("Use a shorter message or re-record a clear voice prompt.");
+            // Speech is part of the actual request. A format mentioned in speech or text is a hint,
+            // never a user's explicit format selection or permission to place an order.
+            var outputs = delivery.Requested(prompt);
+            var proposed = request.Format.Length > 0 ? request.Format : outputs.FirstOrDefault(x => delivery.Documents.Contains(x.Kind))?.Kind switch
+            {
+                "spreadsheet" => "xlsx", "text" => "docx", "pdf" => "pdf", "csv" => "csv", _ => ""
+            };
+            if (proposed.Length > 0)
+            {
+                var connected = delivery.Publishers().Length > 0;
+                if (!connected || request.Format.Length == 0 || !council)
+                {
+                    var advice = !connected
+                        ? "PublisherStudio is offline or document creation is disabled. Start PublisherStudio, check 1-Wire and send again."
+                        : !session.Device.Grant.Councils
+                            ? "Pair over HTTPS with Council access to create this file. Enable downloads to receive it here."
+                            : "Review the proposed file type and participants, then choose Start Council. No order has been sent.";
+                    return new { reviewPrompt = prompt, proposed, transcript, receipt, advice };
+                }
+            }
             if (preset != null)
             {
                 if (request.Format.Length > 0) prompt += "\n\nDeliver the result as a ." + request.Format + " file.";
                 var plan = new CouncilActivityPlan
                 {
-                    Title = ("Mobile · " + preset.DisplayName).Trim(), Prompt = prompt,
+                    Title = request.AutoCouncil ? "Mobile · Auto Council" : ("Mobile · " + preset.DisplayName).Trim(),
+                    AutoCouncil = request.AutoCouncil, Prompt = prompt,
                     Start = DateTime.UtcNow, Zone = TimeZoneInfo.Utc.Id, Kind = ScheduledActivityKind.Council,
                     Context = history == null ? ScheduledChatContext.Fresh : ScheduledChatContext.Selected,
                     ConversationId = history?.Id, TeamKey = preset.Key,
                     CompanionOwner = session.Device.Id, PinCompanionOutputs = session.Device.Grant.Downloads,
                     OutputFormat = request.Format,
-                    RequireOutput = request.RequireFiles && request.Format.Length == 0 && delivery.Requested(prompt).Count == 0,
+                    RequireOutput = request.RequireFiles && request.Format.Length == 0 && outputs.Count == 0,
                     Models = request.Models.Select(key => new ScheduledModel(installed[key].SelectionKey,
                         installed[key].ModelName, installed[key].RevisionDigest)).ToList()
                 };

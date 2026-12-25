@@ -58,6 +58,8 @@ public sealed record CouncilActivityPlan
     public bool PinCompanionOutputs { get; set; }
     /// <summary>Check for a returned file without forcing an implementation archive.</summary>
     public bool RequireOutput { get; set; }
+    /// <summary>Allow goal planning to route the occurrence among enabled teams instead of pinning one preset.</summary>
+    public bool AutoCouncil { get; set; }
     /// <summary>Optional document type requested through the companion's format picker.</summary>
     public string OutputFormat { get; set; } = "";
     public bool GenerateArtifacts { get; set; }

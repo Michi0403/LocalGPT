@@ -168,7 +168,8 @@
                 else if (catalog.Councils)
                 {
                     <label>Send to<select @bind="current.Preset" @bind:after="() => SelectPreset(current, false)">
-                        <option value="">One local model</option>
+                        @if (catalog.Teams.Length != 0) { <option value="@HostState.Automatic">Auto Council · choose a team for my task</option> }
+                        <option value="">One local model · text replies</option>
                         @foreach (var team in catalog.Teams) { <option value="@team.Id">@team.Name</option> }
                     </select></label>
                 }
@@ -179,9 +180,11 @@
                 @if (planning ? current.Team.Length > 0 : current.Preset.Length > 0)
                 {
                     var picked = planning ? current.Council : current.Members;
-                    <details class="participants" open>
+                    <details class="participants" open="@(picked.Count == 0 || planning || current.Preset != HostState.Automatic)">
                         <summary>Participants · @picked.Count selected</summary>
-                        <small>Installed members of the preset are selected first. Choose others here.</small>
+                        @if (!planning && current.Preset == HostState.Automatic)
+                        { <small>LocalGPT chooses an enabled team for your prompt. Review the local models it can use below.</small> }
+                        else { <small>Installed members of the preset are selected first. Choose others here.</small> }
                         @foreach (var model in catalog.Models)
                         {
                             <label><input type="checkbox" checked="@picked.Contains(model.Id)" @onchange="args => Member(current,model.Id,args)" />@model.Name</label>

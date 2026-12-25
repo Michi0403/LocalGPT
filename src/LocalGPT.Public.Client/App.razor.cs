@@ -221,15 +221,50 @@ public partial class App
                 case "request":
                 case "pair":
                 case "catalog":
+                    var firstCatalog = target.Catalog?.Councils != true && result.Councils;
                     target.Catalog = result;
-                    if (!result.Models.Any(m => m.Id == target.Model)) { target.Model = ""; target.Conversation = null; }
+                    if (!result.Models.Any(m => m.Id == target.Model))
+                    {
+                        target.Model = "";
+                        if (target.Preset.Length == 0) target.Conversation = null;
+                    }
                     if (!result.Models.Any(m => m.Id == target.MeetingModel)) target.MeetingModel = "";
                     target.Council.RemoveWhere(id => !result.Models.Any(m => m.Id == id));
                     target.Members.RemoveWhere(id => !result.Models.Any(m => m.Id == id));
-                    if (!result.Councils || !result.Teams.Any(t => t.Id == target.Preset)) target.Preset = "";
+                    if (!result.Councils || result.Teams.Length == 0) target.Preset = "";
+                    else if (firstCatalog || target.Preset != "" && !result.Teams.Any(t => t.Id == target.TeamForChat))
+                    {
+                        target.Preset = HostState.Automatic;
+                        SelectPreset(target, false);
+                    }
                     target.Status = operation == "catalog" ? result.Models.Length + " local models available." : "Connected. Loading models…";
                     break;
                 case "chat":
+                    if (result.ReviewPrompt != null)
+                    {
+                        if (target.Catalog?.Councils == true && target.Catalog.Teams.Length > 0)
+                        {
+                            if (target.Preset.Length == 0)
+                            {
+                                target.Preset = HostState.Automatic;
+                                SelectPreset(target, false);
+                                if (target.Model.Length > 0) target.Members.Add(target.Model);
+                            }
+                            target.Format = result.Proposed ?? "";
+                        }
+                        if (result.Transcript != null)
+                        {
+                            target.Messages.Add(new("You · voice transcript", result.Transcript));
+                            target.File = null;
+                            target.Transcribe = false;
+                            if (target == active) previewDirty = true;
+                        }
+                        target.Prompt = result.ReviewPrompt;
+                        target.Status = result.Advice ?? "Review the file request before sending.";
+                        target.Messages.Add(new("LocalGPT", target.Status));
+                        if (target == active) showReply = true;
+                        break;
+                    }
                     if (result.Run == null && string.IsNullOrEmpty(result.Answer)) { target.Status = "Missing reply. Check LocalGPT before trying again."; break; }
                     if (result.Transcript != null) target.Messages.Add(new("You · voice transcript", result.Transcript));
                     else if (target.Transcribe) target.Messages.Add(new("You", "Voice note · update LocalGPT to see the transcript here."));
@@ -248,7 +283,8 @@ public partial class App
                         target.Status = result.Conversation == null ? "Reply received. Host could not save the chat." : "Saved in LocalGPT.";
                     }
                     if (target == active) showReply = true;
-                    target.Prompt = "";
+                    target.Prompt = target.Format = "";
+                    target.RequireFiles = false;
                     target.File = null;
                     target.Transcribe = false;
                     previewDirty = true;
@@ -386,9 +422,14 @@ public partial class App
         {
             var members = calendar ? target.Council : target.Members;
             members.Clear();
-            if (target.Catalog?.Teams.FirstOrDefault(t => t.Id == (calendar ? target.Team : target.Preset)) is { } preset)
+            if (target.Catalog?.Teams.FirstOrDefault(t => t.Id == (calendar ? target.Team : target.TeamForChat)) is { } preset)
                 members.UnionWith(preset.Members ?? []);
-            if (!calendar) NewChat();
+            if (!calendar)
+            {
+                if (members.Count == 0 && target.Preset == HostState.Automatic && target.Model.Length > 0)
+                    members.Add(target.Model);
+                if (target == active) NewChat();
+            }
         }
         catch (Exception ex) { Logger.LogError("Preset selection failed ({Type}).", ex.GetType().Name); throw; }
     }
@@ -403,7 +444,7 @@ public partial class App
             var prompt = target.Prompt ?? "";
             if (string.IsNullOrWhiteSpace(prompt) && target.Catalog?.VoicePrompt != true)
                 prompt = "Use my voice transcript as my request and answer it directly.";
-            await ExchangeAsync(target, "chat", new { id = Guid.NewGuid(), models, prompt, team = target.Preset,
+            await ExchangeAsync(target, "chat", new { id = Guid.NewGuid(), models, prompt, team = target.TeamForChat, autoCouncil = target.Preset == HostState.Automatic,
                 target.Conversation, target.Transcribe, target.RequireFiles, format = target.Preset == "" ? "" : target.Format });
             var run = target.CurrentRun;
             if (run == null || !target.AwaitingRun || target.Error != null) return;

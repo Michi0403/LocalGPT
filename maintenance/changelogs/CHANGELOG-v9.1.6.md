@@ -8,3 +8,4 @@
 - Check files against the originating activity and the digest recorded at delivery before offering a device-local download up to 16 MiB.
 - Request Excel, Word, PDF and CSV files explicitly. Check for late PublisherStudio receipts through the paired session.
 - Draft Taco Gent tool arguments with an installed local model. Review the inputs before submitting the separate tool request.
+- Default new Council grants to automatic routing. Keep a transcribed document request editable for format review or when PublisherStudio is unavailable.

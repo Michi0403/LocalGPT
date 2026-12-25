@@ -321,7 +321,7 @@ public sealed class ScheduledActivityRunner(ILogger<ScheduledActivityRunner> dia
                 {
                     IsScheduledActivity = true, RunId = id, ChatRunId = id, ChatSession = session.Snapshot(), Title = plan.Title,
                     Prompt = prompt, GoalText = plan.Prompt, UseOrganicCouncilWorkflow = true,
-                    CouncilTeamKey = plan.TeamKey, PreserveSelectedTeam = true,
+                    CouncilTeamKey = plan.TeamKey, PreserveSelectedTeam = !plan.AutoCouncil,
                     ModelSelections = models, ModelNames = models.Select(m => m.ModelName).ToList(),
                     MaxRounds = plan.Rounds, ContinueConversationId = continuation, ExpectedContinuationUpdatedUtc = history?.UpdatedAtUtc,
                     MaxContextTokens = plan.MaxContextTokens, MaxOutputTokens = plan.MaxOutputTokens,
@@ -335,7 +335,7 @@ public sealed class ScheduledActivityRunner(ILogger<ScheduledActivityRunner> dia
                 };
                 var goal = await Service<IGoalExecutionService>().ExecuteAsync(new GoalExecutionRequest
                 {
-                    GoalText = request.GoalText, CouncilRequest = request, PreserveSelectedTeam = true,
+                    GoalText = request.GoalText, CouncilRequest = request, PreserveSelectedTeam = !plan.AutoCouncil,
                     RequiredCapabilities = request.RequestedOrganicCapabilities.ToList(), KeyaccountReviewEnabled = true
                 }, token);
                 if (goal.CouncilResult is not { } result)

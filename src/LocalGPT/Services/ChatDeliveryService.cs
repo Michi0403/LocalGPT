@@ -63,11 +63,11 @@ public sealed class ChatDeliveryService(ILogger<ChatDeliveryService> diagnosticL
             !Regex.IsMatch(sentence, @"\b(no|never|without|not|don't|kein\w*|ohne|nicht|read|summarize|explain|review|analyse|analyze|lies|erkläre)\b",
                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)));
         const RegexOptions options = RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.NonBacktracking;
-        if (!Regex.IsMatch(input, @"\b(create|make|write|export|return|give|produce|deliver|save|generate|send|render|provide|download|attach|draw|build|erstell\w*|schreib\w*|liefer\w*|speicher\w*|exportier\w*|gib|als|as)\b", options)) return [];
-        return Regex.Matches(input, @"\b(pdf|docx|xlsx|excel|spreadsheet|workbook|arbeitsmappe|rtf|html|txt|csv|zip|png|jpg|jpeg|mp4|wav|mp3|image|picture|illustration|video|audio|gallery|bild|galerie)\b", options)
+        if (!Regex.IsMatch(input, @"\b(create|make|write|export|return|give|produce|deliver|save|generate|send|render|provide|download|attach|draw|build|need|want|brauche|möchte|mach\w*|erstell\w*|schreib\w*|liefer\w*|speicher\w*|exportier\w*|gib|als|as)\b", options)) return [];
+        return Regex.Matches(input, @"\b(pdf|docx|xlsx|excel(?:tabelle|datei)?|spreadsheet|workbook|arbeitsmappe|rtf|html|txt|csv|zip|png|jpg|jpeg|mp4|wav|mp3|image|picture|illustration|video|audio|gallery|bild|galerie)\b", options)
             .Select(m => m.Value.ToLowerInvariant() switch
             {
-                "docx" => "text", "xlsx" or "excel" or "spreadsheet" or "workbook" or "arbeitsmappe" => "spreadsheet",
+                "docx" => "text", "xlsx" or "excel" or "exceltabelle" or "exceldatei" or "spreadsheet" or "workbook" or "arbeitsmappe" => "spreadsheet",
                 "bild" or "picture" or "illustration" => "image", "galerie" => "gallery",
                 var value => value
             }).Distinct().Select(kind => new ChatOutputRequirement { Kind = kind }).ToList();

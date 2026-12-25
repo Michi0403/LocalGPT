@@ -213,7 +213,7 @@ export async function exchange(address,action,request,invitation) {
             return {};
         }
         const result=await wire.openReply(session,frame,data);
-        if(action==='chat' && (result.answer || result.run)) clearMedia(address);
+        if(action==='chat' && (result.answer || result.run || result.reviewPrompt && result.transcript)) clearMedia(address);
         if(action==='file' && !result.error) {
             if(typeof result.bytes!=='string' || result.bytes.length>22369624 || !result.bytes.length)
                 return {error:'Invalid file size.'};

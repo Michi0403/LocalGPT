@@ -64,6 +64,10 @@ internal sealed class DeviceReply
     public bool Speech { get; set; }
     public bool VoicePrompt { get; set; }
     public bool Councils { get; set; }
+    public string DefaultTeam { get; set; } = "";
+    public string? ReviewPrompt { get; set; }
+    public string? Advice { get; set; }
+    public string? Proposed { get; set; }
     public bool ToolsAllowed { get; set; }
     public bool Downloads { get; set; }
     public MobileTool[] Tools { get; set; } = [];
@@ -93,6 +97,10 @@ internal sealed class HostState(SavedHost host)
     internal DeviceReply? Catalog;
     internal string Model = "", MeetingModel = "", Prompt = "", Instructions = "", Status = "", Team = "", Title = "", Repeat = "Once", RequiredResponse = "";
     internal bool Busy, Recording, Transcribe, RequireFiles;
+    internal const string Automatic = "@auto";
+    internal string InitialTeam => Catalog?.Teams.FirstOrDefault(t => t.Id == Catalog.DefaultTeam)?.Id
+        ?? Catalog?.Teams.FirstOrDefault(t => t.Members?.Length > 0)?.Id ?? Catalog?.Teams.FirstOrDefault()?.Id ?? "";
+    internal string TeamForChat => Preset == Automatic ? InitialTeam : Preset;
     internal string Preset = "", Format = "", Tool = "", Arguments = "{}", ToolResult = "", Filter = "";
     internal string DraftModel = "", ToolNote = "";
     internal MobileTool[] Tools = [];

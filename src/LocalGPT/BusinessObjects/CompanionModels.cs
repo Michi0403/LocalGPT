@@ -32,9 +32,10 @@ public sealed record CompanionAddress(string Origin, bool Covered);
 /// <param name="RequiredResponse">Optional text the calendar must find in the returned answer before it accepts delivery.</param>
 /// <param name="RequireFiles">Ask the Council to check for a returned artifact before marking work complete.</param>
 /// <param name="Format">Optional explicit document type for the Council's delivery checks.</param>
+/// <param name="AutoCouncil">Let the host choose an enabled team for this Council request.</param>
 public sealed record CompanionRequest(Guid Id, string[] Models, string Prompt, Guid? Conversation = null,
     string Team = "", string Title = "", DateTimeOffset? Start = null, string Repeat = "Once", bool Transcribe = false,
-    string RequiredResponse = "", bool RequireFiles = false, string Format = "");
+    string RequiredResponse = "", bool RequireFiles = false, string Format = "", bool AutoCouncil = false);
 
 /// <summary>Permissions explicitly selected on the host. A device never supplies this record.</summary>
 /// <param name="Device">Friendly name shown to the approving operator.</param>
