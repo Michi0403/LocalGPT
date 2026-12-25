@@ -1,0 +1,114 @@
+@* Static, accessible instructions stay available when video playback is unavailable. *@
+<section class="mobile-lessons" id="mobile-client" aria-labelledby="mobile-heading">
+    <span class="kicker">My LocalGPTs · LocalGPT 9.1.7</span>
+    <h2 id="mobile-heading">Use your computer’s models from your phone</h2>
+    <p>Start LocalGPT on your computer. Connect both devices to the same private network or VPN.
+        Open the client in a separate tab and keep it open as you follow the steps.
+        The silent clips show the official client in a phone-sized WebKit window.</p>
+    <nav class="actions" aria-label="Phone tutorials">
+        <a class="primary" href="/companion/" target="_blank" rel="noopener noreferrer">Open My LocalGPTs ↗</a>
+        @foreach (var lesson in Lessons)
+        {
+            <a href="@($"/features#{lesson.Id}")">@lesson.Topic</a>
+        }
+    </nav>
+    <div class="mobile-cards">
+        @foreach (var lesson in Lessons)
+        {
+            <article id="@lesson.Id" aria-labelledby="@(lesson.Id + "-title")">
+                <div>
+                    <span class="kicker">@lesson.Topic</span>
+                    <h3 id="@(lesson.Id + "-title")">@lesson.Title</h3>
+                    <p id="@(lesson.Id + "-intro")">@lesson.Description</p>
+                </div>
+                @if (lesson.Seconds > 0)
+                {
+                    <video controls playsinline muted preload="none" width="540" height="960"
+                           aria-labelledby="@(lesson.Id + "-title")" aria-describedby="@(lesson.Id + "-intro")"
+                           poster="@($"/clips/{lesson.Id}.jpg")" src="@($"/clips/{lesson.Id}.mp4")"></video>
+                    <a class="film-link" href="@($"/clips/{lesson.Id}.mp4")" download>Download @lesson.Topic video · @lesson.Seconds s</a>
+                }
+                <details>
+                    <summary>Step by step · @lesson.Topic</summary>
+                    <ol>
+                        @foreach (var step in lesson.Steps)
+                        {
+                            <li>@step</li>
+                        }
+                    </ol>
+                </details>
+            </article>
+        }
+    </div>
+    <p>For a second host, choose <strong>Add computer</strong> and pair it separately. Check the selected computer before sending.
+        Each connection has its own chats, grants and activities. <strong>Refresh</strong> updates the available models.
+        <strong>Disconnect</strong> ends access. Revoke a device under <strong>Browser pairing</strong> on the host.</p>
+    <p><a href="/docs/guide/getting-started.html">Network and certificate guide</a> ·
+        <a href="/features#first-files">PublisherStudio file tutorials</a> ·
+        <a href="https://github.com/Michi0403/LocalGPT/tree/v9.1.7">Explore the 9.1.7 source</a>.
+        LocalGPT’s own code is available under <a href="https://github.com/Michi0403/LocalGPT/blob/v9.1.7/LICENSE.MD">Apache 2.0</a>.
+        Models, DevExpress and other dependencies have their own licensing terms.</p>
+</section>
+
+@code {
+    /// <summary>Pairs a phone task with its accessible written instructions and optional recording.</summary>
+    /// <param name="Id">Stable link fragment and basename of the reviewed media.</param>
+    /// <param name="Topic">Short navigation and transcript label.</param>
+    /// <param name="Title">Action described by the lesson.</param>
+    /// <param name="Description">Prerequisites or expected result for this connection.</param>
+    /// <param name="Seconds">Runtime of the silent clip, or zero for written instructions alone.</param>
+    /// <param name="Steps">Ordered instructions including prompts and approval boundaries.</param>
+    private sealed record Lesson(string Id, string Topic, string Title, string Description, int Seconds, string[] Steps);
+
+    /// <summary>Read-only phone tutorials in the order shown in navigation and on the page.</summary>
+    private static readonly Lesson[] Lessons =
+    [
+        new("client-pair", "Pairing", "Connect a computer", "Use the HTTPS address shown in 1-Wire Security → Browser pairing.", 20,
+        [
+            "To install on iPhone, open My LocalGPTs in Safari, tap Share → Add to Home Screen and choose Open as Web App. In Edge, use Apps → Install. Open the installed client before pairing.",
+            "Tap Add computer. Enter a label and the full HTTPS address with its port, or use the host’s Pairing QR. Localhost on your phone points back to the phone.",
+            "For a changing IP address, set up a stable name under Install → TLS certificate on 9.1.7. Check that the name resolves to this computer and is covered by its certificate. Use the name QR. An IP-only certificate needs a one-time switch.",
+            "If trust is missing, use the public .cer from the host. Compare all 64 SHA-256 digits on both devices before installing it. On iPhone, check Settings → General → VPN & Device Management, then About → Certificate Trust Settings under General. Keep the PFX on the computer. Stop if the address still gives a warning.",
+            "Tap Request pairing. Allow local network access for the official site if prompted. On the host, open Review request and compare the site and all 12 characters. Choose only the permissions you need, enter MFA on the host and select Approve browser.",
+            "Need time? Choose Check later and Resume pairing in the same tab. Pending requests last up to 48 hours while the host stays open. If the tab was lost, decline the old request and pair again."
+        ]),
+        new("client-voice", "Voice", "Speak without typing", "Grant media access and install a speech recognition model on the host. Refresh after installing it.", 0,
+        [
+            "Under Chat, choose one local model for a text answer. A Council can also use a transcribed voice request.",
+            "Tap Record voice, allow the microphone, watch the level and elapsed time, then tap Stop recording. You can also attach an existing WAV with Photo, video or WAV.",
+            "Play it back. Turn on Use my voice as the prompt. Leave Message blank or type extra instructions. Try asking for a short title for field notes about garden birds.",
+            "Send once. Check the transcript and reply. If the voice option is missing, check the host’s speech model. Saving audio alone does not run the spoken instruction.",
+            "For a photo choose a vision model in single-model chat. Videos are saved for review. Respect the size limit shown by this host."
+        ]),
+        new("client-files", "Files", "Ask a Council for Excel", "Enable Councils and downloads over HTTPS. Connect PublisherStudio for documents that need it.", 0,
+        [
+            "Choose Auto Council to let LocalGPT select a team, or choose a preset and check its installed Participants. One local model gives text replies.",
+            "Under Deliver a file, choose Excel, PDF, Word or CSV. For another format, describe the output and select Require a file with the answer.",
+            "Try “Create a bird-count workbook with columns Species and Count. Enter Robin 3 and Finch 5. Add a total.” Review any suggested format and prompt, then choose Start Council once.",
+            "Check Approvals & team on the host and review any PublisherStudio request. If the client reports PublisherStudio is unavailable, open it and reconnect the publication.",
+            "Tap Check results in the same paired tab, including after a late render. For a verified file up to 16 MiB, tap Get and then Save. Open the workbook and check the total is 8. Larger or unverified files stay on the host."
+        ]),
+        new("client-calendar", "Calendar", "Plan a meeting", "Grant calendar access. Each proposal still needs its own host approval.", 0,
+        [
+            "Open Calendar. Enter a title and choose one model with tools off, or a team and its participants.",
+            "Choose the first start in device time. Repeats use a fixed UTC time. Describe the result you want in Meeting instructions.",
+            "To check for specific wording, include it in the instructions and Required answer text. This checks for a phrase only.",
+            "Choose Request approval. Review the exact proposal under Approvals & team on the host. Return to this tab and choose Check approval and schedule.",
+            "Use Check results for this connection’s activities. Missed starts are skipped. Check the host before resubmitting if a response was interrupted."
+        ]),
+        new("client-tools", "Taco Gent", "Review a tool request", "Grant tool access over HTTPS. The host decides which tools are available.", 0,
+        [
+            "Open Taco Gent tools. Choose Load available tools, then search by name or purpose.",
+            "Select a tool and read its purpose and Inputs. Enter the arguments yourself, or choose a local model and describe the job.",
+            "Choose Draft inputs only to prepare arguments. Review the JSON, especially destinations and file names.",
+            "Use Request selected tool only when ready. Some tools run immediately. If approval is required, review it under Approvals & team on the host."
+        ]),
+        new("client-peanut", "Peanut", "Draft a better prompt", "Peanut runs in the browser. You decide what goes to your computer.", 10,
+        [
+            "Open Ask Peanut for installation tips, model bundles or prompt help. The setup guide works without a downloaded model.",
+            "Under Setup council, load a compatible browser model or open a GGUF. Select the members you want to help with the draft.",
+            "Describe your goal and choose Draft a Council prompt. Review the suggestion in chat.",
+            "Use the draft in the intended connected chat. Edit the text and check the selected computer and team. Send it yourself when ready."
+        ])
+    ];
+}

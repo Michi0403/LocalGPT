@@ -10,6 +10,7 @@
             <a href="/publisherstudio/features#council-gallery">Council gallery and project</a>
             <a href="/publisherstudio/features#studio">All studios</a>
             <a href="/publisherstudio/features#together">With LocalGPT</a>
+            <a href="/features#client-files">Request a file from your phone</a>
         </p>
     }
     else
@@ -20,7 +21,8 @@
             <a class="primary" href="/features#learn-dotnet">Watch the .NET walkthrough ↓</a>
             <a href="/features#council-gallery">Council gallery and project</a>
             <a href="/features#training-studio">Training studio and model guide</a>
-            <a href="/features#companion">Meet the companion</a>
+            <a href="/features#mobile-client">My LocalGPTs on your phone</a>
+            <a href="/features#companion">Desktop companion</a>
             <a href="/features#glass">Glass and Council setup</a>
             <a href="/features#benchmark">Benchmark a model</a>
             <a href="/#models">Council results</a>
@@ -28,8 +30,12 @@
             <a href="/features#together">With PublisherStudio</a>
         </p>
     }
-    <p class="build-note">New walkthroughs · LocalGPT 9.1.1 and PublisherStudio 5.3.9 · Earlier examples include LocalGPT 8.8.2, 8.8.3, the 8.9.0 preview and PublisherStudio 5.3.4.</p>
+    <p class="build-note">My LocalGPTs · LocalGPT 9.1.7 · File walkthroughs · LocalGPT 9.1.1 and PublisherStudio 5.3.9 · Earlier examples include LocalGPT 8.8.2, 8.8.3, the 8.9.0 preview and PublisherStudio 5.3.4.</p>
 </section>
+@if (!Publisher)
+{
+    <MobileWalkthroughs />
+}
 <DeliveryWalkthroughs />
 <CouncilGalleryWalkthrough />
 @if (Publisher)
