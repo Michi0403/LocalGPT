@@ -51,7 +51,11 @@ internal sealed record MobileTool(string Id, string Name, string Purpose, string
 internal sealed record ResultFile(int Index, string Name, bool Available, string? Digest);
 internal sealed record Occurrence(Guid Id, string Title, DateTimeOffset DueUtc, string Phase, string? Summary, string? Warning,
     bool Run = false, Guid? Conversation = null, bool Active = false, ResultFile[]? Files = null);
-internal sealed record Line(string Sender, string Text);
+/// <summary>One message in the current host's conversation, optionally tied to a Council result.</summary>
+/// <param name="Sender">Display label for the sender.</param>
+/// <param name="Text">Latest visible content.</param>
+/// <param name="RunId">Council occurrence whose delivery updates replace this message, if any.</param>
+internal sealed record Line(string Sender, string Text, Guid? RunId = null);
 internal sealed class DeviceReply
 {
     /// <summary>Show local network and HTTPS checks when a pairing request received no response.</summary>
@@ -110,7 +114,6 @@ internal sealed class HostState(SavedHost host)
     internal Guid? CurrentRun;
     internal bool AwaitingRun;
     internal string? Error;
-    internal readonly HashSet<Guid> Displayed = [];
     internal string? Download, DownloadName;
     internal DateTime Start = DateTime.Now.AddHours(1);
     internal Guid? Conversation;

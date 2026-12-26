@@ -326,17 +326,13 @@ public partial class App
                     break;
                 case "activities":
                     target.Events = result.Activities;
+                    UpdateCouncilReplies(target);
                     var current = target.Events.SingleOrDefault(e => e.Run && e.Id == target.CurrentRun);
                     if (current != null)
                     {
                         target.AwaitingRun = current.Active;
                         target.Status = current.Title + " · " + current.Phase;
                         if (!current.Active && current.Conversation != null) target.Conversation = current.Conversation;
-                        if (!current.Active && current.Summary?.Length > 0 && target.Displayed.Add(current.Id))
-                        {
-                            target.Messages.Add(new(current.Title, current.Summary));
-                            if (target == active) showReply = true;
-                        }
                     }
                     else target.Status = target.Events.Length == 1 ? "1 occurrence." : target.Events.Length + " occurrences.";
                     break;
@@ -348,6 +344,38 @@ public partial class App
             target.Status = target.Error = "No confirmed reply. Check the host before repeating a request.";
         }
         finally { target.Busy = false; }
+    }
+
+    /// <summary>Refresh the existing reply when a file arrives after Council completion.
+    /// Only the current run may add a new reply, so a cleared conversation stays empty.</summary>
+    /// <param name="target">The paired host whose activity list just refreshed.</param>
+    private void UpdateCouncilReplies(HostState target)
+    {
+        try
+        {
+            foreach (var item in target.Events)
+            {
+                if (!item.Run || item.Active || string.IsNullOrWhiteSpace(item.Summary)) continue;
+                var index = target.Messages.FindIndex(line => line.RunId == item.Id);
+                if (index < 0 && item.Id != target.CurrentRun) continue;
+
+                var reply = new Line(item.Title, item.Summary, item.Id);
+                if (index < 0)
+                {
+                    target.Messages.Add(reply);
+                    if (target == active) showReply = true;
+                }
+                else if (target.Messages[index] != reply)
+                {
+                    target.Messages[index] = reply;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogError("Council reply refresh failed ({Type}).", ex.GetType().Name);
+            throw;
+        }
     }
 
     private async Task RefreshAsync()
