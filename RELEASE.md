@@ -1,6 +1,12 @@
-# LocalGPT 9.1.7 · Tentative Tapir
+# LocalGPT 9.1.8 · Timid Tern
 
-**In development.** [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.1.7.md)
+**In development.** [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.1.8.md)
+
+Route mobile workbook requests through Auto Council and verify file delivery to the paired browser.
+
+## LocalGPT 9.1.7 · Tentative Tapir
+
+[Published release](https://github.com/Michi0403/LocalGPT/releases/tag/v9.1.7) · [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.1.7.md)
 
 Keep the same HTTPS name for a paired computer when its private IP address changes.
 
