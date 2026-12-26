@@ -68,6 +68,10 @@ namespace LocalGPT.BusinessObjects
         [System.Text.Json.Serialization.JsonIgnore]
         internal string[] ChatFileFormats { get; set; } = [];
 
+        /// <summary>True only for a scheduled run with an explicit single XLSX output. Prompt text cannot grant this choice.</summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        internal bool RequestsScheduledWorkbook => IsScheduledActivity && ChatFileFormats is ["xlsx"];
+
 
 
         /// <summary>Exact LocalGPT-generated attachment workspace identities attached to this request; these are source provenance, not model claims.</summary>

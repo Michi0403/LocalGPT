@@ -154,12 +154,24 @@ public sealed partial class GoalExecutionService
                     file.Status = "Choose the destination publication in the delivery card.";
                     continue;
                 }
+                System.Text.Json.JsonElement? worksheet = null;
+                if (file.Kind == "spreadsheet" && request.CouncilRequest.RequestsScheduledWorkbook)
+                {
+                    var policy = scope.ServiceProvider.GetRequiredService<AcornWorkbookPolicy>();
+                    if (!policy.TryPrepareChatWorkbook(goal.GoalText, result, out var cells))
+                    {
+                        file.Status = "The Council returned no valid workbook cells. Check the column names and data, then try again. No order was sent.";
+                        continue;
+                    }
+                    worksheet = cells;
+                }
                 file.PeerId = publishers[0];
                 file.RunId = result.RunId;
                 file.OperationId = Guid.NewGuid();
                 file.Status = "Checking the approval inbox. Do not repeat this order.";
                 await ledger.SaveAsync(goal, token).ConfigureAwait(false);
-                file.Status = await delivery.ProposeAsync(file, goal.DeliveryConversationId!.Value, draft.Title, draft.Body, token, open?.Single())
+                file.Status = await delivery.ProposeAsync(file, goal.DeliveryConversationId!.Value,
+                    worksheet?.GetProperty("sheetName").GetString() ?? draft.Title, draft.Body, token, open?.Single(), workbook: worksheet)
                     .ConfigureAwait(false);
                 pending = true;
             }

@@ -330,27 +330,35 @@ public sealed class MobileCompanionService(IProviderModelRuntimeService provider
     /// <summary>Reconcile only document orders attached to the exact authorized Council occurrence.</summary>
     /// <param name="entry">Occurrence already selected by device and session.</param>
     /// <param name="token">Host revocation or request cancellation.</param>
-    /// <returns>In-memory documents from the verified spool, including receipts that arrived after the Council ended.</returns>
-    private async Task<List<(string Name, byte[] Bytes)>> DocumentsAsync(ActivityEntry entry, CancellationToken token)
+    /// <returns>Verified files, including late receipts, and the current delivery state for the authorized device.</returns>
+    private async Task<(List<(string Name, byte[] Bytes)> Files, string? Status)> DocumentsAsync(ActivityEntry entry, CancellationToken token)
     {
         try
         {
             if (!entry.Plan.PinCompanionOutputs || entry.Plan.Kind != ScheduledActivityKind.Council ||
-                entry.Result == null || entry.Item.StartedUtc == null || entry.Item.Phase == ActivityPhase.Running) return [];
+                entry.Result == null || entry.Item.StartedUtc == null || entry.Item.Phase == ActivityPhase.Running) return ([], null);
             var id = entry.Item.Id;
             var checkpoint = await goals.GetCheckpointAsync(id, token);
-            if (checkpoint?.GoalId != id || checkpoint.DeliveryConversationId != id) return [];
+            if (checkpoint?.GoalId != id || checkpoint.DeliveryConversationId != id) return ([], null);
             var documents = new List<(string, byte[])>();
+            string? status = null;
             foreach (var file in checkpoint.ChatOutputs)
             {
                 token.ThrowIfCancellationRequested();
-                if (!delivery.Documents.Contains(file.Kind) || delivery.Returned(file, id) is not
+                if (!delivery.Documents.Contains(file.Kind)) continue;
+                if (delivery.Returned(file, id) is not
                     { DocumentBytes: { Length: > 0 and <= 16 * 1024 * 1024 } bytes } item ||
-                    item.ApprovedDocumentKind != file.Kind || file.DownloadUrl != $"/api/onewire/work/{item.Id:D}/document") continue;
+                    item.ApprovedDocumentKind != file.Kind || file.DownloadUrl != $"/api/onewire/work/{item.Id:D}/document")
+                {
+                    status = delivery.Order(file, id) is { } order
+                        ? order.DocumentBytes?.Length > 16 * 1024 * 1024 ? "This file exceeds 16 MiB. Open it on the host." : delivery.Progress(order)
+                        : file.Status;
+                    continue;
+                }
                 var extension = file.Kind switch { "spreadsheet" => "xlsx", "text" => "docx", _ => file.Kind };
                 documents.Add(("PublisherStudio." + extension, bytes));
             }
-            return documents;
+            return (documents, status);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -370,19 +378,37 @@ public sealed class MobileCompanionService(IProviderModelRuntimeService provider
                 var run = session.Runs.Contains(entry.Item.Id);
                 if (run && entry.Result?.Conversation is Guid chat) session.Conversations.Add(chat);
                 var files = new List<CompanionResultFile>();
+                var phase = entry.PhaseLabel;
+                var warning = entry.Result?.Warning;
+                var summary = entry.Result?.Summary;
                 if (https && session.Device.Grant.Downloads && entry.Plan.PinCompanionOutputs)
                 {
                     foreach (var f in entry.Result?.Files ?? [])
                         files.Add(new(files.Count, Path.GetFileName(f.Name), f.CompanionDigest != null, f.CompanionDigest));
-                    foreach (var doc in await DocumentsAsync(entry, token))
+                    var returned = await DocumentsAsync(entry, token);
+                    if (entry.Plan.OutputFormat == "xlsx")
+                    {
+                        if (returned.Files.Count > 0)
+                        {
+                            phase = "Workbook ready";
+                            summary = "PublisherStudio returned the workbook. Choose Get to download it.";
+                            warning = null;
+                        }
+                        else if (!string.IsNullOrWhiteSpace(returned.Status))
+                        {
+                            phase = "Workbook delivery";
+                            summary = warning = returned.Status;
+                        }
+                    }
+                    foreach (var doc in returned.Files)
                         files.Add(new(files.Count, doc.Name, true, Convert.ToHexString(SHA256.HashData(doc.Bytes))));
                 }
                 activities.Add(new
                 {
-                    entry.Item.Id, entry.Item.Title, entry.Item.DueUtc, phase = entry.PhaseLabel, summary = entry.Result?.Summary,
+                    entry.Item.Id, entry.Item.Title, entry.Item.DueUtc, phase, summary,
                     run, conversation = entry.Result?.Conversation,
                     active = entry.Item.Phase is ActivityPhase.Planned or ActivityPhase.Running or ActivityPhase.Waiting,
-                    warning = entry.Result?.Warning, files
+                    warning, files
                 });
             }
             return new { activities };
@@ -417,7 +443,7 @@ public sealed class MobileCompanionService(IProviderModelRuntimeService provider
             }
             else
             {
-                var documents = await DocumentsAsync(entry, token);
+                var documents = (await DocumentsAsync(entry, token)).Files;
                 var position = request.Index - files.Count;
                 if (position >= documents.Count) throw new CompanionInputException("Refresh the returned documents.");
                 (name, bytes) = documents[position];

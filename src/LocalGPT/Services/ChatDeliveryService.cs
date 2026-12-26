@@ -533,20 +533,34 @@ public sealed class ChatDeliveryService(ILogger<ChatDeliveryService> diagnosticL
         }
     }
 
+    /// <summary>Propose a single reviewed document through the normal deferred approval broker.</summary>
+    /// <param name="file">Goal output with an allocated operation and peer.</param>
+    /// <param name="conversation">Owning chat or mobile occurrence.</param>
+    /// <param name="title">Proposed document title.</param>
+    /// <param name="content">Reviewed text when no typed worksheet is supplied.</param>
+    /// <param name="token">Cancels the proposal.</param>
+    /// <param name="chosen">Optional approved editor and page.</param>
+    /// <param name="markdown">Use Story formatting for approved Word text.</param>
+    /// <param name="workbook">Validated worksheet cells instead of a text or CSV payload.</param>
+    /// <returns>Approval or validation status. File completion requires a later verified receipt.</returns>
     internal async Task<string> ProposeAsync(ChatOutputRequirement file, Guid conversation, string title,
-        string content, CancellationToken token, ChatEditorTarget? chosen = null, bool markdown = false)
+        string content, CancellationToken token, ChatEditorTarget? chosen = null, bool markdown = false,
+        JsonElement? workbook = null)
     {
         try
         {
             if (!Documents.Contains(file.Kind) || conversation == Guid.Empty || file.OperationId == Guid.Empty ||
-                string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(content) || !Publishers().Contains(file.PeerId))
+                string.IsNullOrWhiteSpace(title) || (workbook.HasValue ? file.Kind != "spreadsheet" : string.IsNullOrWhiteSpace(content)) ||
+                !Publishers().Contains(file.PeerId))
                 return "Choose an available PublisherStudio and review the document title and content.";
             await using var scope = scopes.CreateAsyncScope();
             var services = scope.ServiceProvider;
             var payload = new Dictionary<string, object>
             {
-                ["kind"] = file.Kind, ["title"] = title, ["content"] = content, ["presentation"] = "visible"
+                ["kind"] = file.Kind, ["title"] = title, ["presentation"] = "visible"
             };
+            if (workbook.HasValue) payload["workbook"] = workbook.Value;
+            else payload["content"] = content;
             if (markdown && file.Kind == "text") payload["contentFormat"] = "markdown";
             if (chosen != null)
             {
@@ -604,6 +618,8 @@ public sealed class ChatDeliveryService(ILogger<ChatDeliveryService> diagnosticL
     {
         OneWireWorkStatus.Declined => "Declined. Review the decision before starting a new order.",
         OneWireWorkStatus.Cancelled => "Cancelled. No automatic retry.",
+        OneWireWorkStatus.Failed when item.Error.Contains("No clear space", StringComparison.OrdinalIgnoreCase) =>
+            "PublisherStudio had no clear space. Check the page size, shared objects and any fixed page selection before retrying.",
         OneWireWorkStatus.Failed when item.Error.Contains("editor", StringComparison.OrdinalIgnoreCase) =>
             "Open the target publication in PublisherStudio and keep its editor tab active. Check for an existing document before requesting a new copy.",
         OneWireWorkStatus.Failed => "PublisherStudio could not confirm delivery. Check the original page and use Recover existing file before considering a new order.",
@@ -629,7 +645,10 @@ public sealed class ChatDeliveryService(ILogger<ChatDeliveryService> diagnosticL
             return work.GetConversation(conversation).FirstOrDefault(item => item.DocumentConversationId == conversation &&
                 item.Request.TargetPeerId == file.PeerId && item.CapabilityKey == Capability &&
                 (file.Dispatch is { } dispatch ? item.Id == dispatch.WorkItemId && item.CorrelationId == dispatch.CorrelationId :
-                    item.Request.WorkOrderKey == $"chat-file:{file.OperationId:N}"));
+                    item.Request.WorkOrderKey == $"chat-file:{file.OperationId:N}" ||
+                    (file.Kind == "spreadsheet" && item.ApprovedWorkbookParametersSha256 != null &&
+                     item.Request.MessageId == file.OperationId && item.CorrelationId == file.OperationId &&
+                     item.Request.WorkOrderKey == $"workbook:{file.OperationId:N}")));
         }
         catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {

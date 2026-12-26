@@ -220,7 +220,7 @@ public sealed partial class GoalExecutionService(
             // that task without letting a planning response add unrelated teams or additional external effects.
             var scopedWorkbook = IsVerifiedWorkbookGoal(request.CouncilRequest.ExternalProjectContextJson,
                 request.RequestingPeerId, requiredCapabilities);
-            var workflowOwnsDelivery = scopedWorkbook || (request.PreserveSelectedTeam && selected is not null &&
+            var workflowOwnsDelivery = scopedWorkbook || request.CouncilRequest.RequestsScheduledWorkbook || (request.PreserveSelectedTeam && selected is not null &&
                 selected.RequiredCompletedFunctions.Count > 0 && selected.WorkflowSteps.Count(step => step.IsEnabled) > 1);
             var semantic = workflowOwnsDelivery || missing.Contains("AssignedModelUnavailable") ? null
                 : await TrySemanticPlanAsync(text, request, configuredTeams, functions, skills,

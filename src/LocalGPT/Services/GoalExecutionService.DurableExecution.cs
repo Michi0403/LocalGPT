@@ -238,7 +238,8 @@ public sealed partial class GoalExecutionService
             var originalWorkbookFlag = request.CouncilRequest.PrepareVerifiedWorkbook;
             try
             {
-                request.CouncilRequest.PrepareVerifiedWorkbook = IsVerifiedWorkbookGoal(checkpoint.ExternalProjectContextJson,
+                request.CouncilRequest.PrepareVerifiedWorkbook = request.CouncilRequest.RequestsScheduledWorkbook ||
+                    IsVerifiedWorkbookGoal(checkpoint.ExternalProjectContextJson,
                     checkpoint.RequestingPeerId, checkpoint.RequiredCapabilities);
                 for (var stepIndex = 0; stepIndex < checkpoint.Steps.Count; stepIndex++)
                 {
@@ -299,6 +300,8 @@ public sealed partial class GoalExecutionService
                         ? RenderGoalContextRecoveryPrompt(checkpoint, step, stepIndex)
                         : checkpoint.Steps.Count == 1 && !step.Key.StartsWith("source-manifest-", StringComparison.Ordinal) ? originalPrompt :
                             RenderStepPrompt(checkpoint, step, stepIndex);
+                    if (request.CouncilRequest.RequestsScheduledWorkbook)
+                        request.CouncilRequest.Prompt += "\n\n" + OneWire.AcornWorkbookPolicy.ProposalInstruction;
                     request.CouncilRequest.MaxOutputTokens = recoveryStep
                         ? (step.Key.StartsWith(ContextFitStepPrefix, StringComparison.OrdinalIgnoreCase) ? originalOutputBudget : FitGoalRecoveryOutputBudget(checkpoint))
                         : originalOutputBudget;

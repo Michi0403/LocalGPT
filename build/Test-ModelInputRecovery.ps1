@@ -43,3 +43,25 @@ foreach ($example in '{"a.cs":"Fix type"}','{"repairs":{"a.cs":"Fix type"}}','{"
     }
 }
 Write-Output 'Verified paging, presentation, protected fields, duplicate names, work orders and manifest rejection.'
+
+# Exercise the compiled policy without opening a profile or requesting a work order.
+$policy = [Activator]::CreateInstance($lib.GetType('LocalGPT.Services.OneWire.AcornWorkbookPolicy', $true),
+    @([Microsoft.Extensions.Logging.Abstractions.NullLogger]::Instance))
+$prepare = $policy.GetType().GetMethod('TryPrepareChatWorkbook', [Reflection.BindingFlags]'Instance,NonPublic')
+$answer = [Activator]::CreateInstance($lib.GetType('LocalGPT.BusinessObjects.MultiModelCouncilResult', $true))
+$answer.FinalAnswer = 'The user wants an Excel file. Here is how to build it.'
+$inputs = [object[]]@("Create a supply workbook with columns Item and Count. Enter Clips 2, Pens 7 and Pins 4. Add a total. Deliver the result as a .xlsx file.", $answer, $null)
+if (-not $prepare.Invoke($policy, $inputs)) { throw 'Explicit workbook data was lost in the Council commentary.' }
+$rows = $inputs[2].GetProperty('rows')
+if ($rows.GetArrayLength() -ne 5 -or $rows[2][1].GetInt32() -ne 7 -or $rows[4][1].GetProperty('sum').GetString() -ne 'B2:B4') {
+    throw 'The verified worksheet lost numeric types or used the wrong sum range.'
+}
+$inputs[0] = 'Make a workbook from my report.'
+if ($prepare.Invoke($policy, $inputs)) { throw 'Unstructured Council prose was treated as workbook cells.' }
+$answer.FinalAnswer = '{"sheetName":"Inventory","rows":[["X","Y"],["A",3],["Total",{"sum":"B1:B2"}]]}'
+if ($prepare.Invoke($policy, $inputs)) { throw 'A formula including the header was accepted.' }
+$answer.FinalAnswer = '{"sheetName":"Inventory","rows":[["X","Y"],["A",3],["Total",{"sum":"B2:B2"}]]}'
+if (-not $prepare.Invoke($policy, $inputs)) { throw 'The valid structured model proposal was rejected.' }
+$answer.FailureCode = 'Failure'
+if ($prepare.Invoke($policy, $inputs)) { throw 'A failed Council offered a workbook.' }
+Write-Output 'Chat workbook review preserves numeric cells and totals and rejects prose, failed runs and invalid SUM ranges.'

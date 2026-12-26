@@ -55,6 +55,13 @@ public sealed partial class GoalExecutionService
 
             bool Staffable(OrganicCouncilTeamDefinition team) => availableModelCount <= 0 || staffing.CanStaff(team, availableModelCount);
             var candidates = ranked.Where(entry => Staffable(entry.Team)).ToList();
+            if (request.CouncilRequest.RequestsScheduledWorkbook)
+            {
+                // A reviewed file selection outranks keyword matches. Never select an excluded or unstaffable team.
+                var spreadsheet = candidates.FirstOrDefault(entry => entry.Team.Key == "spreadsheet-team").Team;
+                if (spreadsheet == null) missing.Add("Enable Spreadsheet Team and select enough installed participants.");
+                return spreadsheet;
+            }
             var minimumScore = ReadCatalogFallbackMinimumTeamScore();
             OrganicCouncilTeamDefinition? chosen = hasRequirements ? candidates.Where(entry => entry.Missing == 0).Select(entry => entry.Team).FirstOrDefault() : null;
             var routedByKeywordScore = false;

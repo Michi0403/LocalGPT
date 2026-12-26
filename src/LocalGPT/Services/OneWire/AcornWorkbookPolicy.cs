@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Xml;
 using LocalGPT.BusinessObjects;
 
@@ -75,6 +76,81 @@ public sealed partial class AcornWorkbookPolicy
         catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
             diagnosticLogger.LogError("AcornWorkbookPolicy.Decide failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <summary>Prepare typed cells for a user-selected workbook. Never interpret Council commentary as CSV.</summary>
+    /// <param name="goal">Original request, including the selected output format.</param>
+    /// <param name="result">The completed Council proposal, before presentation formatting.</param>
+    /// <param name="workbook">Cells for the two existing approval screens. No document is dispatched here.</param>
+    /// <returns>True when the worksheet can be constructed and checked by the receiver.</returns>
+    internal bool TryPrepareChatWorkbook(string goal, MultiModelCouncilResult result, out JsonElement workbook)
+    {
+        try
+        {
+            workbook = default;
+            if (!string.IsNullOrWhiteSpace(result.FailureCode) || result.UserPoll != null) return false;
+            var valid = TryReadResultCandidate(result, out var proposed) && CanSubmitCells(proposed);
+            // An explicit two-column list is also a source of verifiable rows. Preserve literal
+            // values even when a small model echoed the example or replaced a formula with text.
+            if (TryReadCountTable(goal, out var table))
+            {
+                if (!valid || !JsonElement.DeepEquals(table.GetProperty("rows"), proposed.GetProperty("rows")))
+                    diagnosticLogger.LogInformation("Prepared the explicit two-column data for workbook review.");
+                workbook = table;
+                return true;
+            }
+            if (!valid) return false;
+            workbook = proposed;
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("Workbook review failed ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <summary>Read a complete instruction with two named columns, labelled amounts and a requested sum.</summary>
+    /// <param name="input">User-authored input only. Reject partial matches, extra instructions and ambiguous amounts.</param>
+    /// <param name="table">Typed worksheet with a native sum over the actual data range.</param>
+    /// <returns>True only for a complete, validated table.</returns>
+    private bool TryReadCountTable(string input, out JsonElement table)
+    {
+        try
+        {
+            table = default;
+            if (input.Length > 16000) return false;
+            const RegexOptions options = RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.NonBacktracking;
+            const string label = @"[\p{L}][\p{L}\p{M} '\-]*";
+            var spec = Regex.Match(input.Trim(),
+                @"^(?:create|make|build|generate)\s+(?:an?\s+)?(?:[\p{L}\-]+\s+)*(?:workbook|spreadsheet|excel sheet)\s+with columns\s+" +
+                "(?<first>" + label + @")\s+and\s+(?<second>" + label + @")\.\s*(?:enter|include|add)\s+(?<items>.+?)\.\s*" +
+                @"(?:add|include|calculate)\s+(?:a\s+)?total\.?(?:\s+Deliver the result as a \.xlsx file\.)?$", options);
+            if (!spec.Success) return false;
+            var first = spec.Groups["first"].Value.Trim();
+            var second = spec.Groups["second"].Value.Trim();
+            if (first.Contains(" and ", StringComparison.OrdinalIgnoreCase) || second.Contains(" and ", StringComparison.OrdinalIgnoreCase))
+                return false;
+            var rows = new List<object[]> { new object[] { first, second } };
+            foreach (var item in Regex.Split(spec.Groups["items"].Value, @"\s*[,;]\s*(?:and\s+)?|\s+and\s+", options))
+            {
+                var cell = Regex.Match(item.Trim(), "^(?<key>" + label + @")\s+(?<amount>-?[0-9]+(?:\.[0-9]+)?)$", options);
+                if (!cell.Success || rows.Count > 254 ||
+                    !decimal.TryParse(cell.Groups["amount"].Value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                        CultureInfo.InvariantCulture, out var value)) return false;
+                rows.Add([cell.Groups["key"].Value.Trim(), value]);
+            }
+            rows.Add(["Total", new { sum = FormattableString.Invariant($"B2:B{rows.Count}") }]);
+            var candidate = JsonSerializer.SerializeToElement(new { sheetName = "Summary", rows });
+            if (!CanSubmitCells(candidate)) return false;
+            table = candidate;
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            diagnosticLogger.LogError("Explicit workbook table validation failed ({Type}).", ex.GetType().Name);
             throw;
         }
     }
