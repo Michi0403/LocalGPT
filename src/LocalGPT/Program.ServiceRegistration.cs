@@ -266,6 +266,8 @@ namespace LocalGPT
                 builder.Services.AddSingleton<IDxAiFunctionJsonService, DxAiFunctionJsonService>();
                 builder.Services.AddScoped<IDxAiFunctionCallRecoveryService, DxAiFunctionCallRecoveryService>();
                 builder.Services.AddSingleton<ILocalPathExplorerService, LocalPathExplorerService>();
+                builder.Services.AddScoped<UserStorageService>();
+                builder.Services.AddScoped<Microsoft.AspNetCore.Components.Server.Circuits.CircuitHandler>(provider => provider.GetRequiredService<UserStorageService>());
                 builder.Services.AddSingleton<IRegexFunctionParameterService, RegexFunctionParameterService>();
                 builder.Services.AddSingleton<IChatProtocolTextService, ChatProtocolTextService>();
                 builder.Services.AddSingleton<IChatProtocolProfile, HarmonyChatProtocolProfile>();

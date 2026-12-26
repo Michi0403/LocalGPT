@@ -28,10 +28,19 @@
             <DxMenuItem NavigateUrl="/minecraft-mod-builder" Stretched="true" Text='@T("Nav.Minecraft", "Minecraft Mod Builder")' CssClass="menu-item" IconCssClass="icon minecraft-icon"></DxMenuItem>
             <DxMenuItem NavigateUrl="/test-lab" Stretched="true" Text='@T("Nav.TestLab", "Test Lab")' CssClass="menu-item" IconCssClass="icon testlab-icon"></DxMenuItem>
             <DxMenuItem NavigateUrl="/install" Stretched="true" Text='@T("Nav.Install", "Install")' CssClass="menu-item" IconCssClass="icon installation-icon"></DxMenuItem>
+            <DxMenuItem Stretched="true" Text='@T("Nav.Storage", "Storage")' CssClass="menu-item" IconCssClass="icon storage-icon" Click="() => storageVisible = true" />
             <DxMenuItem NavigateUrl="/help" Stretched="true" Text='@T("Nav.Help", "Help")' CssClass="menu-item" IconCssClass="icon help-icon"></DxMenuItem>
 
         </Items>
     </DxMenu>
+@if (storageVisible)
+{
+    <DxPopup @bind-Visible="storageVisible" HeaderText='@T("Nav.Storage", "Storage")' Width="96vw" MaxHeight="94dvh" CloseOnOutsideClick="false">
+        <BodyContentTemplate Context="storageDialog">
+            <UserStorage />
+        </BodyContentTemplate>
+    </DxPopup>
+}
 </div>
     </Template>
     </DxFormLayoutItem>
@@ -40,6 +49,7 @@
 
 
 @code {
+    private bool storageVisible;
     /// <summary>
     /// Performs t for <see cref="NavMenu"/>, keeping the operation consistent with the state and invariants of the surrounding nav menu workflow.
     /// </summary>

@@ -55,6 +55,7 @@
 
 ::deep .home-icon { -webkit-mask-image: url("images/home.svg"); mask-image: url("images/home.svg"); }
 ::deep .installation-icon { -webkit-mask-image: url("images/installation.svg"); mask-image: url("images/installation.svg"); }
+::deep .storage-icon { -webkit-mask-image: url("images/icons/ribbon/fluent/folder-open.svg"); mask-image: url("images/icons/ribbon/fluent/folder-open.svg"); }
 ::deep .aichat-icon { -webkit-mask-image: url("images/aichat.svg"); mask-image: url("images/aichat.svg"); }
 ::deep .council-icon { -webkit-mask-image: url("images/model-council.svg"); mask-image: url("images/model-council.svg"); }
 ::deep .database-icon { -webkit-mask-image: url("images/icons/ribbon/fluent/table.svg"); mask-image: url("images/icons/ribbon/fluent/table.svg"); }

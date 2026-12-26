@@ -1,0 +1,134 @@
+@namespace LocalGPT.Components.Shared
+@inject ILogger<UserStorage> Logger
+@inject UserStorageService Storage
+@inject LocalGPT.Services.Localization.ILocalGptLocalizationService Localization
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+<div class="razor-component-boundary">
+    <DxFormLayout CssClass="razor-component-layout-owner UserStorage">
+        <DxFormLayoutItem ColSpanMd="12">
+            <Template Context="storageBody">
+                @if (!Storage.IsDesktop)
+                {
+                    <p role="status">@Label("Open Storage on the computer running LocalGPT.")</p>
+                }
+                else
+                {
+                <div class="storage-browser">
+                    <div class="storage-locations" role="group" aria-label='@Label("Locations")'>
+                        <strong>@Label("Locations")</strong>
+                        @foreach (var place in locations)
+                        {
+                            <DxButton Text="@Label(place.Title)" title="@place.Path" Enabled="@(!busy)" aria-pressed="@(place == root ? "true" : "false")"
+                                      RenderStyle="@(place == root ? ButtonRenderStyle.Primary : ButtonRenderStyle.Secondary)"
+                                      Click="() => LoadAsync(place, place.Path, false)" />
+                        }
+                    </div>
+                    <div class="storage-workspace">
+                    @if (listing != null && root != null)
+                    {
+                        <div class="storage-heading">
+                            <div>
+                                <h2>@Label(root.Title)</h2>
+                                <span class="storage-path">@listing.Folder</span>
+                            </div>
+                            <div role="status">
+                                <strong title='@($"{visibleBytes:N0} {Label("Bytes")}")'>@rows.Count.ToString("N0") @Label("items") · @FormatSize(visibleBytes)</strong>
+                                <div>@(tree ? Label("Including subfolders") : Label("This folder only"))</div>
+                            </div>
+                        </div>
+                        @if (!logsOnly && categories.Length > 0)
+                        {
+                            <ul class="storage-breakdown" aria-label='@Label("Type")'>
+                                @foreach (var category in categories)
+                                {
+                                    <li>
+                                        <span>@Label(category.Kind) · @category.Count.ToString("N0")</span>
+                                        <strong>@FormatSize(category.Size)</strong>
+                                        <progress aria-hidden="true" value="@category.Size" max="@visibleBytes"></progress>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                        <div class="storage-toolbar">
+                            <DxButton Text='@Label("Up")' Enabled="@(!busy && listing.Parent != null)"
+                                      Click="() => LoadAsync(root, listing.Parent!, false)" />
+                            <DxButton Text='@Label("Refresh")' Enabled="@(!busy)" Click="() => LoadAsync(root, listing.Folder, tree)" />
+                            <DxButton Text="@(tree ? Label("This folder only") : Label("Include subfolders"))" Enabled="@(!busy)"
+                                      Click="() => LoadAsync(root, listing.Folder, !tree)" />
+                            <DxButton Text="@(logsOnly ? Label("Show all") : Label("Logs"))" Enabled="@(!busy)"
+                                      Click="ToggleLogs" />
+                            @if (root.Content)
+                            {
+                                <DxButton Text='@Label("New folder")' Enabled="@(!busy && !creating)" Click="BeginFolder" />
+                            }
+                            <DxButton Text='@Label("Open in explorer")' Enabled="@(!busy)" Click="() => exploring = true" />
+                        </div>
+                        @if (creating)
+                        {
+                            <div class="storage-toolbar">
+                                <DxTextBox @bind-Text="name" CssClass="storage-name" NullText='@Label("Folder name")' aria-label='@Label("Folder name")' BindValueMode="BindValueMode.OnInput" />
+                                <DxButton Text='@Label("Create folder")' Enabled="@(!busy && !string.IsNullOrWhiteSpace(name))" Click="CreateAsync" />
+                                <DxButton Text='@Label("Cancel")' Enabled="@(!busy)" Click="CancelFolder" />
+                            </div>
+                        }
+                        @if (listing.Partial)
+                        {
+                            <p role="status">@Label("Partial totals. Some items were inaccessible or the 10,000 item limit was reached. Open a subfolder to narrow the list.")</p>
+                        }
+                    }
+                    @if (exploring && listing != null)
+                    {
+                        <LocalPathExplorer @bind-Visible="exploring" SelectedPath="@listing.Folder" SelectionMode="Browse" Title='@Label("Local files")' />
+                    }
+                    @if (busy)
+                    {
+                        <span role="status">@Label("Reading local storage…")</span>
+                    }
+                    @if (!string.IsNullOrEmpty(message))
+                    {
+                        <p role="alert">@message</p>
+                    }
+                    @if (selected != null)
+                    {
+                        <div class="storage-details">
+                            <strong class="storage-path">@selected.Path</strong>
+                            <p>@Label(selected.Kind) · @selected.Bytes?.ToString("N0") @Label("Bytes") · @selected.Changed.ToString("g")</p>
+                            @if (preview != null)
+                            {
+                                <small>@Label("Text preview · first 8,192 characters")</small>
+                                <pre>@preview</pre>
+                            }
+                        </div>
+                    }
+                    @if (listing != null)
+                    {
+                        <DxGrid @key="listing" Data="@rows" PageSize="15" ShowFilterRow="true" ShowSearchBox="true"
+                                HighlightRowOnHover="true" CssClass="storage-grid">
+                            <Columns>
+                                <DxGridDataColumn FieldName="@nameof(StorageEntry.Name)" Caption='@Label("Name")' MinWidth="190" />
+                                <DxGridDataColumn Caption='@Label("Action")' Width="128px">
+                                    <CellDisplayTemplate Context="storageCell">
+                                        @{ var item = (StorageEntry)storageCell.DataItem; }
+                                        <DxButton Text="@(item.Bytes == null ? Label("Open") : Label("Details"))"
+                                                  RenderStyle="ButtonRenderStyle.Secondary" Enabled="@(!busy)" Click="() => InspectAsync(item)" />
+                                    </CellDisplayTemplate>
+                                </DxGridDataColumn>
+                                <DxGridDataColumn FieldName="@nameof(StorageEntry.Kind)" Caption='@Label("Type")' Width="140px">
+                                    <CellDisplayTemplate Context="typeCell">
+                                        @Label(((StorageEntry)typeCell.DataItem).Kind)
+                                    </CellDisplayTemplate>
+                                </DxGridDataColumn>
+                                <DxGridDataColumn FieldName="@nameof(StorageEntry.Bytes)" Caption='@Label("Bytes")' DisplayFormat="N0" Width="140px" />
+                                <DxGridDataColumn FieldName="@nameof(StorageEntry.Changed)" Caption='@Label("Modified")' Width="190px" />
+                            </Columns>
+                        </DxGrid>
+                        <small>@Label("Links are skipped. The app shows file details only for logs and private application data.")</small>
+                    }
+                    </div>
+                </div>
+                }
+            </Template>
+        </DxFormLayoutItem>
+    </DxFormLayout>
+</div>

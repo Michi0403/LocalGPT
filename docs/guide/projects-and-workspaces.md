@@ -1,5 +1,15 @@
 # Projects and workspaces
 
+## Find generated files
+
+Open **Storage** in LocalGPT on the computer running the app. **App data** shows the profile, including logs, databases and model storage. Choose **Council files**, **Generated media**, **Build files** or a delivery location to view existing outputs. A location appears when its folder exists.
+
+The summary shows up to four file types that take the most space. Each bar shows that type’s share of the listed bytes. The grid gives exact byte counts.
+
+Use **Include subfolders** for deeper totals. The **Logs** filter shows log metadata. Search the grid and sort by size or date. The totals cover listed entries before the grid search. If the results are incomplete, open a smaller folder. Linked directories are skipped. **Details** shows a path, size and date. Text, Markdown and CSV files in content locations also have a short text preview.
+
+Use **Open in explorer** to navigate further. In the existing folder chooser, check the displayed directory, choose **New folder**, enter one name and select **Create folder**. LocalGPT opens the new folder. Choose **Use this folder** separately when setting a project path. Canceling a name leaves the disk unchanged. Creation respects the volume's permissions and name comparisons. Windows reserves device names such as CON and NUL.
+
 ## Durable project model
 
 A LocalGPT project is language-neutral. It can describe a .NET solution, firmware workspace, game content, documentation set, or another technical/creative structure.

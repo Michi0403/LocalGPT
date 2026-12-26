@@ -1,4 +1,6 @@
 @inject ILocalPathExplorerService PathExplorer
+@inject UserStorageService Storage
+@inject LocalGPT.Services.Localization.ILocalGptLocalizationService Localization
 
 @inject ILogger<LocalPathExplorer> Logger
 @inject INotificationService Notifier
@@ -19,11 +21,31 @@
                 <DxButton Text="Up" RenderStyle="ButtonRenderStyle.Secondary" Enabled="@CanGoUp" Click="GoUpAsync" />
                 <DxTextBox @bind-Text="pathInput" CssClass="local-path-address" @onkeydown="OnPathKeyDown" aria-label="Local path" />
                 <DxButton Text="Open" RenderStyle="ButtonRenderStyle.Secondary" Click="BrowseTypedAsync" />
+                @if (Storage.IsDesktop && current.IsDirectory && current.IsReadable)
+                {
+                    <DxButton Text='@FolderLabel("New folder")' Enabled="@(!addingFolder)" RenderStyle="ButtonRenderStyle.Secondary" Click="StartFolder" />
+                }
                 @if (SelectionMode.Equals("Directory", StringComparison.OrdinalIgnoreCase) && current.Exists && current.IsDirectory)
                 {
                     <DxButton Text="Use this folder" RenderStyle="ButtonRenderStyle.Primary" Click="SelectCurrentAsync" />
                 }
             </div>
+
+            @if (addingFolder && Storage.IsDesktop)
+            {
+                <div class="local-path-explorer-toolbar local-path-new-folder">
+                    <DxTextBox @bind-Text="folderName" BindValueMode="BindValueMode.OnInput" CssClass="local-path-address"
+                               NullText='@FolderLabel("Folder name")' aria-label='@FolderLabel("Folder name")' />
+                    <DxButton Text='@FolderLabel("Create folder")' RenderStyle="ButtonRenderStyle.Primary"
+                              Enabled="@(!string.IsNullOrWhiteSpace(folderName))" Click="ConfirmFolder" />
+                    <DxButton Text='@FolderLabel("Cancel")' RenderStyle="ButtonRenderStyle.Secondary" Click="CancelFolder" />
+                </div>
+                <div class="local-path-boundary">@FolderLabel("Create in") <strong>@current.CurrentPath</strong></div>
+                @if (folderError.Length > 0)
+                {
+                    <div class="local-path-warning" role="alert">@folderError</div>
+                }
+            }
 
             <div class="local-path-root-strip" aria-label="Suggested local roots">
                 @foreach (var root in current.SuggestedRoots.Take(10))
@@ -65,7 +87,7 @@
 
             <div class="local-path-explorer-footer">
                 <span><strong>Selected host path:</strong> @current.CurrentPath</span>
-                <span class="local-path-boundary">Browsing is read-only. A selected path is context, not authorization to write, build, execute, or delete.</span>
+                <span class="local-path-boundary">@FolderLabel("Only Create folder changes the disk. Selecting a path gives no permission to edit files.")</span>
             </div>
         </div>
     </BodyContentTemplate>
@@ -113,6 +135,78 @@
     /// <value>The title value exposed by <see cref="LocalPathExplorer"/>.</value>
     [Parameter] public string Title { get; set; } = "Choose a local path";
 
+    private string folderName = string.Empty;
+    private string folderError = string.Empty;
+    private bool addingFolder;
+
+    /// <summary>Returns the current language's folder action or fallback.</summary>
+    /// <param name="text">Default caption.</param>
+    /// <returns>Localized folder action.</returns>
+    private string FolderLabel(string text)
+    {
+        try
+        {
+            return Localization.Get("Storage." + text, fallback: text);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning("Folder action label unavailable ({FailureType}).", ex.GetType().Name);
+            return text;
+        }
+    }
+
+    /// <summary>Shows an empty editor without writing to disk or changing the selection.</summary>
+    private void StartFolder()
+    {
+        try
+        {
+            CancelFolder();
+            addingFolder = Storage.IsDesktop && current.IsDirectory && current.IsReadable;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError("Opening the folder editor failed ({FailureType}).", ex.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <summary>Forgets an unconfirmed name whenever the visible directory changes.</summary>
+    private void CancelFolder()
+    {
+        try
+        {
+            addingFolder = false;
+            folderName = string.Empty;
+            folderError = string.Empty;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError("Folder editor reset failed ({FailureType}).", ex.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <summary>Creates one named child of the displayed folder. The caller still chooses whether to select it.</summary>
+    private void ConfirmFolder()
+    {
+        try
+        {
+            if (!addingFolder || !current.IsDirectory || !current.IsReadable) return;
+            var child = Storage.CreateFolder(current.CurrentPath, folderName);
+            Browse(child);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning("New folder unavailable ({FailureType}).", ex.GetType().Name);
+            folderError = FolderLabel(ex switch
+            {
+                ArgumentException => "Enter one valid folder name without a path.",
+                UnauthorizedAccessException => "This folder does not allow changes.",
+                _ => "Could not create the folder. Check for an existing name, permissions or a full disk."
+            });
+        }
+    }
+
     /// <summary>
     /// Stores the internal current state used by <see cref="LocalPathExplorer"/> while executing its surrounding workflow.
     /// </summary>
@@ -138,8 +232,13 @@
     {
         try
         {
-        if (!Visible || loaded)
+        if (!Visible)
+        {
+            loaded = false;
+            CancelFolder();
             return;
+        }
+        if (loaded) return;
         loaded = true;
         Browse(string.IsNullOrWhiteSpace(SelectedPath) ? string.Empty : SelectedPath);
     
@@ -180,6 +279,7 @@
     {
         try
         {
+        CancelFolder();
         current = PathExplorer.Browse(new LocalPathBrowseRequest
         {
             Path = path,
@@ -299,6 +399,7 @@
     {
         try
         {
+            if (SelectionMode.Equals("Browse", StringComparison.OrdinalIgnoreCase)) return false;
             return SelectionMode.Equals("File", StringComparison.OrdinalIgnoreCase)
             ? entry.EntryKind.Equals("File", StringComparison.OrdinalIgnoreCase)
             : entry.EntryKind.Equals("Directory", StringComparison.OrdinalIgnoreCase);
