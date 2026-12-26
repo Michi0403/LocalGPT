@@ -114,6 +114,8 @@ internal sealed class HostState(SavedHost host)
     internal Guid? CurrentRun;
     internal bool AwaitingRun;
     internal string? Error;
+    /// <summary>Suppress duplicate activity-card summaries even after the user clears the thread.</summary>
+    internal readonly HashSet<Guid> Displayed = [];
     internal string? Download, DownloadName;
     internal DateTime Start = DateTime.Now.AddHours(1);
     internal Guid? Conversation;

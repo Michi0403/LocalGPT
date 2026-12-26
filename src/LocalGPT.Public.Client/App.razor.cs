@@ -357,7 +357,7 @@ public partial class App
             {
                 if (!item.Run || item.Active || string.IsNullOrWhiteSpace(item.Summary)) continue;
                 var index = target.Messages.FindIndex(line => line.RunId == item.Id);
-                if (index < 0 && item.Id != target.CurrentRun) continue;
+                if (index < 0 && (item.Id != target.CurrentRun || !target.Displayed.Add(item.Id))) continue;
 
                 var reply = new Line(item.Title, item.Summary, item.Id);
                 if (index < 0)
