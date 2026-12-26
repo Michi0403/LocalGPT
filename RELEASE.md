@@ -1,6 +1,12 @@
-# LocalGPT 9.1.8 · Timid Tern
+# LocalGPT 9.1.9 · Bashful Beluga
 
-**In development.** [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.1.8.md)
+**In development.** [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.1.9.md)
+
+Show local storage and generated files in the application and create a folder from the existing local path explorer.
+
+## LocalGPT 9.1.8 · Timid Tern
+
+[Published release](https://github.com/Michi0403/LocalGPT/releases/tag/v9.1.8) · [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.1.8.md)
 
 Route mobile workbook requests through Auto Council and verify file delivery to the paired browser.
 
