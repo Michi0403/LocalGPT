@@ -2,6 +2,11 @@
   "schema": 1,
   "news": [
     {
+      "date": "2026-12-27",
+      "title": "PublisherStudio 5.4.1 · Shy Shrew",
+      "text": "Open File → Storage to find exports, projects, pictures and logs while your publication stays open."
+    },
+    {
       "date": "2026-12-26",
       "title": "PublisherStudio 5.4.0 · Meek Mink",
       "text": "Keep the page you already designed. When an approved workbook needs more room, PublisherStudio can add a page and return the file to your paired browser."
@@ -33,6 +38,11 @@
     }
   ],
   "changes": [
+    {
+      "version": "5.4.1",
+      "codename": "Shy Shrew",
+      "text": "See file types by size, include subfolders in totals and preview text files. Create folders in content locations without leaving the editor."
+    },
     {
       "version": "5.4.0",
       "codename": "Meek Mink",
@@ -75,87 +85,87 @@
   "downloads": [
     {
       "name": "setupwinx64.zip",
-      "label": "Windows setup · x64 · 5.4.0",
-      "bytes": 32692781,
-      "sha256": "c053e308ea848c6b85b12a532bad807963124d19fe360e22d2b775df0f978b4d",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v540/setupwinx64.zip"
+      "label": "Windows setup · x64 · 5.4.1",
+      "bytes": 32692761,
+      "sha256": "eb75d2099e27c2de65c27ed875a9d0bdf12614237a9ff27b75bad353a1ee9f8e",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v541/setupwinx64.zip"
     },
     {
       "name": "setupwinarm64.zip",
-      "label": "Windows setup · ARM64 · 5.4.0",
-      "bytes": 31320445,
-      "sha256": "8b4cb5f1c0dae094cff2e04f958b9b26d34416edc145d352b0a4fc5edf4e5254",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v540/setupwinarm64.zip"
+      "label": "Windows setup · ARM64 · 5.4.1",
+      "bytes": 31320446,
+      "sha256": "6570c4605699a0c852fa47bf483b490787fe4bb12b28b996f2c37ad4849c854a",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v541/setupwinarm64.zip"
     },
     {
       "name": "setupwinx86.zip",
-      "label": "Windows setup · x86 · 5.4.0",
-      "bytes": 30487230,
-      "sha256": "c7c704885fb2e907eeb8e2fce48f2ab67e8834fb338a90af0edd8d7cda1f4b6f",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v540/setupwinx86.zip"
+      "label": "Windows setup · x86 · 5.4.1",
+      "bytes": 30487245,
+      "sha256": "9356b58160e70324c1ecba40b57fcf689d75212f395c41c2ce1acfe6e9ca6b98",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v541/setupwinx86.zip"
     },
     {
       "name": "winx64.zip",
-      "label": "Windows app · x64 · 5.4.0",
-      "bytes": 251305781,
-      "sha256": "05a639e33e52470cb1aa07a57d3224e204a5668e9d13d6a1fbba697e1a56d291",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v540/winx64.zip"
+      "label": "Windows app · x64 · 5.4.1",
+      "bytes": 251867500,
+      "sha256": "4bb8f5aaeedcd8b189b56cd5a92d5cbb4793bf958a5a24e364f83e67011e1e33",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v541/winx64.zip"
     },
     {
       "name": "winarm64.zip",
-      "label": "Windows app · ARM64 · 5.4.0",
-      "bytes": 246941292,
-      "sha256": "8402d2975417cdb053b642720f7b147a8c0cb7ded67069e8fdb829907da22032",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v540/winarm64.zip"
+      "label": "Windows app · ARM64 · 5.4.1",
+      "bytes": 247503228,
+      "sha256": "723850af33ac7e0990f62ddf8c1891d9fae25c258d693db42b32210c42d658a6",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v541/winarm64.zip"
     },
     {
       "name": "winx86.zip",
-      "label": "Windows app · x86 · 5.4.0",
-      "bytes": 246909105,
-      "sha256": "98edcbf40d1f6d8006af3d31107e3fe986419d0c0bf9852837d34de9b326348c",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v540/winx86.zip"
+      "label": "Windows app · x86 · 5.4.1",
+      "bytes": 247470812,
+      "sha256": "a58ea2a742df4433b3ccd8de4a0e5c9c18958e0fe786603d606de6854415e472",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v541/winx86.zip"
     },
     {
-      "name": "PublisherStudio-5.4.0-osx-arm64-full.pkg",
-      "label": "macOS · Apple silicon · 5.4.0",
-      "bytes": 198108445,
-      "sha256": "303ca299a19ce5bf42801fedbd186eb7643dc3e242ab4bd374da05ab45bb9434",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v540/PublisherStudio-5.4.0-osx-arm64-full.pkg"
+      "name": "PublisherStudio-5.4.1-osx-arm64-full.pkg",
+      "label": "macOS · Apple silicon · 5.4.1",
+      "bytes": 198683274,
+      "sha256": "7af9fcf4013ba019629a1972409049d621a99a8f0633ba833625e5facccd4630",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v541/PublisherStudio-5.4.1-osx-arm64-full.pkg"
     },
     {
-      "name": "PublisherStudio-5.4.0-osx-x64-full.pkg",
-      "label": "macOS · Intel · 5.4.0",
-      "bytes": 200852997,
-      "sha256": "d62f759f591afe355882a1689e2c16d4089c4ff61ac31e2ffdbae34dd42cd7ac",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v540/PublisherStudio-5.4.0-osx-x64-full.pkg"
+      "name": "PublisherStudio-5.4.1-osx-x64-full.pkg",
+      "label": "macOS · Intel · 5.4.1",
+      "bytes": 201385680,
+      "sha256": "40d4b880de7cf47389c7df4506ce58f3cfd25d467efcf89c2d359396e571476d",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v541/PublisherStudio-5.4.1-osx-x64-full.pkg"
     },
     {
-      "name": "PublisherStudio-5.4.0-linux-x64-full.deb",
-      "label": "Ubuntu / Debian · x64 · 5.4.0",
-      "bytes": 212606988,
-      "sha256": "8b02788e8de39433dccf9b77cdae26cf6eb377bd425c67284b2a00806a9f3914",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v540/PublisherStudio-5.4.0-linux-x64-full.deb"
+      "name": "PublisherStudio-5.4.1-linux-x64-full.deb",
+      "label": "Ubuntu / Debian · x64 · 5.4.1",
+      "bytes": 213144864,
+      "sha256": "d2dd244d55b06ca8972f6d067475e639ec8348d6a87335ac18717cbe17b31129",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v541/PublisherStudio-5.4.1-linux-x64-full.deb"
     },
     {
-      "name": "PublisherStudio-5.4.0-linux-arm64-full.deb",
-      "label": "Ubuntu / Debian · ARM64 · 5.4.0",
-      "bytes": 210079392,
-      "sha256": "de2d7a9fa0325de7c7f9ad262e0b316cd2715f4ec3ae1d70b2f5c64efc743477",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v540/PublisherStudio-5.4.0-linux-arm64-full.deb"
+      "name": "PublisherStudio-5.4.1-linux-arm64-full.deb",
+      "label": "Ubuntu / Debian · ARM64 · 5.4.1",
+      "bytes": 210620118,
+      "sha256": "fad3c34f824e942496f43ba36049b5b910070cdea20912ca9ed6ce6a853eb837",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v541/PublisherStudio-5.4.1-linux-arm64-full.deb"
     },
     {
-      "name": "PublisherStudio-5.4.0-osx-arm64-full.dmg",
-      "label": "macOS DMG · Apple silicon · 5.4.0",
-      "bytes": 221560264,
-      "sha256": "c1fc3500d141d50b432bffa8a1c226ffc6f4bc5657bc618cbb5a4bcd897be739",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v540/PublisherStudio-5.4.0-osx-arm64-full.dmg"
+      "name": "PublisherStudio-5.4.1-osx-arm64-full.dmg",
+      "label": "macOS DMG · Apple silicon · 5.4.1",
+      "bytes": 222325403,
+      "sha256": "085384b1aad55d61de6a358fc50a969f1a422e6a8ace8fe529d7884f5f13ed7b",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v541/PublisherStudio-5.4.1-osx-arm64-full.dmg"
     },
     {
-      "name": "PublisherStudio-5.4.0-osx-x64-full.dmg",
-      "label": "macOS DMG · Intel · 5.4.0",
-      "bytes": 225732448,
-      "sha256": "c4212ea4e7525a151c59d07a724178c287a9047901224190a905d90ae167e1a6",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v540/PublisherStudio-5.4.0-osx-x64-full.dmg"
+      "name": "PublisherStudio-5.4.1-osx-x64-full.dmg",
+      "label": "macOS DMG · Intel · 5.4.1",
+      "bytes": 222364544,
+      "sha256": "8819a29a61214a3c7f47985a7a59596343f373a6d7ddaf1dcd2f1b4046d2c73d",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v541/PublisherStudio-5.4.1-osx-x64-full.dmg"
     }
   ]
 }
