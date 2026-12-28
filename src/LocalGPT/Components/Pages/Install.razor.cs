@@ -102,6 +102,9 @@ namespace LocalGPT.Components.Pages
     /// <summary>File candidates visible to this launch, separate from the saved toolchain inventory.</summary>
     private IReadOnlyList<(string Name, string? Location, bool OnPath)> LinuxTools = [];
 
+    /// <summary>Keeps the Linux checklist collapsed until the user opens it on either setup surface.</summary>
+    private bool showLinuxSteps;
+
     /// <summary>Refreshes Linux setup evidence without changing drafts or invoking external commands.</summary>
     private void RefreshLinuxTools()
     {

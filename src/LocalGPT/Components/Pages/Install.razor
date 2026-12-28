@@ -118,6 +118,54 @@
                                        ActiveKeyChanged="OnInstallSectionChanged"
                                        AriaLabel="Setup sections" />
             <div class="install-workbench-stage">
+            @if (ApplicationPathLayout?.Platform == "linux" && ActiveInstallSection is ("providers" or "guide"))
+            {
+                <article class="provider-install-guide-card linux-install" aria-labelledby="linux-install-title">
+                    <div class="provider-install-guide-card-heading">
+                        <h3 id="linux-install-title">
+                            <DxButton Click="@(() => showLinuxSteps = !showLinuxSteps)" RenderStyleMode="ButtonRenderStyleMode.Text"
+                                      aria-expanded='@(showLinuxSteps ? "true" : "false")'>@(showLinuxSteps ? "▾" : "▸") @T("Install.Linux.Title", "Linux and Steam Deck setup")</DxButton>
+                        </h3>
+                        <DxButton Click="RefreshLinuxTools" RenderStyleMode="ButtonRenderStyleMode.Outline">@T("Install.Linux.Check", "Check again")</DxButton>
+                    </div>
+                    @if (showLinuxSteps)
+                    {
+                        <p>@T("Install.Linux.Guide", "On SteamOS use Desktop Mode and keep the system read-only. Check the versions of the listed files before use. Steam may use a different PATH. Restart from the same launcher after changing it.")</p>
+                        <div class="linux-tool-list" aria-live="polite">
+                            @foreach (var tool in LinuxTools)
+                            {
+                                <div @key="tool.Name"><strong>@tool.Name</strong>
+                                    <span>@(tool.Location is null ? T("Install.Linux.Missing", "Not found") : tool.OnPath ? "PATH" : T("Install.Linux.Outside", "Outside PATH"))</span>
+                                    <code>@tool.Location</code>
+                                </div>
+                            }
+                        </div>
+                        <p>@T("Install.Linux.Ollama", "Check the existing server and model folder first. On Steam Deck use the official Linux amd64 archive. Verify its checksum and extract into an empty folder. Keep bin and lib together under ~/.local without replacing existing files. Skip the system installer.") <a href="https://github.com/ollama/ollama/releases" target="_blank" rel="noopener noreferrer">Ollama · Linux amd64</a></p>
+                        <p>@T("Install.Linux.Python", "If Python is missing, install uv for your user, then run the command below. In Toolchains, discover and link Python 3.12, then create the managed environment. In Local AI, install PyTorch for Linux CPU before the media profiles. Select a vision model in Ollama for OCR.") <a href="https://docs.astral.sh/uv/getting-started/installation/" target="_blank" rel="noopener noreferrer">uv</a></p>
+                        <div class="provider-install-commands"><code>uv python install 3.12</code></div>
+                        <p>@T("Install.Linux.Training", "For LoRA, NUTS or GRAFT, probe the selected Python environment first. Start on CPU. Verify AMD compute separately and leave shared memory for the desktop.") <DxButton RenderStyleMode="ButtonRenderStyleMode.Text" Click='() => OnInstallSectionChanged("local-ai")'>@T("Install.Linux.Runtime", "Local AI")</DxButton></p>
+                        <p>@T("Install.Linux.Build", "For development only, install the SDK required by global.json in ~/.dotnet and add it to PATH. Install PowerShell, Git and Node.js with npm. Verify the SDK and ASP.NET Core before building.")</p>
+                        <div class="top-container">
+                            <a href="https://dotnet.microsoft.com/download/dotnet/10.0" target="_blank" rel="noopener noreferrer">.NET 10</a>
+                            <a href="https://learn.microsoft.com/powershell/scripting/install/install-other-linux" target="_blank" rel="noopener noreferrer">PowerShell</a>
+                            <a href="https://nodejs.org/en/download" target="_blank" rel="noopener noreferrer">Node.js</a>
+                            <a href="https://cli.github.com/" target="_blank" rel="noopener noreferrer">GitHub CLI</a>
+                            <a href="https://git-scm.com/downloads/linux" target="_blank" rel="noopener noreferrer">Git</a>
+                        </div>
+                        <div class="provider-install-commands">
+                            <code>export DOTNET_ROOT="$HOME/.dotnet" &amp;&amp; export PATH="$HOME/.dotnet:$HOME/.local/bin:$PATH"</code>
+                            <code>dotnet --version &amp;&amp; dotnet --list-runtimes</code>
+                            <code>command -v pwsh || dotnet tool install --tool-path "$HOME/.local/bin" PowerShell --version 7.6.11</code>
+                            <code>pwsh --version &amp;&amp; node --version &amp;&amp; npm --version &amp;&amp; git --version</code>
+                            <code>git config --local --get user.name &amp;&amp; git config --local --get user.email</code>
+                            <code>gh --version &amp;&amp; gh auth status --hostname github.com</code>
+                            <code>flatpak info org.mozilla.firefox</code>
+                            <code>test -s "$HOME/.config/DevExpress/DevExpress_License.txt"</code>
+                            <code>pwsh -NoProfile -File ./Build-LocalDevelopment.ps1</code>
+                        </div>
+                    }
+                </article>
+            }
         <ConfigurationWorkbenchPanel SectionKey="providers" ActiveKey="@ActiveInstallSection" AriaLabel="AI providers">
         <LocalGptFormLayoutSurface OwnerType="@typeof(Install)" SectionName="providers" CanHide="true">
         <DxFormLayout CssClass="razor-section-layout-owner">
@@ -149,45 +197,6 @@
                     <DxButton data-companion="setup-guide" CssClass="localgpt-native-button" Click="OpenGuidedRuntimeSetup">@T("Install.ProviderInstall.GuidedAction", "Open guided install actions")</DxButton>
                 </div>
             </header>
-            @if (ApplicationPathLayout?.Platform == "linux")
-            {
-                <article class="provider-install-guide-card linux-install" aria-labelledby="linux-install-title">
-                    <div class="provider-install-guide-card-heading">
-                        <h3 id="linux-install-title">@T("Install.Linux.Title", "Linux and Steam Deck setup")</h3>
-                        <DxButton Click="RefreshLinuxTools" RenderStyleMode="ButtonRenderStyleMode.Outline">@T("Install.Linux.Check", "Check again")</DxButton>
-                    </div>
-                    <p>@T("Install.Linux.Guide", "On SteamOS use Desktop Mode and keep the system read-only. Check the versions of the listed files before use. Steam may use a different PATH. Restart from the same launcher after changing it.")</p>
-                    <div class="linux-tool-list" aria-live="polite">
-                        @foreach (var tool in LinuxTools)
-                        {
-                            <div @key="tool.Name"><strong>@tool.Name</strong>
-                                <span>@(tool.Location is null ? T("Install.Linux.Missing", "Not found") : tool.OnPath ? "PATH" : T("Install.Linux.Outside", "Outside PATH"))</span>
-                                <code>@tool.Location</code>
-                            </div>
-                        }
-                    </div>
-                    <p>@T("Install.Linux.Ollama", "Check the existing server and model folder first. On Steam Deck use the official Linux amd64 archive. Verify its checksum and extract into an empty folder. Keep bin and lib together under ~/.local without replacing existing files. Skip the system installer.") <a href="https://github.com/ollama/ollama/releases" target="_blank" rel="noopener noreferrer">Ollama · Linux amd64</a></p>
-                    <p>@T("Install.Linux.Python", "If Python is missing, install uv for your user, then run the command below. In Toolchains, discover and link Python 3.12, then create the managed environment. In Local AI, install PyTorch for Linux CPU before the media profiles. Select a vision model in Ollama for OCR.") <a href="https://docs.astral.sh/uv/getting-started/installation/" target="_blank" rel="noopener noreferrer">uv</a></p>
-                    <div class="provider-install-commands"><code>uv python install 3.12</code></div>
-                    <p>@T("Install.Linux.Training", "For LoRA, NUTS or GRAFT, probe the selected Python environment first. Start on CPU. Verify AMD compute separately and leave shared memory for the desktop.") <DxButton RenderStyleMode="ButtonRenderStyleMode.Text" Click='() => OnInstallSectionChanged("local-ai")'>@T("Install.Linux.Runtime", "Local AI")</DxButton></p>
-                    <p>@T("Install.Linux.Build", "For development only, install the SDK required by global.json in ~/.dotnet and add it to PATH. Install PowerShell, Git and Node.js with npm. Verify the SDK and ASP.NET Core before building.")</p>
-                    <div class="top-container">
-                        <a href="https://dotnet.microsoft.com/download/dotnet/10.0" target="_blank" rel="noopener noreferrer">.NET 10</a>
-                        <a href="https://learn.microsoft.com/powershell/scripting/install/install-other-linux" target="_blank" rel="noopener noreferrer">PowerShell</a>
-                        <a href="https://nodejs.org/en/download" target="_blank" rel="noopener noreferrer">Node.js</a>
-                        <a href="https://git-scm.com/downloads/linux" target="_blank" rel="noopener noreferrer">Git</a>
-                    </div>
-                    <div class="provider-install-commands">
-                        <code>export DOTNET_ROOT="$HOME/.dotnet" &amp;&amp; export PATH="$HOME/.dotnet:$HOME/.local/bin:$PATH"</code>
-                        <code>dotnet --version &amp;&amp; dotnet --list-runtimes</code>
-                        <code>command -v pwsh || dotnet tool install --tool-path "$HOME/.local/bin" PowerShell --version 7.6.11</code>
-                        <code>pwsh --version &amp;&amp; node --version &amp;&amp; npm --version &amp;&amp; git --version</code>
-                        <code>git config --local --get user.name &amp;&amp; git config --local --get user.email</code>
-                        <code>test -s "$HOME/.config/DevExpress/DevExpress_License.txt"</code>
-                        <code>pwsh -NoProfile -File ./Build-LocalDevelopment.ps1</code>
-                    </div>
-                </article>
-            }
             <LocalGPT.Learning.PeanutSetup />
             <div class="provider-install-guide-grid">
                 <article class="provider-install-guide-card">

@@ -3,6 +3,7 @@
 @inject ICompanionNotifier CompanionNotifier
 @inject IAiProviderBootstrapService Providers
 @inject IOllamaProcessService OllamaProcesses
+@inject IPlatformRuntimeService SetupPlatform
 @inject CouncilTextService CouncilText
 @inject ILogger<InitialSetupAssistantPanel> Logger
 @inject LocalGPT.Services.Localization.ILocalGptLocalizationService Localization
@@ -153,6 +154,10 @@
                             {
                                 <code>@ollamaStatus.ExecutablePath</code>
                             }
+                            @if (ExternalLinuxOllama)
+                            {
+                                <small role="status">@ollamaStatus.Message</small>
+                            }
                             @if (ollamaUpdateRequired)
                             {
                                 <div class="alert alert-warning" role="status">@T("A model requires a newer Ollama runtime. Update Ollama with explicit confirmation, then retry the model installation.")</div>
@@ -168,14 +173,14 @@
                     <div class="initial-setup-actions">
                         <DxButton data-companion="setup-detect" CssClass="localgpt-native-button" Enabled="@(!busy)" Click="DetectProviderAsync">Detect</DxButton>
                         <DxButton data-companion="setup-inventory" CssClass="localgpt-native-button" Enabled="@(!busy)" Click="ListProviderModelsAsync">List local models</DxButton>
-                        <DxButton data-companion="setup-install" CssClass="localgpt-native-button" Enabled="@(!busy)" Click="InstallProviderAsync">Install (confirmed)</DxButton>
+                        <DxButton data-companion="setup-install" CssClass="localgpt-native-button" Enabled="@(!busy && !(IsSelectedOllama && ExternalLinuxOllama))" Click="InstallProviderAsync">Install (confirmed)</DxButton>
                         @if (IsSelectedOllama)
                         {
-                            <DxButton data-companion="setup-guided" CssClass="localgpt-native-button" Enabled="@(!busy)" Click="GuidedOllamaSetupAsync">@T("Set up Ollama (confirmed: install / start / register)")</DxButton>
+                            <DxButton data-companion="setup-guided" CssClass="localgpt-native-button" Enabled="@(!busy && !ExternalLinuxOllama)" Click="GuidedOllamaSetupAsync">@T("Set up Ollama (confirmed: install / start / register)")</DxButton>
                             <DxButton data-companion="setup-start" CssClass="localgpt-native-button" Enabled="@(!(busy || !ollamaStatus.IsInstalled || ollamaStatus.IsRunning))" Click="StartOllamaAsync">Start Ollama</DxButton>
-                            <DxButton data-companion="setup-stop" CssClass="localgpt-native-button" Enabled="@(!(busy || !ollamaStatus.IsRunning))" Click="StopOllamaAsync">Stop Ollama</DxButton>
-                            <DxButton data-companion="setup-restart" CssClass="localgpt-native-button" Enabled="@(!(busy || !ollamaStatus.IsInstalled))" Click="RestartOllamaAsync">Restart Ollama</DxButton>
-                            <DxButton data-companion="setup-update" CssClass="localgpt-native-button" Enabled="@(!(busy || !ollamaStatus.IsInstalled))" Click="UpdateOllamaAsync">@T("Update Ollama (confirmed)")</DxButton>
+                            <DxButton data-companion="setup-stop" CssClass="localgpt-native-button" Enabled="@(!(busy || ExternalLinuxOllama || !ollamaStatus.IsRunning))" Click="StopOllamaAsync">Stop Ollama</DxButton>
+                            <DxButton data-companion="setup-restart" CssClass="localgpt-native-button" Enabled="@(!(busy || ExternalLinuxOllama || !ollamaStatus.IsInstalled))" Click="RestartOllamaAsync">Restart Ollama</DxButton>
+                            <DxButton data-companion="setup-update" CssClass="localgpt-native-button" Enabled="@(!(busy || ExternalLinuxOllama || !ollamaStatus.IsInstalled))" Click="UpdateOllamaAsync">@T("Update Ollama (confirmed)")</DxButton>
                             <DxButton data-companion="setup-inventory" CssClass="localgpt-native-button" Enabled="@(!busy)" Click="RefreshAsync">Refresh Ollama / models</DxButton>
                         }
                         else
@@ -492,6 +497,10 @@
     }
     /// <summary>Stores the current Ollama process status resolved by the existing lifecycle service.</summary>
     private OllamaProcessStatus ollamaStatus = new(false, false, null, Array.Empty<OllamaProcessInfo>(), string.Empty, "Ollama process status not checked yet.");
+
+    /// <summary>Protects a Linux listener started outside this LocalGPT instance, even when its process ID is hidden.</summary>
+    private bool ExternalLinuxOllama => SetupPlatform.ProviderBootstrapToken == "linux" && ollamaStatus.IsRunning &&
+        (ollamaStatus.Processes.Count != 1 || !ollamaStatus.Processes[0].IsManaged);
     /// <summary>
     /// Stores the internal hardware endpoint state used by <see cref="InitialSetupAssistantPanel"/> while executing its surrounding workflow.
     /// </summary>

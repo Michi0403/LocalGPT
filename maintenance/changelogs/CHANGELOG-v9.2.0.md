@@ -9,3 +9,6 @@
 - Inspect Linux developer tools from Setup, including commands outside the launcher PATH. Check the user Ollama model directory and discover service stores separately. A reachable API with a hidden owner provides inventory status only.
 - Reuse ordered handbook pages for print batches and validate repeated Linux link targets once per pass.
 - Added a Linux x64 CPU profile with an isolated PyTorch tensor probe, plus Python 3.12 setup instructions.
+- Made the Linux checklist available in the Setup guide and added GitHub CLI and Flatpak checks. Disable process controls for external Linux Ollama listeners.
+- Restricted the release Council template's automatic steps to read-only inventory. Build and delivery still require review.
+- Recorded the [Steam Deck CPU adapter measurement](../validation/VALIDATION-20261228-STEAMOS-CPU-LORA.md) with its held-out answer checks and added Firefox guidance to Companion.

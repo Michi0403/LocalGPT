@@ -1,7 +1,7 @@
 @namespace LocalGPT.PublicSite
 
 <section id="training-results" class="surface evidence" aria-labelledby="evidence-title">
-    <span class="kicker">Test records · 17 December 2026</span>
+    <span class="kicker">Test records · through 28 December 2026</span>
     <div class="section-title">
         <h2 id="evidence-title">Media AI and training results</h2>
         <div class="actions">
@@ -80,6 +80,8 @@
         new("learning-results", "What did the model learn?",
             "Reading a prepared answer one token at a time is easier than generating it from scratch. A workbook correction checks an additional step after the model responds.",
             [
+                new("Steam Deck · AMD CPU LoRA", "Qwen2.5 0.5B Instruct", "Base tokens", "21 / 89", "Adapter tokens", "24 / 89",
+                    "No complete matches", "The Deck trained on 20 public examples in 87.94 seconds. With the reference prefix supplied, the adapter predicted three more tokens. Both versions matched 0 of 4 held-out answers in free generation.", "VALIDATION-20261228-STEAMOS-CPU-LORA", "watch"),
                 new("GRAFT · identity", "Qwen2.5 0.5B Instruct", "Base tokens", "20 / 81", "Adapter tokens", "43 / 81",
                     "More correct tokens", "With the correct prefix supplied, the adapter predicted 23 more tokens. In free generation, both versions matched 0 of 4 complete answers.", "VALIDATION-20261213-GRAFT-QWEN-MLX"),
                 new("GRAFT · knowledge", "Qwen2.5 0.5B Instruct", "Base tokens", "3 / 10", "Adapter tokens", "7 / 10",

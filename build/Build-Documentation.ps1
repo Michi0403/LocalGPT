@@ -830,6 +830,15 @@ function Test-LocalGptDocfxPdfLinkStub {
     }
 }
 
+# Thousands of reads through the filesystem provider repeatedly enumerate mounts on SteamOS.
+function Read-LocalGptGeneratedHtml {
+    param([Parameter(Mandatory)][string]$Path)
+    if ($PSVersionTable.PSVersion.Major -ge 6 -and $IsLinux) {
+        return [IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8)
+    }
+    return Get-Content -LiteralPath $Path -Raw -Encoding UTF8
+}
+
 function Install-LocalGptWebsiteThemeAssets {
     param([Parameter(Mandatory)][string]$SiteRoot)
 
@@ -936,7 +945,7 @@ function Install-LocalGptWebsiteThemeAssets {
         # Version favicon URLs because browsers cache site icons more aggressively than normal assets.
         $faviconSvgHref = $prefixPath + "favicon.svg?v=$faviconSvgHash"
         $faviconIcoHref = $prefixPath + "favicon.ico?v=$faviconIcoHash"
-        $html = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8
+        $html = Read-LocalGptGeneratedHtml -Path $file.FullName
         $updated = $html
         # Own Mermaid source before DocFX's browser script can replace it with an SVG.
         $updated = [regex]::Replace($updated, '(?is)<pre>\s*<code class="(?:lang|language)-mermaid">(?<source>.*?)</code>\s*</pre>', {
@@ -1475,7 +1484,7 @@ function Update-LocalGptApiPresentation {
     $panelCount = 0
     foreach ($file in @(Get-ChildItem -LiteralPath $apiSiteRoot -Filter "*.html" -File -Recurse -ErrorAction SilentlyContinue)) {
         if ($file.Name -in @("toc.html", "index.html", "404.html", "search.html")) { continue }
-        $html = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8
+        $html = Read-LocalGptGeneratedHtml -Path $file.FullName
         $result = Convert-LocalGptApiMemberPanels -Html $html
         $updatedHtml = Convert-LocalGptApiKawaiiDetails -Html ([string]$result.Html)
         if ([string]::Equals($updatedHtml, $html, [StringComparison]::Ordinal)) { continue }
@@ -1555,7 +1564,7 @@ function Repair-LocalGptMissingNamespaceBreadcrumbLinks {
 
     $repairCount = 0
     foreach ($file in @(Get-ChildItem -LiteralPath $apiSiteRoot -Filter "*.html" -File -Recurse -ErrorAction SilentlyContinue)) {
-        $html = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8
+        $html = Read-LocalGptGeneratedHtml -Path $file.FullName
         $pageChanged = $false
         $factsEvaluator = [Text.RegularExpressions.MatchEvaluator]{
             param($factsMatch)
@@ -1572,13 +1581,19 @@ function Repair-LocalGptMissingNamespaceBreadcrumbLinks {
 
                 try {
                     $decodedPath = [Uri]::UnescapeDataString($hrefPath).Replace('/', [IO.Path]::DirectorySeparatorChar)
-                    $targetPath = [IO.Path]::GetFullPath((Join-Path $file.DirectoryName $decodedPath))
+                    $targetPath = if ($PSVersionTable.PSVersion.Major -ge 6 -and $IsLinux) {
+                        [IO.Path]::GetFullPath([IO.Path]::Combine($file.DirectoryName, $decodedPath))
+                    } else {
+                        [IO.Path]::GetFullPath((Join-Path $file.DirectoryName $decodedPath))
+                    }
                 }
                 catch {
                     return $linkMatch.Value
                 }
 
-                if (Test-Path -LiteralPath $targetPath -PathType Leaf) { return $linkMatch.Value }
+                if ($PSVersionTable.PSVersion.Major -ge 6 -and $IsLinux) {
+                    if ([IO.File]::Exists($targetPath)) { return $linkMatch.Value }
+                } elseif (Test-Path -LiteralPath $targetPath -PathType Leaf) { return $linkMatch.Value }
 
                 $script:localGptMissingNamespaceBreadcrumbRepairCount++
                 $script:localGptMissingNamespaceBreadcrumbPageChanged = $true
@@ -1621,7 +1636,7 @@ function Update-LocalGptApiNavigation {
     $pageMap = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([StringComparer]::OrdinalIgnoreCase)
     foreach ($file in @(Get-ChildItem -LiteralPath $apiSiteRoot -Filter "*.html" -File -Recurse -ErrorAction SilentlyContinue)) {
         if ($file.Name -in @("toc.html", "index.html", "404.html", "search.html")) { continue }
-        $html = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8
+        $html = Read-LocalGptGeneratedHtml -Path $file.FullName
         $title = Get-LocalGptHtmlDocumentTitle -Html $html -Fallback $file.BaseName
         $body = Get-LocalGptHtmlDocumentBody -Html $html
         $metadata = Get-LocalGptApiPageMetadata -Title $title -Html $body
@@ -1840,7 +1855,7 @@ function New-LocalGptHtmlPrintBook {
         $relative = (Get-LocalGptRelativePath -Root $SiteRoot -Path $page.FullName).Replace('\', '/')
         $anchor = 'localgpt-document-{0:D5}' -f (($StartIndex + $index) + 1)
         $anchorMap[$relative] = $anchor
-        $html = Get-Content -LiteralPath $page.FullName -Raw -Encoding UTF8
+        $html = Read-LocalGptGeneratedHtml -Path $page.FullName
         $title = Get-LocalGptHtmlDocumentTitle -Html $html -Fallback $relative
         $body = Get-LocalGptHtmlDocumentBody -Html $html
         $isApi = $relative.StartsWith('api/', [StringComparison]::OrdinalIgnoreCase)

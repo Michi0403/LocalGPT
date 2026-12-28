@@ -1328,7 +1328,10 @@
     color: var(--bs-danger, #dc3545);
 }
 
-.linux-install { min-width: 0; overflow-wrap: anywhere; }
+.linux-install { margin-block-end: .8rem; min-width: 0; overflow-wrap: anywhere; }
+.linux-install .provider-install-guide-card-heading { flex-wrap: wrap; align-items: center; }
+.linux-install h3 { margin: 0; min-width: 0; }
+.linux-install ::deep button { white-space: normal; }
 .linux-tool-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; }
 .linux-tool-list > div { border-inline-start: .2rem solid currentColor; padding-inline-start: .65rem; }
 .linux-tool-list span { margin-inline-start: .6rem; }
