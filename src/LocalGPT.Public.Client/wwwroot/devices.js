@@ -54,6 +54,7 @@ async function browserPermission(address) {
 }
 export function init(dotnet) {
     owner=dotnet;
+    document.dispatchEvent(new Event('companion-ready'));
     let hosts=[];
     try {
         const list=JSON.parse(localStorage.getItem(storage)||'[]');

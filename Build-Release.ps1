@@ -28,7 +28,8 @@ param(
     [switch]$WslChildBuild,
     [switch]$SkipReleaseBundle,
     [string]$PreparedDocumentationRoot = "",
-    [ValidateSet('None', 'Update', 'UpdateWithSudo')][string]$DotNetWorkloads = 'None'
+    [ValidateSet('None', 'Update', 'UpdateWithSudo')][string]$DotNetWorkloads = 'None',
+    [switch]$IncludeFlatpak
 )
 
 $ErrorActionPreference = "Stop"
@@ -48,6 +49,12 @@ function Initialize-BuildConsoleEncoding {
 Initialize-BuildConsoleEncoding
 
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
+if ($IncludeFlatpak) {
+    if ($CompileOnly -or $Runtime -cnotin @('linux-x64','linux-arm64')) {
+        throw 'Use -IncludeFlatpak with one native Linux -Runtime and a full build.'
+    }
+    & (Join-Path $root 'build/flatpak/Build-Flatpak.ps1') -Rid $Runtime -CheckHost
+}
 . (Join-Path $root 'build/RepositoryBuildLock.Common.ps1')
 $repositoryBuildLock = Enter-LocalGptRepositoryBuildLock -RepositoryRoot $root -Operation 'the release build'
 $restoredToolchains = $null
@@ -877,7 +884,7 @@ function Publish-UnixRuntime {
         $script:releaseZipPaths.Add($portableSetupZip)
         Write-Host "Created portable $Rid application/setup ZIPs $portableAppZip and $portableSetupZip." -ForegroundColor Green
 
-        $nativeArtifacts = & $script:nativeReleasePackagingScript -ProductName 'LocalGPT' -ExecutableName $appExecutable -Version $appVersion -Rid $Rid -Mode $mode -PayloadDirectory $publishFolder -OutputDirectory $artifacts -PackagingTool $script:releasePackagingTool -DependencyPolicy LocalGPT -UseContainerFallback:$UseContainerPackaging -ProvisionHomebrewTools:$ProvisionNativePackagingTools -RequireOptionalPackages:$RequireOptionalNativePackages -ForceRebuildArtifacts:$ForceRebuildArtifacts -DeferMacNotarization:$script:deferMacNotarization -MacIconSource (Join-Path $root 'src/LocalGPT/wwwroot/android-chrome-512x512.png') -DmgBackgroundPath (Join-Path $root 'build/assets/LocalGPT-dmg-background.png') -SkipMacNotarization:$AllowUnsignedMacPackages
+        $nativeArtifacts = & $script:nativeReleasePackagingScript -ProductName 'LocalGPT' -ExecutableName $appExecutable -Version $appVersion -Rid $Rid -Mode $mode -PayloadDirectory $publishFolder -OutputDirectory $artifacts -PackagingTool $script:releasePackagingTool -DependencyPolicy LocalGPT -UseContainerFallback:$UseContainerPackaging -ProvisionHomebrewTools:$ProvisionNativePackagingTools -RequireOptionalPackages:$RequireOptionalNativePackages -IncludeFlatpak:$IncludeFlatpak -ForceRebuildArtifacts:$ForceRebuildArtifacts -DeferMacNotarization:$script:deferMacNotarization -MacIconSource (Join-Path $root 'src/LocalGPT/wwwroot/android-chrome-512x512.png') -DmgBackgroundPath (Join-Path $root 'build/assets/LocalGPT-dmg-background.png') -SkipMacNotarization:$AllowUnsignedMacPackages
         foreach ($artifact in @($nativeArtifacts)) { if (-not [string]::IsNullOrWhiteSpace([string]$artifact)) { $script:releaseZipPaths.Add([string]$artifact) } }
         # Native artifacts are now complete; do not keep another multi-gigabyte documentation-bearing RID tree alive.
         Remove-Item -LiteralPath $publishFolder, $setupPublishFolder -Recurse -Force -ErrorAction SilentlyContinue
@@ -1044,12 +1051,17 @@ function Get-RequiredRuntimeArtifactNames([string]$Rid, [string]$Version) {
     $profile.SetupAsset
     $baseName = "LocalGPT-$Version-$Rid-full"
     if ($Rid.StartsWith('osx-')) { "$baseName.tar.gz"; "$baseName.dmg"; "$baseName.pkg" }
-    elseif ($Rid.StartsWith('linux-')) { "$baseName.tar.gz"; "$baseName.deb" }
+    elseif ($Rid.StartsWith('linux-')) {
+        "$baseName.tar.gz"
+        "$baseName.deb"
+        if ($IncludeFlatpak) { "$baseName.flatpak" }
+        if ($RequireOptionalNativePackages) { "$baseName.rpm"; "$baseName.AppImage" }
+    }
     elseif ($Rid -eq 'win-x64') { 'LocalGPTInstallerConsole.exe' }
 }
 
 function Get-RuntimeResumeKey {
-    return "$script:releaseSourceFingerprint|$Configuration|$IncludeWindowsWrapper|$UseContainerPackaging|$ProvisionNativePackagingTools|$RequireOptionalNativePackages"
+    return "$script:releaseSourceFingerprint|$Configuration|$IncludeWindowsWrapper|$UseContainerPackaging|$ProvisionNativePackagingTools|$RequireOptionalNativePackages|$IncludeFlatpak"
 }
 
 function Get-ResumableRuntimeFiles([string]$Rid) {

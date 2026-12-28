@@ -1,0 +1,15 @@
+{
+  "app-id": "io.github.Michi0403.LocalGPT",
+  "runtime": "org.freedesktop.Platform",
+  "runtime-version": "25.08",
+  "command": "localgpt",
+  "finish-args": [
+    "--share=network",
+    "--device=dri",
+    "--filesystem=~/.local/share/LocalGPT:create"
+  ],
+  "product": "LocalGPT",
+  "executable": "LocalGPT",
+  "icon": "docs/templates/localgpt/public/logo.svg",
+  "notices": "THIRD-PARTY-NOTICES.txt"
+}

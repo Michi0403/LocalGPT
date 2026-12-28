@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=LocalGPT
+Comment=Run local AI models and manage assistant conversations
+Exec=localgpt
+Icon=io.github.Michi0403.LocalGPT
+Terminal=true
+Categories=Utility;
+StartupNotify=false

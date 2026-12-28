@@ -6,6 +6,82 @@
         delete window.takeInvitation;
         return {address:parts.get('host') || '', invitation:parts.get('invite') || ''};
     };
+    // Capture the browser's one-use prompt before WebAssembly finishes starting.
+    let prompt, button, options, status, check, installed = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    const caption = () => {
+        if (button) button.textContent = installed ? 'Offline settings' : prompt ? 'Install My LocalGPTs' : 'Install options';
+    };
+    window.addEventListener('beforeinstallprompt', event => {
+        event.preventDefault();
+        prompt = event;
+        caption();
+    });
+    window.addEventListener('appinstalled', () => {
+        installed = true;
+        prompt = null;
+        caption();
+    });
+    let generation = 0;
+    async function offlineStatus(repair = false) {
+        if (!status) return;
+        const request = ++generation;
+        const done = text => {
+            if (request !== generation) return;
+            check.disabled = false;
+            status.textContent = text;
+        };
+        if (!navigator.serviceWorker || !window.isSecureContext)
+            return done('Offline access needs a secure browser connection.');
+        if (document.documentElement.dataset.offline === 'unavailable')
+            return done('Offline setup failed. Reconnect and reload.');
+        const worker = navigator.serviceWorker.controller;
+        if (!worker) return done('Offline files are not ready. Stay online for the first visit.');
+        check.disabled = true;
+        status.textContent = repair ? 'Checking and restoring missing files…' : 'Checking offline files…';
+        const channel = new MessageChannel();
+        const finish = text => {
+            clearTimeout(timeout);
+            channel.port1.close();
+            done(text);
+        };
+        const timeout = setTimeout(() => finish('Offline access unconfirmed. Reconnect and reload.'), repair ? 120000 : 10000);
+        channel.port1.onmessage = ({data}) => finish(data?.ready === true
+            ? 'Workspace available offline'
+            : 'Offline files incomplete. Check your connection and storage.');
+        try {
+            worker.postMessage({type: repair ? 'repair-companion' : 'check-companion'}, [channel.port2]);
+        } catch { finish('Offline access unavailable in this tab.'); }
+    }
+    document.addEventListener('companion-ready', () => {
+        button = document.getElementById('companion-install');
+        options = document.getElementById('install-options');
+        status = document.getElementById('install-status');
+        check = document.getElementById('offline-check');
+        const shortcut = document.getElementById('kde-shortcut');
+        if (!button || !options || !status || !check || !shortcut) return;
+        // A fixed public URL keeps pairing fragments and host addresses out of the downloaded link.
+        shortcut.href = 'data:text/plain;charset=utf-8,' + encodeURIComponent(
+            '[Desktop Entry]\nType=Link\nName=My LocalGPTs\nIcon=web-browser\nURL=https://localgptbymichi0403.legendarymichi.eu/companion/\n');
+        shortcut.hidden = false;
+        caption();
+        button.addEventListener('click', async () => {
+            const current = prompt;
+            prompt = null;
+            caption();
+            if (current && !installed) {
+                try {
+                    const result = await current.prompt();
+                    if ((result || await current.userChoice)?.outcome === 'accepted') return;
+                } catch { /* The browser may revoke its prompt. Keep manual steps available. */ }
+            }
+            options.open = true;
+            options.querySelector('summary').focus();
+        });
+        check.addEventListener('click', () => offlineStatus(true));
+        navigator.serviceWorker?.addEventListener('controllerchange', () => offlineStatus());
+        window.addEventListener('pageshow', () => offlineStatus());
+        offlineStatus();
+    }, {once:true});
     if ('serviceWorker' in navigator) {
         if (navigator.serviceWorker.controller) {
             navigator.serviceWorker.addEventListener('controllerchange', () => {
@@ -20,7 +96,19 @@
             });
         }
         navigator.serviceWorker.register('service-worker.js', {updateViaCache:'none'})
-            .catch(() => {document.documentElement.dataset.offline = 'unavailable';});
+            .then(registration => {
+                const worker = registration.installing;
+                worker?.addEventListener('statechange', () => {
+                    if (worker.state === 'redundant' && !navigator.serviceWorker.controller) {
+                        document.documentElement.dataset.offline = 'unavailable';
+                        offlineStatus();
+                    }
+                });
+            })
+            .catch(() => {
+                document.documentElement.dataset.offline = 'unavailable';
+                offlineStatus();
+            });
     }
     window.addEventListener('error', () => {
         const boot = document.getElementById('boot');

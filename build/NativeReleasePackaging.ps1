@@ -17,7 +17,8 @@ param(
     [switch]$DeferMacNotarization,
     [ValidateSet('dmg','pkg')][string]$FinalizeMacArtifact,
     [string]$MacIconSource = '',
-    [string]$DmgBackgroundPath = ''
+    [string]$DmgBackgroundPath = '',
+    [switch]$IncludeFlatpak
 )
 $ErrorActionPreference = 'Stop'
 # Provider progress records from large Remove-Item/Copy-Item operations become corrupt when
@@ -2166,6 +2167,12 @@ elseif ($Rid.StartsWith('linux-')) {
         if (New-Rpm $workingPayload $rpm $rpmArch) { Add-Artifact $artifacts $rpm }
         $appImage = Join-Path $OutputDirectory "$base.AppImage"
         if (New-AppImage $workingPayload $appImage) { Add-Artifact $artifacts $appImage }
+        if ($IncludeFlatpak) {
+            # Run last. Flatpak takes ownership of the disposable payload after every other format.
+            $flatpakPath = Join-Path $OutputDirectory "$base.flatpak"
+            & (Join-Path $PSScriptRoot 'flatpak/Build-Flatpak.ps1') -Rid $Rid -WorkingPayload $workingPayload -Destination $flatpakPath
+            Add-Artifact $artifacts $flatpakPath
+        }
     } finally { Remove-Item -LiteralPath $workingPayload -Recurse -Force -ErrorAction SilentlyContinue }
 } else { throw "Native packaging only accepts Linux/macOS RIDs: $Rid" }
 $artifacts

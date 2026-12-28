@@ -9,13 +9,22 @@
             <h1>My LocalGPTs</h1>
             <p>One place for your computers. Chats and files go directly to the host you choose.</p>
         </div>
-        <details class="install-help">
-            <summary>Install on this device</summary>
-            <p>In Edge, open Apps and choose Install. On iPhone, use Safari → Share → Add to Home Screen → Open as Web App.</p>
-            <p>On Steam Deck, open this page in Firefox in Desktop Mode. Right-click the tab and choose Pin Tab. Keep using the same Firefox profile to see your saved hosts.</p>
-            <p>Open once online. The workspace and Peanut can work offline after caching. A computer must be reachable to send a message or schedule a task.</p>
-        </details>
+        <div class="install-tools">
+            <button type="button" class="primary" id="companion-install" aria-controls="install-options">Install My LocalGPTs</button>
+            <small id="install-status" role="status">Checking offline files…</small>
+        </div>
     </div>
+    <details class="install-help" id="install-options">
+        <summary>Offline access and other ways to install</summary>
+        <p>Save the workspace while online. Opening it offline still requires the same browser profile. Sending messages or scheduling work requires a reachable host.</p>
+        <div class="row-actions">
+            <button type="button" id="offline-check">Check and repair offline files</button>
+            <a id="kde-shortcut" download="My LocalGPTs.desktop" hidden>Download KDE shortcut</a>
+        </div>
+        <p><strong>Microsoft Edge</strong> · Choose Install My LocalGPTs when available. You can also use the app icon in the address bar or open More tools → Apps → Install this site as an app.</p>
+        <p><strong>Firefox on Steam Deck</strong> · Check the offline files above. Right-click this tab and choose Pin Tab. For a desktop icon, save the KDE shortcut to your Desktop. It opens the official site in the default browser. Use Firefox as the default to reuse its offline files.</p>
+        <p><strong>Chrome</strong> · Use the install icon in the address bar when offered. On iPhone, use Safari → Share → Add to Home Screen → Open as Web App.</p>
+    </details>
     @if (notice.Length > 0) { <p class="notice" role="status">@notice</p> }
     <div class="columns">
         <aside class="device-panel">

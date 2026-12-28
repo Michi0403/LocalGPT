@@ -111,7 +111,13 @@ header .tools button{font-size:1.1rem}
 }
 .install-help,.notice{padding:.9rem 1.15rem}
 .install-help summary{color:var(--blue);font-weight:650}
-.install-help[open]{width:100%}
+.install-tools{display:grid;gap:.3rem;min-width:0}
+.install-tools button,.install-help button{min-height:44px}
+.install-tools small{max-width:34ch;overflow-wrap:anywhere}
+.install-help .row-actions{margin-top:.75rem}
+.install-help summary{cursor:pointer}
+.install-help a{color:var(--blue);text-decoration:underline;padding:.5rem .25rem}
+.install-help[open]{width:100%;box-sizing:border-box}
 .install-help p{margin-top:.6rem}
 .desk .picker{border:1px solid var(--line);display:flex;align-items:center;padding:.5rem .85rem;cursor:pointer;position:relative}
 .desk .picker input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}

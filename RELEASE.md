@@ -2,7 +2,7 @@
 
 **In development.** [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.2.0.md)
 
-Prepare per-user installation and guided Linux setup on SteamOS.
+Prepare per-user installation and guided Linux setup on SteamOS. See the [native Linux Flatpak recipe](build/flatpak/README.md) for the opt-in packaging checks.
 
 ## LocalGPT 9.1.9 · Bashful Beluga
 

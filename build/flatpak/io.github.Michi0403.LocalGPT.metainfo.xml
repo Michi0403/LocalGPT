@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.Michi0403.LocalGPT</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <name>LocalGPT</name>
+  <summary>Run local AI models and manage assistant conversations</summary>
+  <description>
+    <p>Choose a local model, manage your tools and chat with assistants on your computer. Model downloads and remote connections require a network connection.</p>
+  </description>
+  <launchable type="desktop-id">io.github.Michi0403.LocalGPT.desktop</launchable>
+  <url type="homepage">https://github.com/Michi0403/LocalGPT</url>
+  <developer id="io.github.michi0403"><name>Michael Fleischer</name></developer>
+  <provides><binary>localgpt</binary></provides>
+</component>
