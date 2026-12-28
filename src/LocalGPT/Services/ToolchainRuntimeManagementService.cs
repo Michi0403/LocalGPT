@@ -14,7 +14,7 @@ namespace LocalGPT.Services;
 /// <param name="platform">Platform runtime service dependency used by the toolchain environment workflow to provide the corresponding application capability.</param>
 /// <param name="runtimePolicy">Local gpt runtime policy data service dependency used by the toolchain environment workflow to provide the corresponding application capability.</param>
 /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
-public sealed class ToolchainEnvironmentService(
+public sealed partial class ToolchainEnvironmentService(
     IDbContextFactory<LocalGptMemoryDbContext> dbContextFactory,
     IDatabaseInitializationService databaseInitializer,
     IPlatformRuntimeService platform,
@@ -173,6 +173,11 @@ public sealed class ToolchainEnvironmentService(
 
             await mutationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
             lockTaken = true;
+            if (request.ExpectedPath is { } preview &&
+                (name != "PATH" || request.Scope != ToolchainEnvironmentScope.Application ||
+                 request.ToolchainInstallationId is not null || request.Remove || string.IsNullOrWhiteSpace(request.Value) ||
+                 !string.Equals(Environment.GetEnvironmentVariable(name) ?? string.Empty, preview, StringComparison.Ordinal)))
+                throw new InvalidOperationException("PATH changed or the preview is invalid. Inspect again before saving.");
             var value = request.Remove ? null : request.Value;
             if (request.ToolchainInstallationId is null)
             {
@@ -445,7 +450,7 @@ public sealed class ToolchainEnvironmentService(
 /// <param name="httpClientFactory">Http client factory dependency used by the toolchain acquisition workflow to provide the corresponding application capability.</param>
 /// <param name="platform">Platform runtime service dependency used by the toolchain acquisition workflow to provide the corresponding application capability.</param>
 /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
-public sealed class ToolchainAcquisitionService(
+public sealed partial class ToolchainAcquisitionService(
     IHttpClientFactory httpClientFactory,
     IPlatformRuntimeService platform,
     ILogger<ToolchainAcquisitionService> logger) : IToolchainAcquisitionService

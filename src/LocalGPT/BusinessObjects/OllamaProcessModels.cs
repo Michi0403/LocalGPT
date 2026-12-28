@@ -40,6 +40,9 @@ public sealed record OllamaProcessStatus(
     string Message,
     bool IsResponsive = false)
 {
+    /// <summary>Same-user socket witnessed for a store-verified HTTP pull only. Never grants process control.</summary>
+    internal string? VerifiedPullSocket { get; init; }
+
     /// <summary>Model directory verified against the live listener or its known launch environment.</summary>
     public string? VerifiedModelDirectory { get; init; }
 

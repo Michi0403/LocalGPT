@@ -35,6 +35,35 @@ public sealed class WindowsPlatformRuntimeService(ILogger<WindowsPlatformRuntime
     }
 
     /// <inheritdoc />
+    public bool IsExecutableFile(string path)
+    {
+        try
+        {
+            return File.Exists(path);
+        }
+        catch (Exception exception)
+        {
+            diagnosticLogger.LogWarning("Cannot inspect executable permissions ({Type}).", exception.GetType().Name);
+            return false;
+        }
+    }
+
+    /// <inheritdoc />
+    public FileStream CreatePrivateFile(string path, bool executable)
+    {
+        try
+        {
+            var options = new FileStreamOptions { Access = FileAccess.Write, Mode = FileMode.CreateNew, Share = FileShare.None, Options = FileOptions.Asynchronous };
+            return new FileStream(path, options);
+        }
+        catch (Exception exception)
+        {
+            diagnosticLogger.LogError("Cannot create private file ({Type}).", exception.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <inheritdoc />
     public string GetNativeExecutableName(string baseName)
     {
         try
@@ -267,6 +296,38 @@ public sealed class UnixPlatformRuntimeService(ILogger<UnixPlatformRuntimeServic
         catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
             diagnosticLogger.LogError("UnixPlatformRuntimeService.IsCompatiblePythonBinary failed ({FailureType}).", operationFailure.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <inheritdoc />
+    public bool IsExecutableFile(string path)
+    {
+        try
+        {
+            return File.Exists(path) && !OperatingSystem.IsWindows() &&
+                (File.GetUnixFileMode(path) & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) != 0;
+        }
+        catch (Exception exception)
+        {
+            diagnosticLogger.LogWarning("Cannot inspect executable permissions ({Type}).", exception.GetType().Name);
+            return false;
+        }
+    }
+
+    /// <inheritdoc />
+    public FileStream CreatePrivateFile(string path, bool executable)
+    {
+        try
+        {
+            var options = new FileStreamOptions { Access = FileAccess.Write, Mode = FileMode.CreateNew, Share = FileShare.None, Options = FileOptions.Asynchronous };
+            if (!OperatingSystem.IsWindows())
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | (executable ? UnixFileMode.UserExecute : 0);
+            return new FileStream(path, options);
+        }
+        catch (Exception exception)
+        {
+            diagnosticLogger.LogError("Cannot create private file ({Type}).", exception.GetType().Name);
             throw;
         }
     }

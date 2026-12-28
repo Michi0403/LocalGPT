@@ -77,6 +77,10 @@ public sealed class ToolchainEnvironmentSnapshot
 /// <summary>Requests one explicit environment-variable change through the toolchain environment service.</summary>
 public sealed class ToolchainEnvironmentChangeRequest
 {
+    /// <summary>Original process PATH for a reviewed application-wide PATH replacement.</summary>
+    /// <value>Null for a regular environment editor operation.</value>
+    public string? ExpectedPath { get; set; }
+
     /// <summary>
     /// Gets or sets the name value that forms part of the toolchain environment change state consumed or produced by the surrounding workflow.
     /// </summary>

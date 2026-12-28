@@ -133,6 +133,7 @@ namespace LocalGPT.Components.Pages
             {
                 ToolchainRuntimeBusy = true;
                 ToolchainEnvironmentSnapshot = await ToolchainEnvironment.GetSnapshotAsync().ConfigureAwait(false);
+                cliPackage = ToolchainAcquisition.GetGitHubCliPackage();
                 ToolchainAcquisitionSources = await ToolchainAcquisition.GetCatalogAsync().ConfigureAwait(false);
                 ToolchainProfiles = await ToolchainExecutionProfiles.GetProfilesAsync().ConfigureAwait(false);
                 ToolchainRuntimeStatus = $"Environment, {ToolchainProfiles.Count} process profile(s), and {ToolchainAcquisitionSources.Count} reviewed acquisition source(s) loaded.";

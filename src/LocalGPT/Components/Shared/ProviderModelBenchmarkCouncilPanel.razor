@@ -394,7 +394,7 @@
                             @foreach (var profile in target.Profiles.OrderByDescending(item => item.Score))
                             {
                                 <details>
-                                    <summary data-companion="chat-benchmark">@profile.ProfileName · score @profile.Score.ToString("0.0") · @profile.AverageTokensPerSecond.ToString("0.0") tok/s</summary>
+                                    <summary data-companion="chat-benchmark">@profile.ProfileName · score @profile.Score.ToString("0.0") · @profile.AverageTokensPerSecond.ToString("0.0") tok/s (estimated, including first-token wait)</summary>
                                     @foreach (var task in profile.Tasks)
                                     {
                                         <ProviderModelBenchmarkTaskEvidence Task="task" />

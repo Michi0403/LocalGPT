@@ -71,6 +71,7 @@ namespace LocalGPT.Components.Pages
         try
         {
             installDisposed = true;
+            cliTransfer?.Cancel();
             CommandConsole.Changed -= OnInstallCommandOutputChanged;
         }
         catch (Exception exception)

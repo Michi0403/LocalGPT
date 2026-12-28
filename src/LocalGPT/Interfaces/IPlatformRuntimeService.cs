@@ -33,6 +33,17 @@ public interface IPlatformRuntimeService
     /// <returns>The executable filename for the host platform.</returns>
     string GetNativeExecutableName(string baseName);
 
+    /// <summary>Checks an existing tool file for executable permissions without launching it.</summary>
+    /// <param name="path">Absolute candidate path.</param>
+    /// <returns>Whether a native executable or launcher is present.</returns>
+    bool IsExecutableFile(string path);
+
+    /// <summary>Opens a new, owner-only file without replacing an existing entry.</summary>
+    /// <param name="path">Trusted private temporary path.</param>
+    /// <param name="executable">Whether the owner also needs execute permission.</param>
+    /// <returns>A stream owned by the caller.</returns>
+    FileStream CreatePrivateFile(string path, bool executable);
+
     /// <summary>Gets the comparer that matches the host filesystem's path semantics.</summary>
     /// <value>The path comparer value exposed by <see cref="IPlatformRuntimeService"/>.</value>
     StringComparer PathComparer { get; }

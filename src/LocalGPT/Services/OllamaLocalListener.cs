@@ -8,6 +8,9 @@ namespace LocalGPT.Services;
 /// <summary>Identifies TCP listener owners without confusing Ollama runners or desktop wrappers with servers.</summary>
 internal sealed record OllamaLocalListener(string Address, int? ProcessId)
 {
+    /// <summary>Kernel socket identity only when the listener belongs to this non-root user.</summary>
+    internal string? UserSocket { get; init; }
+
     public override string ToString() => $"{Address} (PID {ProcessId?.ToString() ?? "unknown"})";
 
 }
@@ -57,8 +60,13 @@ internal sealed class OllamaListenerInspector(ILogger<OllamaListenerInspector> d
                         catch (UnauthorizedAccessException) { }
                     }
                 }
+                var user = File.ReadLines("/proc/self/status").FirstOrDefault(line => line.StartsWith("Uid:", StringComparison.Ordinal))?
+                    .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).ElementAtOrDefault(2);
                 return sockets.Select(socket => new OllamaLocalListener(socket.Address,
-                    ownerByInode.TryGetValue(socket.Inode, out var pid) ? pid : null)).ToArray();
+                    ownerByInode.TryGetValue(socket.Inode, out var pid) ? pid : null)
+                {
+                    UserSocket = user == socket.Uid && user != "0" && socket.Inode != "0" ? socket.Inode : null
+                }).ToArray();
             }
 
             throw new PlatformNotSupportedException("TCP listener ownership cannot be verified on this operating system.");
@@ -121,11 +129,11 @@ internal sealed class OllamaListenerInspector(ILogger<OllamaListenerInspector> d
         }
     }
 
-    private List<(string Address, string Inode)> ReadLinuxSockets(int port)
+    private List<(string Address, string Inode, string Uid)> ReadLinuxSockets(int port)
     {
         try
         {
-            var sockets = new List<(string, string)>();
+            var sockets = new List<(string, string, string)>();
             var suffix = $":{port:X4}";
             foreach (var table in new[] { "/proc/net/tcp", "/proc/net/tcp6" })
             {
@@ -140,7 +148,7 @@ internal sealed class OllamaListenerInspector(ILogger<OllamaListenerInspector> d
                     if (BitConverter.IsLittleEndian)
                         for (var offset = 0; offset < bytes.Length; offset += 4)
                             Array.Reverse(bytes, offset, 4);
-                    sockets.Add(($"{new IPEndPoint(new IPAddress(bytes), port)}", fields[9]));
+                    sockets.Add(($"{new IPEndPoint(new IPAddress(bytes), port)}", fields[9], fields[7]));
                 }
             }
             return sockets;

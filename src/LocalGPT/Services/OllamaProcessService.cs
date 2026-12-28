@@ -334,7 +334,7 @@ internal sealed class OllamaProcessService(
         }
     }
 
-    private async Task<OllamaProcessStatus> InspectAsync(Uri endpoint, bool inspectStore, CancellationToken cancellationToken)
+    private async Task<OllamaProcessStatus> InspectAsync(Uri endpoint, bool inspectStore, CancellationToken cancellationToken, bool verifyPull = false)
     {
         if (!endpoint.IsLoopback)
             return State([], "Listener inspection is available only on this computer.");
@@ -355,7 +355,23 @@ internal sealed class OllamaProcessService(
                 using var probe = httpClientFactory.CreateClient("LocalGPTOllamaLoopback");
                 probe.MaxResponseContentBufferSize = 4 * 1024 * 1024;
                 var inventory = await ReadInventoryAsync(probe, endpoint, probeDeadline.Token);
-                return State(listeners, $"Ollama API reachable ({inventory.Count} models). Linux did not expose the listener owner. Process and model storage changes are unavailable.")
+                // SteamOS restricts /proc/<pid>/fd even for user services. A pull can be tied to a
+                // single same-UID socket plus an existing local manifest. Never grant process rights.
+                if (verifyPull && inspectStore && listeners is [{ UserSocket: { } socket }] &&
+                    endpoint.Host == "127.0.0.1" && endpoint.Scheme == "http" && endpoint.AbsolutePath == "/" &&
+                    endpoint.Query.Length == 0 && endpoint.UserInfo.Length == 0 &&
+                    platform.ResolveDefaultModelDirectory() is { } homeStore &&
+                    await ReadReportedStoreAsync(probe, endpoint, inventory, probeDeadline.Token).ConfigureAwait(false) is { } reported &&
+                    SameStore(homeStore, reported))
+                {
+                    foreach (var model in inventory.Take(4))
+                    {
+                        if (await IsModelOnDiskAsync(probe, endpoint, model, homeStore, probeDeadline.Token).ConfigureAwait(false))
+                            return State(listeners, "Verified same-user Ollama socket and local model files for download only.")
+                                with { IsResponsive = true, VerifiedModelDirectory = homeStore, VerifiedPullSocket = socket };
+                    }
+                }
+                return State(listeners, $"Ollama API reachable ({inventory.Count} models). Linux hides the process owner. Downloads require one same-user socket and verified model files in the default folder. Manage the service externally.")
                     with { IsResponsive = true };
             }
             catch (Exception error) when (error is HttpRequestException or JsonException or InvalidOperationException ||
@@ -427,8 +443,8 @@ internal sealed class OllamaProcessService(
             if (endpoint.IsLoopback)
             {
                 var configured = ReadRuntimeOptions();
-                before = await InspectAsync(endpoint, inspectStore: true, token);
-                if (!before.IsResponsive || before.Processes.Count != 1)
+                before = await InspectAsync(endpoint, inspectStore: true, token, verifyPull: true);
+                if (!before.IsResponsive || (before.Processes.Count != 1 && before.VerifiedPullSocket is null))
                     return PullResult(false, before.Message);
                 verifiedStore = before.VerifiedModelDirectory;
                 if (!string.IsNullOrWhiteSpace(configured.ModelDirectory) && endpoint.Port == configured.Port)
@@ -460,8 +476,8 @@ internal sealed class OllamaProcessService(
 
             if (before is not null)
             {
-                var after = await InspectAsync(endpoint, inspectStore: true, token);
-                if (!after.IsResponsive ||
+                var after = await InspectAsync(endpoint, inspectStore: true, token, verifyPull: true);
+                if (!after.IsResponsive || before.VerifiedPullSocket != after.VerifiedPullSocket ||
                     !before.Processes.Select(process => (process.ProcessId, process.StartedAtUtc, process.ListeningAddresses))
                         .SequenceEqual(after.Processes.Select(process => (process.ProcessId, process.StartedAtUtc, process.ListeningAddresses))) ||
                     !SameStore(verifiedStore!, after.VerifiedModelDirectory))

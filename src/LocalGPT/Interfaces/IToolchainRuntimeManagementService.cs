@@ -5,6 +5,14 @@ namespace LocalGPT.Interfaces;
 /// <summary>Reads and explicitly mutates process, LocalGPT application, and supported operating-system environment scopes.</summary>
 public interface IToolchainEnvironmentService
 {
+    /// <summary>Evaluates PATH order without executing a candidate or changing the environment.</summary>
+    /// <param name="executable">Command name or absolute path to the desired tool.</param>
+    /// <param name="draft">Previous preview, or null to reread the active PATH.</param>
+    /// <param name="action">One nonpersistent change to preview.</param>
+    /// <param name="index">Zero-based entry for a move or removal.</param>
+    /// <returns>The staged search order and first available executable.</returns>
+    ToolchainPathPreview PreviewPath(string executable, ToolchainPathPreview? draft = null, PathEdit action = PathEdit.Inspect, int index = -1);
+
     /// <summary>Builds the current redacted environment snapshot and applies persisted LocalGPT application overrides to the process first.</summary>
     /// <param name="cancellationToken">Cancellation token that stops snapshot construction.</param>
     /// <returns>The current environment snapshot.</returns>
@@ -34,6 +42,17 @@ public interface IToolchainEnvironmentService
 /// <summary>Lists and downloads only reviewed, pre-seeded direct toolchain sources without invoking package managers or installers.</summary>
 public interface IToolchainAcquisitionService
 {
+    /// <summary>Identifies the pinned native GitHub CLI package and per-user destination.</summary>
+    /// <returns>Null for an unsupported OS or architecture.</returns>
+    GitHubCliPackage? GetGitHubCliPackage();
+
+    /// <summary>Checks an official package in memory and optionally installs only its native executable.</summary>
+    /// <param name="install">Whether to install into the displayed per-user location.</param>
+    /// <param name="confirmed">Human confirmation for this exact operation.</param>
+    /// <param name="cancellationToken">Stops transfer or publication.</param>
+    /// <returns>A task completed after verification or installation.</returns>
+    Task VerifyGitHubCliAsync(bool install, bool confirmed, CancellationToken cancellationToken);
+
     /// <summary>Lists reviewed direct-download entries for common runtime and build toolchains.</summary>
     /// <param name="cancellationToken">Cancellation token that stops catalog access.</param>
     /// <returns>The toolchain acquisition catalog.</returns>

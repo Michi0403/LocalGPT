@@ -1220,6 +1220,91 @@
                 <div class="installer-status-line"><span>@ToolchainRuntimeStatus</span></div>
             }
 
+            <details class="provider-install-guide" data-companion="setup-toolchains" open>
+                <summary><strong>@T("Install.Path.Title", "PATH and GitHub CLI")</strong> · @T("Install.Path.Scope", "LocalGPT system variables")</summary>
+                <p class="field-help">@T("Install.Path.Help", "Inspect only. Find the first matching file in absolute local folders without launching it. Shell aliases and relative entries can change the result.")</p>
+                <div class="toolchain-actions">
+                    <label>@T("Install.Path.Command", "Command or absolute executable")
+                        <DxTextBox @bind-Text="pathTool" Enabled="@(!ToolchainRuntimeBusy)" />
+                    </label>
+                    <DxButton Click="@(() => InspectToolPath())" Enabled="@(!ToolchainRuntimeBusy)">@T("Install.Path.Check", "Inspect PATH / reset")</DxButton>
+                    <DxButton Click='@(() => InspectToolPath(tool: "gh"))' Enabled="@(!ToolchainRuntimeBusy)">@T("Install.Path.Gh", "Find GitHub CLI")</DxButton>
+                    @if (CompilerInstallations.Count > 0)
+                    {
+                        <label>@T("Install.Path.Registered", "Registered tools")
+                            <DxComboBox Data="@CompilerInstallations" TextFieldName="@nameof(ProjectCompilerInstallation.Name)" ValueFieldName="@nameof(ProjectCompilerInstallation.ExecutablePath)"
+                                        Value="@pathTool" ValueChanged="@((string value) => InspectToolPath(tool: value))" Enabled="@(!ToolchainRuntimeBusy)" />
+                        </label>
+                    }
+                </div>
+                @if (pathMessage.Length > 0) { <p role="status">@pathMessage</p> }
+                @if (pathPreview is { } preview && preview.Command == pathTool)
+                {
+                    <p><strong>@T("Install.Path.First", "First match")</strong> · <code style="overflow-wrap:anywhere">@(preview.First ?? T("Install.Path.None", "No executable found"))</code></p>
+                    <div class="toolchain-actions">
+                        @if (preview.CanAppend)
+                        {
+                            <DxButton Click="@(() => InspectToolPath(PathEdit.Append))" Enabled="@(!ToolchainRuntimeBusy)">@T("Install.Path.Append", "Preview adding this folder")</DxButton>
+                        }
+                        <DxButton Click="@(() => InspectToolPath(PathEdit.Deduplicate))" Enabled="@(!ToolchainRuntimeBusy && preview.Rows.Any(r => r.Duplicate))">@T("Install.Path.Dedupe", "Preview removing duplicates")</DxButton>
+                    </div>
+                    <ol style="max-height:22rem;overflow:auto;padding-inline-start:2rem">
+                        @for (var i = 0; i < preview.Rows.Count; i++)
+                        {
+                            var position = i;
+                            var row = preview.Rows[i];
+                            <li style="margin-block:.5rem">
+                                <code style="overflow-wrap:anywhere">@(row.Directory.Length == 0 ? T("Install.Path.Empty", "(empty)") : row.Directory)</code>
+                                @if (!row.Absolute) { <strong>@T("Install.Path.Relative", "Unverified or relative")</strong> }
+                                else if (!row.Exists) { <strong>@T("Install.Path.Missing", "Missing or inaccessible")</strong> }
+                                @if (row.Duplicate) { <strong>@T("Install.Path.Duplicate", "Duplicate")</strong> }
+                                @if (row.Match is not null) { <strong> · @System.IO.Path.GetFileName(row.Match)</strong> }
+                                <div class="toolchain-actions">
+                                    <DxButton Click="@(() => InspectToolPath(PathEdit.Earlier, position))" Enabled="@(!ToolchainRuntimeBusy && position > 0)">@T("Install.Path.Up", "Move up")</DxButton>
+                                    <DxButton Click="@(() => InspectToolPath(PathEdit.Later, position))" Enabled="@(!ToolchainRuntimeBusy && position + 1 < preview.Rows.Count)">@T("Install.Path.Down", "Move down")</DxButton>
+                                    <DxButton Click="@(() => InspectToolPath(PathEdit.Remove, position))" Enabled="@(!ToolchainRuntimeBusy && preview.Rows.Count > 1)">@T("Install.Path.Remove", "Remove entry")</DxButton>
+                                </div>
+                            </li>
+                        }
+                    </ol>
+                    @if (preview.Original != preview.Value)
+                    {
+                        <details><summary>@T("Install.Path.Original", "Original PATH")</summary><code style="overflow-wrap:anywhere">@preview.Original</code></details>
+                        <p>@T("Install.Path.Proposed", "Proposed PATH")</p>
+                        <code style="overflow-wrap:anywhere">@preview.Value</code>
+                        <DxCheckBox @bind-Checked="pathApproved" Enabled="@(!ToolchainRuntimeBusy)">@T("Install.Path.Accept", "I trust this order. Save the entire PATH for LocalGPT now and on startup. Leave the desktop and shell profiles unchanged.")</DxCheckBox>
+                        <DxButton Click="ApplyToolPathAsync" Enabled="@(pathApproved && !ToolchainRuntimeBusy)">@T("Install.Path.Apply", "Apply LocalGPT PATH")</DxButton>
+                    }
+                }
+                @if (cliPackage is { } package)
+                {
+                    <details>
+                        <summary>GitHub CLI · @package.Archive</summary>
+                        <p><code style="overflow-wrap:anywhere">@package.Destination</code></p>
+                        <small style="overflow-wrap:anywhere">SHA-256 · @package.Digest</small>
+                        <DxCheckBox @bind-Checked="packageApproved" Enabled="@(!ToolchainRuntimeBusy)">@T("Install.Path.Download", "I approve downloading this archive from github.com and the action I choose below.")</DxCheckBox>
+                        <div class="toolchain-actions">
+                            <DxButton Click="@(() => AcquireCliAsync(false))" Enabled="@(packageApproved && !ToolchainRuntimeBusy)">@T("Install.Path.Verify", "Verify package only")</DxButton>
+                            <DxButton Click="@(() => AcquireCliAsync(true))" Enabled="@(packageApproved && !package.Present && !ToolchainRuntimeBusy)">@T("Install.Path.Install", "Install GitHub CLI for this user")</DxButton>
+                            @if (package.Present)
+                            {
+                                <DxButton Click="@(() => InspectToolPath(tool: package.Destination))" Enabled="@(!ToolchainRuntimeBusy)">@T("Install.Path.Existing", "Inspect existing GitHub CLI")</DxButton>
+                            }
+                        </div>
+                    </details>
+                }
+                <details>
+                    <summary>@T("Install.Path.Login", "GitHub sign-in and desktop PATH")</summary>
+                    <p>@T("Install.Path.Terminal", "Verify the executable first. Sign in from a private OS terminal. Keep tokens, device codes and login output out of shared consoles and chats.")</p>
+                    <pre>gh auth login --hostname github.com --git-protocol https --web
+gh auth status --hostname github.com</pre>
+                    <p>@T("Install.Path.Helper", "Optional Git credential helper for HTTPS") · <code>gh auth setup-git --hostname github.com</code></p>
+                    <p>@T("Install.Path.Desktop", "Windows users can add the verified folder to their user Path in Environment Variables. On Linux and macOS, add this line once to the relevant shell profile for ~/.local/bin. Restart the launcher separately if it has its own environment.")</p>
+                    <code>export PATH="$PATH:$HOME/.local/bin"</code>
+                    <p><a href="https://cli.github.com/manual/gh_auth_login" target="_blank" rel="noopener noreferrer">GitHub CLI</a></p>
+                </details>
+            </details>
+
             <details data-companion="setup-toolchains" class="provider-install-guide" open>
                 <summary><strong>Python for embedded AI</strong> · discovery and LocalGPT-managed environment</summary>
                 <p class="field-help">The Python finder and linker live with the other toolchains. Discovery uses the same local knowledge profiles as .NET, Node.js, Java and native tools. Linking Python does not require a machine-wide PATH rewrite.</p>
