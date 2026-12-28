@@ -1251,3 +1251,33 @@ dialog.pad-actions button:is(:hover, :focus), dialog.pad-navigation button:focus
 }
 @media print { .pad-prompts, dialog.pad-actions, dialog.pad-navigation, .controller-action-wheel { display: none !important; } }
 html:not([data-pad-active]) .localgpt-controller-cursor { display: none; }
+
+/* Keep both sides of each color pair together across the shell and DevExpress themes.
+   A resting pointer must not look like the focused command. */
+html body :is(.pad-actions, .pad-navigation) button {
+    background: #204568 !important; color: #fff !important; border: 1px solid #82aecb !important;
+    text-shadow: none !important; opacity: 1;
+}
+html body :is(.pad-actions, .pad-navigation) button:hover:not(:focus) {
+    background: #306188 !important; color: #fff !important; outline: none;
+}
+html body :is(.pad-actions, .pad-navigation) button:is(:focus, [data-pad-target]) {
+    background: #b7eeff !important; color: #09263d !important; border-color: #0b3854 !important;
+    outline: 3px solid white !important; outline-offset: 1px !important; box-shadow: none !important;
+}
+html body :is(.pad-actions, .pad-navigation) button span { color: inherit !important; }
+html body .pad-actions button kbd { background: white; color: #09263d; }
+html body .pad-actions button kbd[hidden] { display: none !important; }
+html body :is(.pad-actions, .pad-navigation) button[hidden] { display: none !important; }
+@media (forced-colors: active) {
+    html body :is(.pad-actions, .pad-navigation) button:focus, html[data-pad-active] [data-pad-target] {
+        outline: 3px solid Highlight !important;
+    }
+}
+html body .install-workbench button:is([data-pad-actions], [data-pad-open]) {
+    background: #e8f4ff !important; color: #093d64 !important; border: 1px solid #286690 !important;
+    min-height: 44px; font: 600 15px/1.3 system-ui; white-space: normal;
+}
+html body .install-workbench button:is([data-pad-actions], [data-pad-open]):is(:hover, :focus) {
+    background: #104c77 !important; color: white !important;
+}
