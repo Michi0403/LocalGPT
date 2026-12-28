@@ -102,11 +102,11 @@
         </div>
     </dialog>
     <dialog class="pad-navigation" aria-label='@Localization.Get("Pad.Navigation")'>
-        <button type="button" data-pad-command="up">@Localization.Get("Pad.Up")</button>
-        <button type="button" data-pad-command="next">@Localization.Get("Pad.Next")</button>
-        <button type="button" data-pad-command="down">@Localization.Get("Pad.Down")</button>
-        <button type="button" data-pad-command="previous">@Localization.Get("Pad.Previous")</button>
-        <button type="button" data-pad-command="close" autofocus>@Localization.Get("Pad.Close")</button>
+        <DxButton data-pad-command="up" RenderStyleMode="ButtonRenderStyleMode.Outline">@Localization.Get("Pad.Up")</DxButton>
+        <DxButton data-pad-command="next" RenderStyleMode="ButtonRenderStyleMode.Outline">@Localization.Get("Pad.Next")</DxButton>
+        <DxButton data-pad-command="down" RenderStyleMode="ButtonRenderStyleMode.Outline">@Localization.Get("Pad.Down")</DxButton>
+        <DxButton data-pad-command="previous" RenderStyleMode="ButtonRenderStyleMode.Outline">@Localization.Get("Pad.Previous")</DxButton>
+        <DxButton data-pad-command="close" autofocus RenderStyleMode="ButtonRenderStyleMode.Outline">@Localization.Get("Pad.Close")</DxButton>
     </dialog>
     <InteractiveStartupMarker />
     @*     <script src="js/devextreme-license.js" type="module"></script> *@

@@ -498,7 +498,7 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
             const install = document.querySelector('[data-install-workbench]');
             const hints = owns ? [] : [['Choose', 0], ['Back', 1], cursor ? ['Context', 4] : ['Browse', '✚']];
             const actions = [];
-            if (full && !document.querySelector('dialog[open],[aria-modal="true"]')) {
+            if (full && ![...document.querySelectorAll('dialog[open],[aria-modal="true"]')].some(el => el.getClientRects().length && getComputedStyle(el).visibility === 'visible')) {
                 if (install) {
                     for (const [name, key] of [['Providers','providers'], ['Runtime','local-ai'], ['Tools','toolchains'], ['Models','model-catalog']]) {
                         const control = install.querySelector('button[data-workbench-section="' + key + '"]');
