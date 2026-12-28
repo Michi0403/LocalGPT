@@ -1,6 +1,12 @@
-# LocalGPT 9.1.9 · Bashful Beluga
+# LocalGPT 9.2.0 · Diffident Dunnart
 
-**In development.** [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.1.9.md)
+**In development.** [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.2.0.md)
+
+Prepare per-user installation and guided Linux setup on SteamOS.
+
+## LocalGPT 9.1.9 · Bashful Beluga
+
+[Published release](https://github.com/Michi0403/LocalGPT/releases/tag/v9.1.9) · [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.1.9.md)
 
 Show local storage and generated files in the application and create a folder from the existing local path explorer.
 
