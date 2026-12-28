@@ -171,7 +171,7 @@ header .tools button{font-size:1.1rem}
 #pad-menu p{font-size:.92rem;margin:.5rem 0}
 .pad-input :focus,#pad-menu :focus-visible,#pad-actions:focus-visible{outline:3px solid var(--mint)!important;outline-offset:3px;box-shadow:0 0 0 6px var(--bg)!important}
 .pad-input #pad-hint[hidden]{display:block!important;background:var(--bg);border:1px solid var(--mint);color:var(--ink);font-weight:bold;font-size:.86rem;
-    position:fixed;bottom:.4rem;left:50%;transform:translateX(-50%);pointer-events:none;white-space:pre;z-index:500;padding:.55rem .85rem;border-radius:1rem}
+    position:fixed;bottom:.4rem;left:50%;transform:translateX(-50%);pointer-events:none;white-space:pre-wrap;max-width:95vw;width:max-content;text-align:center;z-index:500;padding:.55rem .85rem;border-radius:1rem}
 html:has(.pad-input){scroll-padding-bottom:3.6rem}
 .pad-paw{position:fixed;pointer-events:none;z-index:501;width:36px;height:36px}
 @media (prefers-reduced-motion:no-preference){.pad-paw{animation:companion-tap .32s ease-out both}}

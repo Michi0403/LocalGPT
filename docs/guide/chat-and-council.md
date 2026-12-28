@@ -86,7 +86,7 @@ Open **How should Council use this GitHub selection?** in the preview. **Keep cu
 
 Eligible unedited passages can be read as **SourceBacked** in public Council searches, learning rounds and local command help. This does not mark them **UserVerified**, grant project access or allow training. Manage decisions in **Approvals & team**. A change to the selected bytes or labels needs another review.
 
-For scheduled checks, choose **GitHub knowledge review**. A single raw GitHub Markdown URL needs the matching branch, a one-file limit and a Markdown filter. Check the review result before importing. A repeat of the same completed selection skips the duplicate import. For a planning task, choose **Single model**, select the local device in **Edit details** and enable **Text only · disable automatic tools**.
+For scheduled checks, choose **GitHub knowledge review**. A single raw GitHub Markdown URL needs the matching branch, a one-file limit and a Markdown filter. Check the review result before importing. A repeat of the same completed selection skips the duplicate import. For a planning task, choose **Single model**, check the host and port next to the model in **Edit details** and enable **Text only · disable automatic tools**.
 
 In DX Functions, `localgpt.knowledge.remote.inspect` accepts `importPassages`, a configured `learnBasePreset` label and the usual source filters. Pass its `selectionSha256` back as `reviewedSelectionSha256` with the same options to `localgpt.knowledge.remote.import`. Saving needs a fresh human decision. An imported file does not change model weights.
 

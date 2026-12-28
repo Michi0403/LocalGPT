@@ -39,10 +39,14 @@ public partial class TacoCompanion
         }
     }
 
+    private bool canReadLocally;
+
+    /// <summary>Offers host rendering only on the local machine and loads the existing help catalog.</summary>
     protected override async Task OnInitializedAsync()
     {
         try
         {
+            canReadLocally = IsLocalConnection && Speech.IsAvailable();
             explanations = await Companion.ReadAsync(HttpContextAccessor.HttpContext?.RequestAborted ?? CancellationToken.None);
             controlsGuide = InstalledGuide("guide/chat-controls.html");
             setupGuide = InstalledGuide("guide/setup-controls.html");

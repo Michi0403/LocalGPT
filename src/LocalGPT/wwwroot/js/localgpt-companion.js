@@ -405,7 +405,7 @@ function install(createPeanut, explain) {
         const answers = [...new Set([...elements].map(element => elementHelp(element, explain)).filter(Boolean))];
         show(key, y, true, 'help', answers);
         defend?.(true, 'Automatic');
-    }, () => effects);
+    }, () => effects ??= import(new URL(source.dataset.effects, document.baseURI).href).catch(() => null));
 
     if (location.pathname === '/' && !read('welcomed')) {
         // Wait for the interactive UI. Browsers require a gesture for voice, so offer Replay first.
@@ -455,9 +455,9 @@ function installScratch(show, load) {
         const paths = [0,1,2].map(i => effects.kawaiiTearGeometry(stroke.points, i));
         marks.innerHTML = effects.kawaiiTearDefinitions() + effects.kawaiiTearMarks(paths);
     }
-    document.addEventListener('pointerdown', event => {
+    function beginStroke(event) {
         suppress = null;
-        if (!event.isPrimary || event.button !== 0 || !root.hasAttribute('data-companion-paw') ||
+        if (!event.isPrimary || event.button !== 0 || (event.pointerType !== 'gamepad' && !root.hasAttribute('data-companion-paw')) ||
             event.target.closest(controls + ', [draggable=true], [role=scrollbar], .dxbl-grid, [role=grid]')) return;
         clearTimeout(fade);
         clear();
@@ -472,8 +472,8 @@ function installScratch(show, load) {
             if (audible()) void effects.prepareKawaiiScratchSound();
             draw();
         });
-    }, true);
-    document.addEventListener('pointermove', event => {
+    }
+    function moveStroke(event) {
         if (event.pointerId !== stroke?.id) return;
         const point = {x:event.clientX, y:event.clientY};
         follow(event);
@@ -488,20 +488,40 @@ function installScratch(show, load) {
         stroke.points.push(point);
         if (stroke.points.length > 100) stroke.points.shift();
         draw();
-    }, {capture:true, passive:true});
-    document.addEventListener('pointerup', event => {
+    }
+    function endStroke(event) {
         if (stroke?.id !== event.pointerId) return;
         touchPaw.hidden = true;
         const completed = stroke;
         stroke = null;
         if (!completed.started) return;
         collectHits(completed, completed.points.at(-1), {x:event.clientX, y:event.clientY});
-        suppress = completed;
+        if (event.pointerType !== 'gamepad') suppress = completed;
         setTimeout(() => { if (suppress === completed) suppress = null; }, 450);
         show(completed.hits, completed.key, event.clientY);
         marks.classList.add('fading');
         fade = setTimeout(clear, 950);
-    }, true);
+    }
+    document.addEventListener('pointerdown', beginStroke, true);
+    document.addEventListener('pointermove', moveStroke, {capture:true, passive:true});
+    document.addEventListener('pointerup', endStroke, true);
+    // Keep virtual scratches inside the companion. Never send a drag to a real button or editor.
+    document.addEventListener('localgpt:controller-scratch', event => {
+        try {
+            const {phase,x,y} = event.detail;
+            if (stroke && stroke.id !== 'gamepad') return;
+            if (phase === 'cancel') { clear(); return; }
+            const target = document.elementFromPoint(x,y);
+            if (!target || matchMedia('(forced-colors: active)').matches) { clear(); return; }
+            const point = {target, pointerId:'gamepad', pointerType:'gamepad', isPrimary:true, button:0, clientX:x, clientY:y};
+            if (phase === 'start') beginStroke(point);
+            if (phase === 'move') moveStroke(point);
+            if (phase === 'end') endStroke(point);
+        } catch (error) {
+            clear();
+            globalThis.localGptJavaScriptDiagnostics?.report('Companion controller scratch', error);
+        }
+    });
     // A scratch ending over a link or an approval button must never activate it.
     window.addEventListener('click', event => {
         if (!suppress || !event.detail) return;

@@ -91,7 +91,9 @@ export function createPeanut({ mascot = document.querySelector('.hero .mascot') 
     const message = document.getElementById('peanut-tip');
     const read = panel.querySelector('[data-taco-read]');
     const synth = read && window.speechSynthesis;
-    let utterance;
+    const hostRead = panel.querySelector('[data-host-read]');
+    const status = panel.querySelector('[data-speech-status]');
+    let utterance, speechAbort, hostAudio, speechUrl, pendingPlay, speechTimer;
     const switches = document.querySelectorAll('.peanut-voice');
     let enabled = true, audio, bus, timer, frame, highlighted, session = 0;
     const player = navigator.maxTouchPoints > 0 || matchMedia('(any-pointer:coarse)').matches ? new Audio() : null;
@@ -107,12 +109,26 @@ export function createPeanut({ mascot = document.querySelector('.hero .mascot') 
     }
     function stopVoice() {
         reading = false;
+        ++session;
+        clearTimeout(speechTimer);
+        speechAbort?.abort();
+        speechAbort = null;
+        pendingPlay = false;
+        if (hostRead) hostRead.textContent = hostLabel;
+        if (hostAudio) {
+            hostAudio.onplaying = hostAudio.onerror = hostAudio.onended = null;
+            hostAudio.pause();
+            hostAudio.removeAttribute('src');
+            hostAudio = null;
+        }
+        if (speechUrl) URL.revokeObjectURL(speechUrl);
+        speechUrl = null;
+        if (status) status.textContent = '';
         if (utterance) {
             utterance = null;
             synth.cancel();
             read.textContent = readLabel;
         }
-        ++session;
         cancelAnimationFrame(frame);
         highlighted?.classList.remove('spoken');
         highlighted = null;
@@ -124,7 +140,7 @@ export function createPeanut({ mascot = document.querySelector('.hero .mascot') 
     function updateVoice() {
         for (const button of switches) {
             button.setAttribute('aria-pressed', String(enabled));
-            button.textContent = enabled ? 'Voice on' : 'Voice off';
+            button.textContent = enabled ? (button.dataset.on || 'Sound on') : (button.dataset.off || 'Sound off');
         }
     }
     // Request audio directly from the gesture. WebKit can interrupt a running context
@@ -153,37 +169,104 @@ export function createPeanut({ mascot = document.querySelector('.hero .mascot') 
         try { localStorage.setItem('product-voice', enabled ? 'on' : 'off'); } catch { /* Tab only. */ }
     });
     replay.addEventListener('click', play);
-    // The usual Taco sound stays local. A separate gesture can request words from a device voice.
-    const readLabel = read?.textContent;
+    // Never send browser-model text away from this tab automatically. Speech and effects have separate controls.
+    const readLabel = read?.textContent, hostLabel = hostRead?.textContent;
+    const speechStatus = key => { if (status) status.textContent = status.dataset[key] || ''; };
+    const deviceVoice = () => {
+        const lang = (document.documentElement.lang || navigator.language).split('-')[0].toLowerCase();
+        return synth?.getVoices().find(voice => voice.localService && voice.lang.toLowerCase().split(/[-_]/)[0] === lang);
+    };
+    const checkVoice = () => {
+        try {
+            read.hidden = !deviceVoice();
+            if (!reading) speechStatus(read.hidden && !hostRead ? 'unavailable' : '');
+        } catch { read.hidden = true; if (!hostRead) speechStatus('unavailable'); }
+    };
+    function finishReading(id, result) {
+        if (id !== session) return;
+        stopVoice();
+        speechStatus(result);
+        expire();
+    }
     if (read) {
-        const deviceVoice = () => {
-            const language = (document.documentElement.lang || navigator.language).split('-')[0];
-            return synth?.getVoices().find(voice => voice.localService && voice.lang.split('-')[0] === language);
-        };
-        const checkVoice = () => { read.hidden = !deviceVoice(); };
         checkVoice();
         synth?.addEventListener('voiceschanged', checkVoice);
         read.addEventListener('click', () => {
-            if (utterance) { stopVoice(); return; }
-            const voice = deviceVoice();
-            if (!voice || synth.speaking || synth.pending) return;
+            if (utterance) { finishReading(session,''); return; }
+            hold();
             stopVoice();
-            const request = new SpeechSynthesisUtterance(message.textContent);
-            request.voice = voice;
-            request.lang = voice.lang;
-            request.onend = request.onerror = () => {
-                if (utterance !== request) return;
-                utterance = null;
-                read.textContent = readLabel;
-                stopVoice();
-            };
-            utterance = request;
-            reading = true;
-            read.textContent = read.dataset.stopLabel;
-            panel.classList.add('talking', 'voicing');
-            synth.speak(request);
+            const id = session;
+            try {
+                const voice = deviceVoice();
+                if (!voice || synth.speaking || synth.pending) { finishReading(id,'unavailable'); return; }
+                const request = new SpeechSynthesisUtterance(message.textContent);
+                request.voice = voice;
+                request.lang = voice.lang;
+                request.onstart = () => {
+                    if (session !== id) return;
+                    clearTimeout(speechTimer);
+                    speechStatus('playing');
+                    panel.classList.add('talking','voicing');
+                };
+                request.onend = () => finishReading(id,'ended');
+                request.onerror = () => finishReading(id,'failed');
+                utterance = request;
+                reading = true;
+                read.textContent = read.dataset.stopLabel;
+                speechStatus('preparing');
+                speechTimer = setTimeout(() => finishReading(id,'failed'), 6000);
+                synth.speak(request);
+            } catch { finishReading(id,'failed'); }
         });
     }
+    if (hostRead) hostRead.addEventListener('click', async event => {
+        if (!event.isTrusted) return;
+        if (hostAudio?.paused && pendingPlay) {
+            pendingPlay = false;
+            const id = session;
+            try { await hostAudio.play(); }
+            catch { finishReading(id,'failed'); }
+            return;
+        }
+        if (speechAbort) { finishReading(session,''); return; }
+        hold();
+        stopVoice();
+        const id = session;
+        try {
+            reading = true;
+            speechAbort = new AbortController();
+            speechStatus('preparing');
+            hostRead.textContent = hostRead.dataset.stopLabel;
+            const excerpt = message.textContent.trim();
+            const response = await fetch('/api/taco/speech', {
+                method:'POST', mode:'same-origin', redirect:'error', cache:'no-store', credentials:'same-origin',
+                headers:{'Content-Type':'text/plain;charset=UTF-8', 'X-Taco-Voice':'read',
+                    'X-Taco-Language':(document.documentElement.lang || 'en').split('-')[0].toLowerCase()},
+                body:excerpt.slice(0,480), signal:speechAbort.signal
+            });
+            if (!response.ok || response.headers.get('Content-Type')?.split(';')[0] !== 'audio/wav') throw new Error('No speech');
+            const blob = await response.blob();
+            if (id !== session) return;
+            speechUrl = URL.createObjectURL(blob);
+            const player = hostAudio = new Audio(speechUrl);
+            player.onplaying = () => {
+                if (id !== session) return;
+                hostRead.textContent = hostRead.dataset.stopLabel;
+                speechStatus(excerpt.length > 480 ? 'short' : 'playing');
+                panel.classList.add('talking','voicing');
+            };
+            player.onended = () => finishReading(id,'ended');
+            player.onerror = () => finishReading(id,'failed');
+            try { await player.play(); }
+            catch (error) {
+                if (id !== session) return;
+                if (error.name !== 'NotAllowedError') throw error;
+                pendingPlay = true;
+                hostRead.textContent = hostRead.dataset.playLabel;
+                speechStatus('');
+            }
+        } catch { finishReading(id,'failed'); }
+    });
     document.addEventListener('click', event => {
         // Check the switch after its own handler has run, regardless of module load order.
         if (event.target.id === 'touch-scratch' && event.target.getAttribute('aria-pressed') === 'true')
@@ -212,7 +295,7 @@ export function createPeanut({ mascot = document.querySelector('.hero .mascot') 
             } else if (await resumeVoice()) {
                 if (session !== id) return;
                 bus = audio.createGain();
-                bus.gain.value = .055;
+                bus.gain.value = .15;
                 bus.connect(audio.destination);
                 start = audio.currentTime + .04;
                 for (const cue of cues) vowel(cue.pitch, start + cue.start);
@@ -346,6 +429,7 @@ export function createPeanut({ mascot = document.querySelector('.hero .mascot') 
         panel.classList.toggle('above', y > innerHeight / 2);
         panel.hidden = false;
         panel.querySelector('.peanut-bubble').scrollTop = 0;
+        if (read) checkVoice();
         if (speak && currentCues.length) play();
         else timer = setTimeout(expire, 13500);
     }

@@ -2,6 +2,9 @@
 
 **In development.**
 
+- Distinguished sound effects from spoken text. Added an explicit local Linux reader and host labels to the calendar model picker.
+- Added Y mode switching, Menu context actions, Linux D-pad axes, keyboard navigation and configurable stick shortcuts. Hold RT and move in cursor mode to scratch for help.
+- Companion accepts F9, desktop arrow keys and raw Linux D-pad directions for focus. Unmapped buttons cannot activate requests.
 - Added movable, collapsible approval and terminal shortcuts. Layout Studio stores the corner and startup mode in the profile database.
 - Wrapped long preview paths, counted existing passages and added separate, revocable Council decisions for reviewed GitHub selections. Calendar activities now accept individual raw GitHub articles and offer text-only single-model planning.
 - Verified all eight linux-x64 Hyperlight guests, the WASI starter and network denial on AMD KVM. Added the dedicated KVM permission to the Linux Flatpak manifest.

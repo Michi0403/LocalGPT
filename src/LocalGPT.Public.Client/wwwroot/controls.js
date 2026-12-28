@@ -57,9 +57,16 @@ function showMenu() {
     focus(menu.querySelector('button:enabled'));
 }
 function labels() {
+    if(device?.raw) {
+        help.textContent='D-pad or stick moves focus. Use touch or Enter to select. F9 opens actions.';
+        hint.textContent='D-pad · Move   Enter · Select   F9 · Actions';
+        swap.disabled=true;
+        return;
+    }
+    swap.disabled=false;
     const primary=swapButtons?'B':'A', back=swapButtons?'A':'B';
     swap.setAttribute('aria-pressed',String(swapButtons));
-    help.textContent='D-pad or stick moves focus. '+primary+' or RT selects, '+back+' goes back. Y or Menu opens actions. LB and RB move between controls.';
+    help.textContent='D-pad or stick moves focus. '+primary+' or RT selects, '+back+' goes back. Y, Menu or F9 opens actions. LB and RB move between controls.';
     hint.textContent=editing?back+' · Finish editing':primary+' / RT · '+(interactive(document.activeElement)?'Edit':'Select')+'   '+back+' · Back   Y · Actions';
 }
 function press(key) {
@@ -90,23 +97,30 @@ function release() {
     keys.clear(); ready=false; repeatKey='';editing=null;
     document.body.classList.remove('pad-input');
 }
+// Linux can expose a digital hat on axes 6 and 7. A raw layout is safe for focus
+// movements only. Never infer an approval, activation or trigger from an unmapped button.
+function hasHat(pad) {
+    return !pad.mapping && pad.axes.length===8 && [pad.axes[6],pad.axes[7]].every(a=>a===0||Math.abs(a)===1);
+}
 function poll(now) {
     frameId=0;
     if(document.hidden||!document.hasFocus())return;
     let pads;
-    try {pads=Array.from(navigator.getGamepads?.()??[]).filter(p=>p?.connected && p.mapping==='standard');}
+    try {pads=Array.from(navigator.getGamepads?.()??[]).filter(p=>p?.connected && (p.mapping==='standard'||hasHat(p)));}
     catch {release();return;}
     const pad=pads.find(p=>p.index===device?.index && p.id===device?.id)??pads[0];
-    if(!pad){release();device=null;return;}
+    if(!pad){release();device=null;swapButtons=false;labels();return;}
     if(device?.index!==pad.index||device?.id!==pad.id){
-        release();device={index:pad.index,id:pad.id};
+        release();device={index:pad.index,id:pad.id,raw:hasHat(pad)};
         swapButtons=false;
         try{swapButtons=localStorage.getItem('companion.pad.'+pad.id)==='1';}catch{}
         labels();
     }
-    const down=i=>pad.buttons[i]?.pressed||pad.buttons[i]?.value>.6;
+    const raw=hasHat(pad);
+    const down=i=>!raw && (pad.buttons[i]?.pressed||pad.buttons[i]?.value>.6);
     const x=pad.axes[0]??0, y=pad.axes[1]??0;
-    const direction=down(12)?'up':down(13)?'down':down(14)?'left':down(15)?'right':
+    const direction=down(12)||(raw&&pad.axes[7]<0)?'up':down(13)||(raw&&pad.axes[7]>0)?'down':
+        down(14)||(raw&&pad.axes[6]<0)?'left':down(15)||(raw&&pad.axes[6]>0)?'right':
         Math.max(Math.abs(x),Math.abs(y))<.6?'':Math.abs(x)>Math.abs(y)?(x<0?'left':'right'):(y<0?'up':'down');
     const pressed=[(down(3)||down(9))&&'actions',down(swapButtons?0:1)&&'back',
         (down(swapButtons?1:0)||down(7))&&'activate',down(4)&&'prev',down(5)&&'next',direction].filter(Boolean);
@@ -128,10 +142,16 @@ window.addEventListener('blur',release);
 document.addEventListener('visibilitychange',()=>document.hidden?release():start());
 document.addEventListener('pointerdown',e=>{release();if(e.target.closest(selector))paw(e.target.closest(selector));},true);
 document.addEventListener('keydown',e=>{
-    if(e.altKey||e.ctrlKey||e.metaKey||e.isComposing)return;
-    if(menu.open&&['ArrowUp','ArrowDown','ArrowRight','ArrowLeft'].includes(e.key)) {
-        e.preventDefault();move(e.key.slice(5).toLowerCase());
-    } else if(!interactive(e.target)&&e.key==='F2') {e.preventDefault();showMenu();}
+    if(e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||e.isComposing||e.shiftKey||interactive(e.target)
+        ||e.target.closest?.('[role="grid"],[role="menu"],[role="listbox"],[role="slider"],[role="tablist"],video,audio'))return;
+    if(['ArrowUp','ArrowDown','ArrowRight','ArrowLeft'].includes(e.key)) {
+        e.preventDefault();
+        document.body.classList.add('pad-input');
+        move(e.key.slice(5).toLowerCase());
+    } else if(['F2','F9','ContextMenu'].includes(e.key)) {
+        e.preventDefault();
+        if(!e.repeat)showMenu();
+    }
 });
 document.addEventListener('focusin',()=>{if(editing!==document.activeElement)editing=null;labels();});
 trigger.addEventListener('click',showMenu);

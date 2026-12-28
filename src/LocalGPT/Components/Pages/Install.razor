@@ -132,7 +132,7 @@
                     </div>
                     @if (showLinuxSteps)
                     {
-                        <DxButton data-pad-actions="true" RenderStyleMode="ButtonRenderStyleMode.Outline">@Localization.Get("Pad.Actions") · Menu</DxButton>
+                        <DxButton data-pad-actions="true" aria-keyshortcuts="F9" RenderStyleMode="ButtonRenderStyleMode.Outline">@Localization.Get("Pad.Actions") · F9</DxButton>
                         <DxButton data-pad-open="true" aria-keyshortcuts="Shift+F8" RenderStyleMode="ButtonRenderStyleMode.Outline">@Localization.Get("Pad.Navigation") · Shift+F8</DxButton>
                         <p>@T("Install.Linux.Guide", "On SteamOS use Desktop Mode and keep the system read-only. Check the versions of the listed files before use. Steam may use a different PATH. Restart from the same launcher after changing it.")</p>
                         <div class="linux-tool-list" aria-live="polite">

@@ -1305,3 +1305,24 @@ html body .install-workbench button:is([data-pad-actions], [data-pad-open]):is(:
 }
 @keyframes pad-still { from { opacity: 1; } to { opacity: 0; } }
 @media print { .pad-press-paw { display: none !important; } }
+
+.pad-actions .pad-jumps { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-block:10px; }
+.pad-actions .pad-jumps strong { flex-basis:100%; color:#bfe7ff; font-size:.95rem; }
+.pad-actions .pad-jumps button { flex:1 1 11rem; min-height:44px; padding:6px; color:#fff; background:#174564; border:1px solid #82afcc; border-radius:9px; white-space:normal; overflow-wrap:anywhere; }
+.pad-actions .pad-jumps button:is(:hover,:focus) { color:#10283e; background:#ddf5ff; }
+
+/* Follow the focused control across device orientations without covering the next target. */
+.pad-prompts[data-edge="top"] { top:max(8px, env(safe-area-inset-top)); bottom:auto; }
+.pad-prompts[data-mode]::before { content:attr(data-mode); font-weight:750; align-self:center; color:#97e6ff; }
+.pad-prompts span { min-width:0; overflow-wrap:anywhere; }
+@media (max-width: 760px), (max-height: 490px) {
+    .pad-prompts { font-size:13px; gap:5px 10px; padding:6px 9px; }
+    .pad-prompts span { gap:4px; }
+    .pad-prompts kbd { min-width:21px; min-height:21px; font-size:12px; }
+    .pad-actions { padding:12px; scroll-padding-block:12px; }
+    .pad-actions .pad-choices { gap:7px; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); }
+    .pad-actions .pad-jumps button { font-size:14px; }
+}
+@media (forced-colors: active) {
+    html[data-pad-active] [data-pad-target] { outline:3px solid Highlight !important; }
+}

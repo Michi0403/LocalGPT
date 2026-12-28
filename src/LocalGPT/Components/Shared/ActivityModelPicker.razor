@@ -2,6 +2,7 @@
 @inject ICouncilTeamConfigurationService TeamService
 @inject IProviderModelRuntimeService Providers
 @inject IChatMemoryService Memory
+@inject LocalGPT.Services.Council.ScheduledReports Reports
 @inject ICouncilRunConfigurationService Configurations
 @inject LocalGptCatalogService Catalog
 @inject ILogger<ActivityModelPicker> Logger
@@ -205,7 +206,7 @@
             if (DispatchChat && Draft.Context == ScheduledChatContext.Selected) chats = await Memory.GetConversationsAsync(cancellationToken: token);
             available = (await Providers.GetCandidatesAsync(token))
                 .Where(m => (m.IsInstalled || m.IsConfigured && !m.IsLocal) && (Draft.Kind != ScheduledActivityKind.Benchmark || m.SupportsBenchmark))
-                .Select(m => (m.DisplayName, new ScheduledModel(m.SelectionKey, m.ModelName, m.RevisionDigest))).ToList();
+                .Select(m => (Reports.ModelLabel(m.DisplayName, m.Endpoint), new ScheduledModel(m.SelectionKey, m.ModelName, m.RevisionDigest))).ToList();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex) { failure = true; Logger.LogWarning("Model list unavailable ({Reason}).", ex.GetType().Name); }

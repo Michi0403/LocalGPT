@@ -3,6 +3,7 @@
 @inject INotificationService Notifier
 @inject IComponentActivityService ComponentActivity
 @inject ICompanionService Companion
+@inject LocalGPT.Services.TacoSpeechService Speech
 @inject IDocumentationCatalogService Documentation
 @inject Microsoft.AspNetCore.Http.IHttpContextAccessor HttpContextAccessor
 @inject Microsoft.AspNetCore.Mvc.ViewFeatures.IFileVersionProvider FileVersionProvider
@@ -30,11 +31,23 @@
     <div class="peanut-bubble">
         <div class="peanut-bar">
             <DxButton id="peanut-replay" RenderStyleMode="ButtonRenderStyleMode.Text" Text="@Label("Replay", "Replay")" />
-            <DxButton CssClass="peanut-voice" RenderStyleMode="ButtonRenderStyleMode.Text" aria-label="@Label("Voice", "Companion voice")" />
+            <DxButton CssClass="peanut-voice" RenderStyleMode="ButtonRenderStyleMode.Text" aria-label="@Label("Effects", "Taco sound effects")" data-on="@Label("SoundOn", "Sound on")" data-off="@Label("SoundOff", "Sound off")" />
             <DxButton RenderStyleMode="ButtonRenderStyleMode.Text" data-armory-toggle="" hidden aria-controls="taco-armory" aria-expanded="false">
                 <span data-current-icon aria-hidden="true">🍜</span> @Label("Armory.Toggle", "Armory")
             </DxButton>
             <DxButton id="peanut-close" RenderStyleMode="ButtonRenderStyleMode.Text" Text="×" aria-label="@Label("Close", "Close companion")" />
+        </div>
+        <div class="peanut-readers">
+            <DxButton Text="@Label("Read", "Read aloud")" data-taco-read="" data-stop-label="@Label("Stop", "Stop reading")" hidden RenderStyleMode="ButtonRenderStyleMode.Outline" />
+            @if (canReadLocally)
+            {
+                <DxButton Text="@Label("HostRead", "Read with LocalGPT")" data-host-read="" data-play-label="@Label("Play", "Play speech")"
+                          data-stop-label="@Label("Stop", "Stop reading")" RenderStyleMode="ButtonRenderStyleMode.Outline" />
+            }
+            <small role="status" data-speech-status data-unavailable="@Label("NoVoice", "No matching offline browser voice.")"
+                   data-playing="@Label("Playing", "Reading aloud…")" data-preparing="@Label("Preparing", "Preparing local speech…")"
+                   data-failed="@Label("Failed", "Speech unavailable. Check your browser audio and try again.")"
+                   data-short="@Label("Short", "Reading the first 480 characters.")" data-ended="@Label("Ended", "Reading finished.")"></small>
         </div>
         <TacoArmory />
         <div role="status" aria-atomic="true">

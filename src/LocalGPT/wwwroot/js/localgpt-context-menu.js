@@ -82,7 +82,15 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
                             && saved[9] === 9 && (saved.length <= 16 || saved[16] === 16)) map = saved;
                     } catch (error) { diagnostics.report('controller.readBindings', error); }
                 }
-                return { buttons: map.map(index => pad.buttons[index]), axes: pad.axes, raw: pad.buttons,
+                // Linux raw layouts can expose D-pad axes and triggers resting at -1.
+                const buttons = map.map(index => pad.buttons[index]);
+                let axes = pad.axes;
+                if (!pad.mapping && axes.length === 8 && [axes[6], axes[7]].every(a => a === 0 || Math.abs(a) === 1)) {
+                    const hat = [axes[7] < 0, axes[7] > 0, axes[6] < 0, axes[6] > 0];
+                    hat.forEach((value, i) => { if (value) buttons[12 + i] = { pressed: true, value: 1 }; });
+                    axes = [axes[0], axes[1], axes[3], axes[4]];
+                }
+                return { buttons, axes, raw: pad.buttons,
                     physical: map, mapping: pad.mapping, index: pad.index,
                     layout: /dualsense|dualshock|playstation|054c/i.test(pad.id) ? 'sony'
                         : /nintendo|joy-con|057e/i.test(pad.id) ? 'nintendo' : 'standard' };
@@ -105,7 +113,7 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
                 if (navigation?.open || actions?.open || !document.hasFocus()) { dismiss(); return true; }
                 const menu = pressed(pad.raw[9]);
                 if (quiet) {
-                    quiet = pad.raw.some(pressed) || pad.axes.slice(0, 4).some(a => Math.abs(a) > .35);
+                    quiet = pad.buttons.some(pressed) || pad.axes.slice(0, 4).some(a => Math.abs(a) > .35);
                     return true;
                 }
                 if (bind != null) {
@@ -301,10 +309,79 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
             const symbols = pad?.layout === 'sony' ? ['×','○','□','△','L1','R1','L2','R2','Share','Options']
                 : pad?.layout === 'nintendo' ? ['B','A','Y','X','L','R','ZL','ZR','−','+']
                 : ['A','B','X','Y','LB','RB','LT','RT','View','Menu'];
-            return symbols[index] || ['LS','RS','↑','↓','←','→'][index - 10] || 'B' + index;
+            return symbols[index] || ['L3','R3','↑','↓','←','→'][index - 10] || 'B' + index;
+        }
+        // Only named destinations can be saved. Button swaps still decide which physical switch invokes a slot.
+        const destinations = ['Actions', 'Setup', 'Chat', 'Projects', 'Providers', 'Runtime', 'Tools', 'Models', 'Navigation'];
+        const jumpKey = 'localgpt.controllerJumps.v1';
+        let jumps = destinations.slice(0, 2);
+        try {
+            const saved = JSON.parse(window.localStorage?.getItem(jumpKey) || 'null');
+            if (Array.isArray(saved) && saved.length === 2 && saved.every(name => destinations.includes(name))) jumps = saved;
+        } catch (error) { diagnostics.report('controller.readJumps', error); }
+        function refreshJumps(pad) {
+            for (const button of menu.querySelectorAll('[data-pad-jump]')) {
+                const slot = Number(button.dataset.padJump);
+                if (slot !== 0 && slot !== 1) continue;
+                button.textContent = glyph(pad, slot + 10) + ' / Shift+F' + (slot + 6) + ' · ' + labels[jumps[slot]];
+            }
+        }
+        function cycleJump(slot) {
+            if (slot !== 0 && slot !== 1) return;
+            const next = [...jumps];
+            next[slot] = destinations[(destinations.indexOf(next[slot]) + 1) % destinations.length];
+            window.localStorage.setItem(jumpKey, JSON.stringify(next));
+            jumps = next;
+            signature = '';
+            refreshJumps(wheel.read());
+        }
+        function jump(slot) {
+            const name = jumps[slot];
+            if (name === 'Actions') { open(); return; }
+            if (name === 'Navigation') { wheel.navigate(); return; }
+            const routes = { Setup: '/install', Chat: '/chat', Projects: '/projects', Providers: '/install#providers',
+                Runtime: '/install#local-ai', Tools: '/install#toolchains', Models: '/install#model-catalog' };
+            const route = routes[name];
+            if (route) {
+                if (location.pathname === '/install' && route.includes('#')) {
+                    const button = document.querySelector('[data-workbench-section="' + route.split('#')[1] + '"]');
+                    if (button && visible(button)) { place(button); button.click(); return; }
+                }
+                location.assign(route);
+            }
+        }
+        function contextual() {
+            try {
+                if (activeDialog()) return;
+                if (!host.context()) open();
+            } catch (error) { diagnostics.report('controller.context', error); }
+        }
+        // Steam Input desktop layouts can deliver arrow keys without any Gamepad API device.
+        function desktopKey(event) {
+            if (activeDialog() || event.defaultPrevented || event.isComposing || event.altKey || event.metaKey || event.ctrlKey ||
+                host.editor(event.target) || event.target.closest?.('[data-pad-game="true"],[role="grid"],[role="tree"],[role="listbox"],[role="spinbutton"],[role="slider"],[role="application"],video,audio,.dxreRoot,.monaco-editor,.cm-editor')) return false;
+            const modal = [...document.querySelectorAll('dialog[open],[aria-modal="true"]')].some(visible);
+            if (!modal && event.shiftKey && (event.key === 'F6' || event.key === 'F7')) {
+                if (!event.repeat) jump(event.key === 'F6' ? 0 : 1);
+            } else if (!modal && !event.shiftKey && event.key === 'ContextMenu') {
+                if (!event.repeat) contextual();
+            } else if (!modal && !event.shiftKey && event.key === 'F9') {
+                if (!event.repeat) open();
+            } else if (!modal && !event.shiftKey && event.key === 'F8') {
+                if (!event.repeat) host.toggle();
+            } else if (!event.shiftKey && /^Arrow(Left|Right|Up|Down)$/.test(event.key)) {
+                if (event.target.closest?.('[role="menubar"],[role="menu"],[role="tablist"]:not(.publication-ribbon *),canvas')) return false;
+                focus(event.key.slice(5).toLowerCase(), null);
+            } else return false;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            return true;
         }
         function mark(next) {
             if (next === target) return;
+            const rect = next?.getBoundingClientRect?.();
+            if (rect && rect.bottom > innerHeight - 130 && rect.top > 100) prompts.dataset.edge = 'top';
+            else delete prompts.dataset.edge;
             target?.removeAttribute('data-pad-target');
             target = next;
             target?.setAttribute('data-pad-target', '');
@@ -348,7 +425,8 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
                 const mode = host.cursor() ? 'Direct' : 'Cursor';
                 bindings = new Map([...screen.actions, ['Context', host.context], [mode, host.toggle],
                     ['Navigation', () => wheel.navigate()], ['Close', () => {}]]);
-                const shortcuts = new Map([...screen.hints, [mode, 8], ['Close', 1]]);
+                refreshJumps(pad);
+                const shortcuts = new Map([...screen.hints, [mode, 3], ['Context', 9], ['Close', 1]]);
                 menu.querySelector('.pad-scope').textContent = labels[screen.scope];
                 menu.querySelector('.pad-choices').replaceChildren(...[...bindings.keys()].map(name => item(name, shortcuts.get(name), pad, true)));
                 menu.querySelector('footer').replaceChildren(item('Browse', '✚', pad), item('Choose', 0, pad), item('Back', 1, pad));
@@ -373,7 +451,7 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
             const scope = dialog || [...document.querySelectorAll('dialog[open],[aria-modal="true"],[role="menu"],#localgpt-context-menu')].filter(visible).at(-1) || document;
             const here = !dialog && host.cursor() ? host.target()?.closest?.(targets) : null;
             const from = here || document.activeElement;
-            const items = [...scope.querySelectorAll(targets)].filter(el => el.tabIndex >= 0 && visible(el)
+            const items = [...scope.querySelectorAll(targets)].filter(el => (el.tabIndex >= 0 || el.matches('[role="tab"],[role="menuitem"]')) && visible(el)
                 && !el.closest('.pad-prompts') && !host.editor(el));
             if (!items.length) return;
             const horizontal = key === 'left' || key === 'right';
@@ -419,7 +497,7 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
                     signature = '';
                     active = true;
                 }
-                const accept = down[0] && !previous[0], back = down[1] && !previous[1];
+                const accept = (down[0] && !previous[0]) || (down[7] && !previous[7]), back = down[1] && !previous[1];
                 const edge = down.findIndex((held, i) => held && !previous[i] && i !== 16);
                 if (ready && edge >= 0) {
                     const point = dialog ? document.activeElement : host.cursor() ? host.target() : host.feedback?.() || document.activeElement;
@@ -455,9 +533,21 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
                 nextPaint = now + 90;
                 const screen = dialog ? null : host.screen();
                 if (!dialog) {
-                    const hints = [...screen.hints, [host.cursor() ? 'Direct' : 'Cursor', 8], ['Actions', 9]];
-                    const next = hints.map(([name, slot]) => name + glyph(pad, slot)).join('|');
+                    const shortcutsAllowed = !screen.game && ![...document.querySelectorAll('dialog[open],[aria-modal="true"]')].some(visible);
+                    if (shortcutsAllowed && !down[8] && (edge === 3 || edge === 10 || edge === 11)) {
+                        if (edge === 3) host.toggle();
+                        else jump(edge - 10);
+                        signature = '';
+                        return true;
+                    }
+                    const hints = [...screen.hints];
+                    if (shortcutsAllowed) {
+                        hints.push([host.cursor() ? 'Direct' : 'Cursor', 3], ['Context', 9]);
+                        jumps.forEach((name, i) => hints.push([name, i + 10]));
+                    } else hints.push([host.cursor() ? 'Direct' : 'Cursor', 8]);
+                    const next = screen.scope + '|' + hints.map(([name, slot]) => name + glyph(pad, slot)).join('|');
                     if (next !== signature) {
+                        prompts.dataset.mode = labels[screen.scope] || '';
                         prompts.replaceChildren(...hints.map(([name, slot]) => item(name, slot, pad)));
                         signature = next;
                     }
@@ -500,6 +590,8 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
             try {
                 if (event.target.closest?.('[data-pad-actions]')) { open(); return; }
                 if (!menu.open) return;
+                const choice = event.target.closest?.('[data-pad-jump]');
+                if (choice && menu.contains(choice)) { cycleJump(Number(choice.dataset.padJump)); event.stopPropagation(); return; }
                 const button = event.target.closest?.('[data-pad-action]');
                 const action = button && menu.contains(button) && bindings.get(button.dataset.padAction);
                 if (action || event.target === menu) { leave(); event.stopPropagation(); }
@@ -508,6 +600,7 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
         }, true);
         document.addEventListener('keydown', event => {
             try {
+                if (desktopKey(event)) return;
                 if (event.isTrusted && active) hide();
                 if (!menu.open || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
                 if (event.key === 'Escape') leave();
@@ -524,8 +617,8 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
             if (event.gamepad.index === device) { leave(); hide(); device = null; ready = false; }
         });
         document.addEventListener('pointerdown', hide, true);
-        document.addEventListener('pointermove', () => { if (active) hide(); }, { passive: true });
-        return { open, consume, hide };
+        document.addEventListener('pointermove', event => { if (active && event.isTrusted && (event.movementX || event.movementY)) hide(); }, { passive: true });
+        return { open, contextual, consume, hide };
     }
 
     const controllerStorageKey = 'localgpt.controllerMode';
@@ -563,7 +656,7 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
             const owns = !cursor && Boolean(document.querySelector('[data-pad-game="true"]'));
             const install = document.querySelector('[data-install-workbench]');
             const hints = owns ? [] : [['Choose', 0], ['Back', 1], ['Browse', '✚']];
-            if (cursor) hints.push(['Context', 4]);
+            if (cursor) hints.push(['Scratch', 7]);
             const actions = [];
             if (full && ![...document.querySelectorAll('dialog[open],[aria-modal="true"]')].some(el => el.getClientRects().length && getComputedStyle(el).visibility === 'visible')) {
                 if (install) {
@@ -578,7 +671,7 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
                 else actions.push(['Chat', () => location.assign('/chat')]);
                 if (location.pathname !== '/projects') actions.push(['Projects', () => location.assign('/projects')]);
             }
-            return { scope: cursor ? 'Cursor' : install ? 'Setup' : 'Direct', owns, keepDirections: owns, hints, actions };
+            return { scope: cursor ? 'Cursor' : install ? 'Setup' : 'Direct', owns, game: owns, keepDirections: owns, hints, actions };
         }
     });
 
@@ -674,8 +767,7 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
         if (!(target instanceof Element)) return false;
         const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, buttons: 2, clientX: x, clientY: y, view: globalThis });
         Object.defineProperty(event, 'localGptControllerContext', { value: true });
-        target.dispatchEvent(event);
-        return true;
+        return !target.dispatchEvent(event);
      } catch (__javascriptError) { localGptDiagnostics.report('js/localgpt-context-menu.js:controllerContextAction', __javascriptError); throw __javascriptError; }}
 
     function controllerContextForControlMode() { try {
@@ -697,11 +789,47 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
         else globalThis.scrollBy({ left: horizontal * amount, top: vertical * amount, behavior: 'auto' });
      } catch (__javascriptError) { localGptDiagnostics.report('js/localgpt-context-menu.js:controllerScroll', __javascriptError); throw __javascriptError; }}
 
+    let triggerStroke = null;
+    function scratchPhase(phase) {
+        try {
+            const {x,y} = controllerState;
+            document.dispatchEvent(new CustomEvent('localgpt:controller-scratch', { detail: { phase, x, y } }));
+        } catch (error) { localGptDiagnostics.report('controller.scratch', error); }
+    }
+    function cancelStroke() {
+        if (triggerStroke) scratchPhase('cancel');
+        triggerStroke = null;
+    }
+    function triggerAction(pad) {
+        try {
+            const pressed = controllerButtonPressed(pad, 7);
+            const first = controllerButtonEdge(pad, 7);
+            const {x,y} = controllerState;
+            if (first) {
+                triggerStroke = {x, y, target:controllerTarget(), moved:false};
+                scratchPhase('start');
+            }
+            if (!triggerStroke) return;
+            if (Math.hypot(x - triggerStroke.x, y - triggerStroke.y) >= 16) triggerStroke.moved = true;
+            if (triggerStroke.moved) scratchPhase('move');
+            if (pressed) return;
+            const click = !triggerStroke.moved && triggerStroke.target === controllerTarget();
+            triggerStroke = null;
+            scratchPhase('end');
+            if (click) controllerPrimaryAction();
+        } catch (error) { cancelStroke(); localGptDiagnostics.report('controller.trigger', error); }
+    }
+    window.addEventListener('blur', cancelStroke);
+    window.addEventListener('gamepaddisconnected', cancelStroke);
+    document.addEventListener('visibilitychange', cancelStroke);
+    document.addEventListener('pointerdown', cancelStroke, true);
+
     function pollController(time) { try {
         controllerState.frame = 0;
         if (document.hidden) return;
         const gamepad = controllerGamepad();
         if (!gamepad) {
+            cancelStroke();
             padCommands.hide();
             controllerState.buttons = [];
             controllerState.lastFrameTime = 0;
@@ -709,6 +837,7 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
             return;
         }
         if (document.activeElement?.closest(editableSelector + ',iframe,[role="slider"],[role="combobox"],.dxreRoot')) {
+            cancelStroke();
             padCommands.consume(gamepad, time, true);
             actionWheel.dismiss();
             controllerState.buttons = gamepad.buttons.map(button => Boolean(button?.pressed || button?.value > .55));
@@ -717,7 +846,8 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
         }
         const claimed = padCommands.consume(gamepad, time, false);
         if (actionWheel.tick(gamepad, time,
-            () => setControllerMode(controllerState.mode === 'cursor' ? 'control' : 'cursor'), padCommands.open) || claimed) {
+            () => setControllerMode(controllerState.mode === 'cursor' ? 'control' : 'cursor'), padCommands.contextual) || claimed) {
+            cancelStroke();
             controllerState.buttons = gamepad.buttons.map(button => Boolean(button?.pressed || button?.value > .55));
             scheduleController();
             return;
@@ -736,7 +866,8 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
             controllerState.y = Math.min(globalThis.innerHeight - 8, Math.max(8, controllerState.y + y * speed * elapsedSeconds));
             updateControllerCursor();
             controllerScroll(gamepad, elapsedSeconds);
-            if (controllerButtonEdge(gamepad, 0)) controllerPrimaryAction();
+            triggerAction(gamepad);
+            if (controllerButtonEdge(gamepad, 0) && !triggerStroke) controllerPrimaryAction();
             if (controllerButtonEdge(gamepad, 4)) controllerContextAction();
             if (controllerButtonEdge(gamepad, 1)) {
                 close();
@@ -744,7 +875,8 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
             }
         } else {
             // Keep button edge state current without intercepting native mouse/touchpad input.
-            for (const index of [0, 1, 4, 12, 13, 14, 15]) controllerButtonEdge(gamepad, index);
+            cancelStroke();
+            for (const index of [0, 1, 4, 7, 12, 13, 14, 15]) controllerButtonEdge(gamepad, index);
             updateControllerCursor();
         }
         scheduleController();

@@ -456,3 +456,11 @@ html[data-bs-theme="light"] .companion-marks .localgpt-tear-void{
 #peanut [data-agent-history] summary { cursor:pointer; font-weight:600; }
 #peanut-tip { white-space:pre-wrap; overflow-wrap:anywhere; }
 #peanut [data-taco-agent] [hidden] { display:none !important; }
+
+#peanut .peanut-readers { display:flex; flex-wrap:wrap; gap:.4rem; align-items:center; margin-bottom:.55rem; }
+#peanut .peanut-readers button { border:1px solid currentColor; border-radius:.6rem; padding:.35rem .65rem; color:inherit; font-weight:650; white-space:normal; }
+#peanut .peanut-readers button:is(:hover,:focus-visible) { color:#10283e; background:#ddf5ff; }
+#peanut .peanut-readers small:not(:empty) { flex-basis:100%; overflow-wrap:anywhere; }
+@media (pointer:coarse), (max-width:760px) {
+    #peanut :is(.peanut-bar,.peanut-readers,.peanut-model-actions) button { min-height:44px; }
+}

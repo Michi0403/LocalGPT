@@ -65,11 +65,35 @@ public sealed class ScheduledReports(ILogger<ScheduledReports> diagnosticLogger,
         }
     }
 
+    /// <summary>Disambiguates identical models on different devices without exposing paths, query strings or credentials.</summary>
+    /// <param name="name">Name displayed for the candidate.</param>
+    /// <param name="endpoint">Configured provider endpoint.</param>
+    /// <returns>Label qualified by host and port when available.</returns>
+    public string ModelLabel(string name, string endpoint)
+    {
+        try
+        {
+            if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var address) || address.Scheme is not ("http" or "https"))
+                return name;
+            return $"{name} · {address.Host}:{address.Port}";
+        }
+        catch (Exception exception)
+        {
+            diagnosticLogger.LogWarning("Calendar host label unavailable ({Type}).", exception.GetType().Name);
+            return name;
+        }
+    }
+
+    /// <summary>Shows the chosen hardware for each model before submitting the plan.</summary>
+    /// <param name="plan">Current draft or saved calendar plan.</param>
+    /// <returns>Ordered model and host labels.</returns>
     public string ModelNames(CouncilActivityPlan plan)
     {
         try
         {
-            return string.Join(", ", plan.Models.Select(m => m.Name));
+            var identity = new ProviderModelIdentity();
+            return string.Join(", ", plan.Models.Select(m => identity.TryParseSelectionKey(m.Key, out var target)
+                ? ModelLabel(m.Name, target.Endpoint) : m.Name));
         }
         catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
