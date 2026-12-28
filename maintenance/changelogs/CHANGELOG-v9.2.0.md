@@ -14,3 +14,4 @@
 - Recorded the [Steam Deck CPU adapter measurement](../validation/VALIDATION-20261228-STEAMOS-CPU-LORA.md) with its held-out answer checks and added Firefox guidance to Companion.
 - Add an optional native Flatpak bundle and verify requested Linux package names on resume. Package installation and updates remain untested.
 - Show Companion installation options, check the offline workspace and repair missing static files without caching host traffic.
+- Recorded [SteamOS build, setup and model checks](../validation/VALIDATION-20261228-STEAMOS.md). The development build passed at 32 source pages per PDF batch. Provider coverage, pairing, hands-on input and package installation remain open.
