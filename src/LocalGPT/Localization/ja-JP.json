@@ -1,4 +1,12 @@
 {
+  "Using ChatGPT plan": "ChatGPT プランを使用中",
+  "Manage usage": "使用状況の管理",
+  "Ask Taco Gent · PowerShell suggestions": "Taco Gent に質問 · PowerShell の提案",
+  "What do you want to check?": "何を確認しますか？",
+  "Show the folders in PATH": "PATH のフォルダーを表示",
+  "Ask saved browser models": "ブラウザーに保存したモデルに質問する",
+  "Suggest command": "コマンドを提案",
+  "Copy to empty prompt": "空の入力欄にコピー",
   "Storage.Storage": "ストレージ",
   "Storage.App data": "アプリデータ",
   "Storage.Locations": "場所",

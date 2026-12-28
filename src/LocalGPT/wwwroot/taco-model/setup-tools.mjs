@@ -74,6 +74,8 @@ const stepQuestions=[
 const publisher='Download PublisherStudio for the computer running the editor. Match the operating system and processor, compare the SHA-256, then install and launch it. Pair with LocalGPT only if you want AI features. Some media jobs also need FFmpeg.';
 const media='Install FFmpeg on the PublisherStudio host. Windows · winget install --id Gyan.FFmpeg --exact --source winget\nmacOS with Homebrew · brew install ffmpeg\nDebian or Ubuntu · sudo apt install ffmpeg\nCheck ffmpeg -version and ffmpeg -encoders. In Streaming setup, open Advanced and set FFmpeg path. For conversions set PublisherStudio:FFmpegPath or PUBLISHERSTUDIO_FFMPEG to the executable and restart PublisherStudio.';
 export function setupIntent(question,topic,forPublisher=false) {
+    if (/\b(power(shell)?|pwsh|cmdlet)\b/i.test(question) && /\b(executable|command|befehl|programm)\b/i.test(question)
+        && /\b(find|finds|locate|which|where|finden|finde|welcher)\b/i.test(question)) return 'get-command';
     if (/\bffmpeg\b/i.test(question)) return 'ffmpeg';
     if(storageRequest(question) && /\b(models?|modelle|ollama|bundle|storage|speicher|setup)\b/i.test(question)) return 'bundle';
     if(/\bqwen3(?:[ -]coder|\.6[: -]+27b)\b/i.test(question) && /\b(install\w*|pull|bundle|models?|choose|coding)\b/i.test(question)) return 'bundle';
@@ -94,6 +96,8 @@ export function setupIntent(question,topic,forPublisher=false) {
 export function prepareSetup(question,tool,data,preferences={}) {
     if (!tool) return null;
     if (tool!=='bundle') {
+        if(tool==='get-command') return {tool,text:'Use Get-Command to find installed commands. To see the matching applications in PATH order, try Get-Command pwsh -CommandType Application -All.',
+            links:[['Microsoft Learn · Get-Command','https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/get-command']]};
         if(tool==='gpu') return {tool,...accelerator(preferences.platform,question)};
         if(Object.hasOwn(steps,tool)) return {tool,text:steps[tool].join(' · ')};
         const text=tool==='ffmpeg' ? media : tool==='publisher' ? publisher : Object.hasOwn(help,tool) ? help[tool] : null;

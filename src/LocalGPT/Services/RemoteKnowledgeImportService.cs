@@ -199,7 +199,7 @@ public sealed partial class RemoteKnowledgeImportService : IRemoteKnowledgeImpor
             if (request.ImportPassages)
             {
                 result.LearnBaseResult = await passages.ProcessAsync(result.CacheRoot, result.Files, result.AppliedTags,
-                    destination, !request.PreviewOnly, result, request.ReviewedSelectionSha256, cancellationToken).ConfigureAwait(false);
+                    destination, !request.PreviewOnly, result, request.ReviewedSelectionSha256, cancellationToken, request.CountSavedPassages).ConfigureAwait(false);
                 result.CacheRoot = request.PreviewOnly ? string.Empty : result.LearnBaseResult.RootPath;
                 result.ImportedKnowledgeCount = result.LearnBaseResult.SavedKnowledgeCount;
             }

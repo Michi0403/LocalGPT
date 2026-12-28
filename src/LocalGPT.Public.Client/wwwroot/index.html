@@ -17,12 +17,26 @@
   <link rel="stylesheet" href="/taco-model/peanut-panel.css">
   <link rel="stylesheet" href="companion.css">
   <script type="importmap"></script>
+  <script type="module" src="controls.js"></script>
   <script src="launch.js"></script>
 </head>
 <body>
   <header>
     <a class="brand" href="/"><img src="android-chrome-192x192.png" alt=""> LocalGPT</a>
     <nav aria-label="Companion"><a href="/publisherstudio">PublisherStudio</a><a href="/features#mobile-client" target="_blank" rel="noopener noreferrer" aria-label="Guides (opens in a new tab)">Guides ↗</a></nav>
+    <button type="button" id="pad-actions" aria-haspopup="dialog" aria-controls="pad-menu" title="Actions (F2 or Y)">Actions</button>
+    <dialog id="pad-menu" aria-labelledby="pad-title">
+      <strong id="pad-title">Companion actions</strong>
+      <p id="pad-help"></p>
+      <button type="button" data-jump=".device-panel button:enabled">Computers</button>
+      <button type="button" data-jump=".surface :is(input,textarea,select,button):enabled">Current computer</button>
+      <button type="button" data-jump=".tabs button:enabled">Chat and calendar</button>
+      <button type="button" data-jump=".surface textarea:enabled">Message</button>
+      <button type="button" data-jump="[data-open-peanut]">Local models and help</button>
+      <button type="button" id="pad-swap" aria-pressed="false">Swap A and B</button>
+      <button type="button" data-close>Close</button>
+    </dialog>
+    <span id="pad-hint" hidden></span>
     <div class="tools" hidden>
       <button id="theme" aria-label="Day theme">☀</button>
       <button id="effects" aria-label="Animated sky">✦</button>

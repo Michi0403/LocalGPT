@@ -1,4 +1,12 @@
 {
+  "Using ChatGPT plan": "Usando el plan de ChatGPT",
+  "Manage usage": "Gestionar uso",
+  "Ask Taco Gent · PowerShell suggestions": "Preguntar a Taco Gent · Sugerencias de PowerShell",
+  "What do you want to check?": "¿Qué quieres comprobar?",
+  "Show the folders in PATH": "Mostrar las carpetas de PATH",
+  "Ask saved browser models": "Preguntar a los modelos guardados en el navegador",
+  "Suggest command": "Sugerir comando",
+  "Copy to empty prompt": "Copiar a la entrada vacía",
   "Storage.Storage": "Almacenamiento",
   "Storage.App data": "Datos de la aplicación",
   "Storage.Locations": "Ubicaciones",

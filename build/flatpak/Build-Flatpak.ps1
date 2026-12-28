@@ -27,7 +27,7 @@ if ($id -cne 'io.github.Michi0403.LocalGPT' -or $command -cne 'localgpt' -or
     $spec.product -cne 'LocalGPT' -or $spec.executable -cne 'LocalGPT' -or
     $spec.notices -cne 'THIRD-PARTY-NOTICES.txt' -or $spec.icon -cne 'docs/templates/localgpt/public/logo.svg' -or
     $platform -cne 'org.freedesktop.Platform' -or $branch -cnotmatch '^\d{2}\.\d{2}$' -or
-    ($permissions -join '|') -cne '--share=network|--device=dri|--filesystem=~/.local/share/LocalGPT:create') {
+    ($permissions -join '|') -cne '--share=network|--device=dri|--device=kvm|--filesystem=~/.local/share/LocalGPT:create') {
     throw 'Unexpected Flatpak identity, runtime, file or permission.'
 }
 foreach ($file in $desktop,$metadata,$launcher,$icon,$notice,$license) {
@@ -78,6 +78,12 @@ $machine = if ($architecture -eq 'x86_64') { 62 } else { 183 }
 if ($header.Count -ne 20 -or ($header[0..5] -join ',') -cne '127,69,76,70,2,1' -or
     $header[18] -ne $machine -or $header[19] -ne 0 -or
     !([IO.File]::GetUnixFileMode($binary) -band [IO.UnixFileMode]::UserExecute)) { throw "Invalid $Rid executable." }
+# Validate the actual Full payload after native packaging has set its Unix modes.
+& (Join-Path $root 'build/Provision-HyperlightGuestRuntimes.ps1') -OutputDirectory $WorkingPayload -TargetRuntimeIdentifier $Rid -Mode Release -VerifyOnly
+$driver = Join-Path $WorkingPayload 'hyperlight/bin/hluk'
+if (!([IO.File]::GetUnixFileMode($driver) -band [IO.UnixFileMode]::UserExecute)) {
+    throw "The $Rid Hyperlight launcher is not executable."
+}
 $work = Join-Path $output ('flatpak-build-' + [guid]::NewGuid().ToString('N'))
 $tree = Join-Path $work 'build'
 $repository = Join-Path $work 'repository'

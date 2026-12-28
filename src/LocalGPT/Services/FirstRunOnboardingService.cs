@@ -165,7 +165,7 @@ public sealed class FirstRunOnboardingService(
             "Suggested coder/reviewer models and optional documentation sources; select and download models in /install.",
             "LocalGPTInstallerConsole.exe --install-ollama --setup-learning-base --import-recommended",
             ["qwen3-coder:30b", "deepseek-coder-v2:16b", "deepseek-coder:6.7b", "codegemma:7b", "qwen3:8b"],
-            ["dotnet/docs", "MicrosoftDocs/microsoftgraph-docs-powershell", "Mojang/bedrock-samples", "arduino/docs-content", "espressif/esp-idf", "platformio/platformio-core"]),
+            ["dotnet/docs", "PowerShell/PowerShell-Docs", "MicrosoftDocs/microsoftgraph-docs-powershell", "Mojang/bedrock-samples", "arduino/docs-content", "espressif/esp-idf", "platformio/platformio-core"]),
         new(
             "knowledge-only",
             "Official documentation learning base",

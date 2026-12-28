@@ -6,6 +6,7 @@
   "finish-args": [
     "--share=network",
     "--device=dri",
+    "--device=kvm",
     "--filesystem=~/.local/share/LocalGPT:create"
   ],
   "product": "LocalGPT",

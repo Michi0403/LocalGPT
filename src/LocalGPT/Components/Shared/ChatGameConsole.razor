@@ -18,6 +18,8 @@
 @inject AsciiChatTextService AsciiText
 @inject CouncilTextService CouncilText
 @inject ILocalGptVocabularyService Vocabulary
+@inject LocalGPT.Services.Localization.ILocalGptLocalizationService Localization
+@inject LearnBasePassageService ShellReferences
 @inject IJSRuntime JS
 @inject ILogger<ChatGameConsole> Logger
 @implements IAsyncDisposable
@@ -212,6 +214,35 @@
             <div class="ascii-operator-output" role="log" aria-live="polite" tabindex="0" aria-label="Operator output">
                 <pre class="chat-game-screen">@OperatorConsoleText</pre>
             </div>
+            @if (operatorShell == LocalConsoleShellKind.PowerShell)
+            {
+                <details class="ascii-advice">
+                    <summary>@Localization.GetText("Ask Taco Gent · PowerShell suggestions")</summary>
+                    <div class="ascii-advice-row">
+                        <label>@Localization.GetText("What do you want to check?")
+                            <DxTextBox @bind-Text="shellQuestion" BindValueMode="BindValueMode.OnInput" Enabled="@(!askingShell)" MaxLength="320" NullText='@Localization.GetText("Show the folders in PATH")' />
+                        </label>
+                        <DxCheckBox @bind-Checked="shellCouncil" Enabled="@(!askingShell)">@Localization.GetText("Ask saved browser models")</DxCheckBox>
+                        <DxButton Text='@Localization.GetText("Suggest command")' Enabled="@(!askingShell && !string.IsNullOrWhiteSpace(shellQuestion))" Click="AskTacoShellAsync" />
+                    </div>
+                    <small role="status">@shellAdvice</small>
+                    @if (shellReference is { } source)
+                    {
+                        <details>
+                            <summary>Microsoft Learn · @source.Label</summary>
+                            <blockquote>@source.Excerpt</blockquote>
+                        </details>
+                    }
+                    @if (suggestedShell is { } card)
+                    {
+                        <div class="ascii-advice-row">
+                            <code>@card.Command</code>
+                            <a href="@($"https://learn.microsoft.com/en-us/{card.Source}")" target="_blank" rel="noopener noreferrer">Microsoft Learn · @card.Title</a>
+                            <DxButton Text='@Localization.GetText("Copy to empty prompt")' Enabled="@(!operatorSubmitting && string.IsNullOrEmpty(operatorInput))" Click="StageShellDraft" />
+                        </div>
+                    }
+                </details>
+            }
             <form class="ascii-operator-command-row" @onsubmit="SubmitOperatorLineAsync" @onsubmit:preventDefault="true">
                 <span class="ascii-operator-prompt" aria-hidden="true">λ</span>
                 <label class="visually-hidden">Operator shell</label>

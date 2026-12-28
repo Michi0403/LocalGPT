@@ -222,6 +222,40 @@ Write-Output $Marker
         Write-Host "Hyperlight $($fixture.Id) guest smoke passed."
     }
 
+    # Exercise the shipped starter and validation code inside the Node guest. No plugin registration or host execution.
+    $pluginSource = [IO.File]::ReadAllText((Join-Path $root 'src/LocalGPT/Runtime/Plugins/HyperlightWebAssemblyPluginHost.cs'))
+    function Read-WasiGuestLiteral([string]$Name) {
+        $pattern = '(?s)const string ' + [regex]::Escape($Name) + ' = """\r?\n(.*?)\r?\n\s*""";'
+        $found = [regex]::Matches($pluginSource, $pattern)
+        if ($found.Count -ne 1) { throw "Expected one WASI literal $Name. Found $($found.Count)." }
+        return $found[0].Groups[1].Value
+    }
+    $starter = [Convert]::ToBase64String($utf8.GetBytes((Read-WasiGuestLiteral 'StarterSource')))
+    $setup = Read-WasiGuestLiteral 'WasiSetup'
+    $compiler = [IO.File]::ReadAllText((Join-Path $bundle 'wabt/wabt.js'))
+    $wasiFile = Join-Path $workspace 'plugin.js'
+    $wasiTest = @'
+const guestArgs = ['plugin.wasm','{}'];
+__SETUP__
+(async () => {
+    const wabt = await WabtModule();
+    const wat = wabt.parseWat('plugin.wat', Buffer.from('__STARTER__','base64').toString('utf8'));
+    try {
+        wat.resolveNames();
+        wat.validate();
+        const bytes = Buffer.from(wat.toBinary({}).buffer);
+        const instance = new WebAssembly.Instance(validate(bytes), {wasi_snapshot_preview1: wasi.wasiImport});
+        process.exitCode = wasi.start(instance);
+    } finally { wat.destroy(); }
+})().catch(() => { process.exitCode = 1; });
+'@
+    [IO.File]::WriteAllText($wasiFile, $compiler + [Environment]::NewLine + $wasiTest.Replace('__SETUP__',$setup).Replace('__STARTER__',$starter), $utf8)
+    $wasiOutput = (& $hluk run --initrd (Join-Path $images 'node.cpio') --scratch-mb 512 $wasiFile 2>&1 | Out-String)
+    if ($LASTEXITCODE -ne 0 -or $wasiOutput -notmatch '(?m)^Hello from Hyperlight\r?$') {
+        throw "Hyperlight WASI starter did not return the expected output. Exit $LASTEXITCODE."
+    }
+    Write-Host 'Hyperlight Node guest compiled and executed the WASI starter.'
+
     $networkFile = Join-Path $workspace 'no-network.py'
     [IO.File]::WriteAllText($networkFile, @'
 import socket

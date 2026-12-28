@@ -24,6 +24,10 @@ internal sealed class ProviderModelKinds
     /// Defines the OpenAI constant used by <see cref="ProviderModelKinds"/> so callers and internal logic share the same stable value.
     /// </summary>
     public const string OpenAI = "openai";
+    /// <summary>OpenAI plan usage through user-delegated Responses access.</summary>
+    public const string ChatGptPlan = "chatgpt-plan";
+    /// <summary>Anthropic Messages with a user-supplied API key.</summary>
+    public const string Claude = "anthropic";
     /// <summary>
     /// Defines the azure OpenAI constant used by <see cref="ProviderModelKinds"/> so callers and internal logic share the same stable value.
     /// </summary>
@@ -256,6 +260,8 @@ internal readonly struct ProviderModelIdentity
     {
         if (providerName.Equals("Ollama", StringComparison.OrdinalIgnoreCase))
             return ProviderModelKinds.Ollama;
+        if (providerName.Equals("ChatGPT Plan", StringComparison.OrdinalIgnoreCase)) return ProviderModelKinds.ChatGptPlan;
+        if (providerName.Equals("Claude", StringComparison.OrdinalIgnoreCase)) return ProviderModelKinds.Claude;
         if (providerName.Equals("Azure OpenAI", StringComparison.OrdinalIgnoreCase))
             return ProviderModelKinds.AzureOpenAI;
         if (providerName.Equals("OpenAI", StringComparison.OrdinalIgnoreCase))

@@ -5,6 +5,9 @@ namespace LocalGPT.BusinessObjects;
 /// </summary>
 public sealed class RemoteKnowledgeImportRequest
 {
+    /// <summary>Show local duplicate counts only to the interactive reviewer. Never set by API or model input.</summary>
+    internal bool CountSavedPassages { get; set; }
+
     // Scheduled watches select by repository-relative path before applying the file quota.
     internal bool WatchRepositoryPaths { get; set; }
 

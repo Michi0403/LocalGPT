@@ -291,8 +291,8 @@ namespace LocalGPT.Components.Pages
                     await InvokeAsync(RebuildDynamicSessions);
                 var restoredSession = ChatClientProvider.FindSavedProvider(snapshot.ProviderName);
                 pendingSavedProvider = restoredSession is null ? snapshot.ProviderName : null;
-                restoredSession ??= ChatClientProvider.SelectedSession;
-                restoredSession ??= ChatClientProvider.AvailableChatClients.FirstOrDefault();
+                restoredSession ??= ChatClientProvider.SelectedSession is { RequiresExplicitSelection: false } retained ? retained : null;
+                restoredSession ??= ChatClientProvider.AvailableChatClients.FirstOrDefault(session => !session.RequiresExplicitSelection);
                 if (restoredSession is null)
                 {
                     memoryStatus = "The saved chat is ready, but no AI provider session is currently available. Configure a provider and recall it again.";

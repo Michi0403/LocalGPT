@@ -58,7 +58,7 @@ A provider host is identified by provider kind and normalized endpoint. Adding a
 
 ## Bring current .NET articles into Council knowledge
 
-Open **Test Lab → Remote knowledge**. Each documentation preset reads one article from the Microsoft repository’s `main` branch. The version stays at .NET 10 when a newer major version appears.
+Open **Test Lab → Remote knowledge**. Each documentation preset reads one article from its named repository and branch. The version stays at .NET 10 when a newer major version appears.
 
 1. Choose **.NET 10 docs**. Compare the address with [the .NET 10 overview](https://github.com/dotnet/docs/blob/main/docs/core/whats-new/dotnet-10/overview.md). Check the one-file limit, Markdown filter, Code Analyst role and topics.
 2. Enable **Save to Council knowledge** and choose **Inspect returned files**. Review the title, summary and matching file. Select **Approve reviewed import**, then **Import reviewed source**.
@@ -68,6 +68,10 @@ Open **Test Lab → Remote knowledge**. Each documentation preset reads one arti
 
 The default import creates a compact reference. Repeat the inspection and import to refresh a note from the same source.
 
+### Follow the same steps with Microsoft Learn
+
+Use **PowerShell 7.6 · Get-Command** to inspect [PowerShell-Docs](https://github.com/PowerShell/PowerShell-Docs/blob/main/reference/7.6/Microsoft.PowerShell.Core/Get-Command.md) on the main branch. For **Microsoft Learn · WinUI setup**, check the [Windows developer article](https://github.com/MicrosoftDocs/windows-dev-docs/blob/docs/hub/apps/get-started/start-here.md) on the docs branch. Each preset selects one Markdown file. Recheck the revision and passage count every time. The [website tutorial](https://localgptbymichi0403.legendarymichi.eu/features#learn-dotnet) demonstrates the separate verification step.
+
 ## Review complete LearnBase passages
 
 1. In **Test Lab → Remote knowledge**, enable **Save to Council knowledge** and **Keep complete UTF-8 passages**. Select a LearnBase destination by its configured label or leave the field empty for LocalGPT’s LearningBase folder. Use a raw GitHub URL for one article. For a repository, check the selected branch, file limit, inclusion filter and any warnings.
@@ -75,6 +79,14 @@ The default import creates a compact reference. Repeat the inspection and import
 3. For files already on disk, select the local LearnBase folder and **Keep complete UTF-8 files as ordered passages for review**. Check extensions, exclusions and the size limit. Each selected file is divided into ordered passages of up to 2,048 UTF-16 code units. The importer keeps line endings and skips links. Retry an interrupted import with the same files to add missing passages. If you edited the saved text, resolve the conflict before retrying.
 4. Open **Database → Knowledge & relationships**. Enter a source, phrase or file hash and choose **Review passages**. Use **Next batch** for articles with more than 100 matches. Inspect the source, position and text. Choose **Verify passage and mark current** and save only after checking it.
 5. Verified public HTTPS passages without project links can appear in searches and learning rounds. For project use, link the passage to the project topic and choose the Council permission, role and revision. A project link removes that passage from public lookup. Choose **Return to notes** for the usual compact references.
+
+### Choose who can use a GitHub selection
+
+Open **How should Council use this GitHub selection?** in the preview. **Keep current permissions** leaves the review decision alone. For a public GitHub source you trust, **Review Council access** opens a separate approval card. Check the URL and the exact selection. To allow continued lookup, choose **Persistent until changed**, clear **Consume the approval after one matching use**, and save the approval before confirming the import. The permission is limited to this selection. A one-time or session decision cannot enable ongoing access.
+
+Eligible unedited passages can be read as **SourceBacked** in public Council searches, learning rounds and local command help. This does not mark them **UserVerified**, grant project access or allow training. Manage decisions in **Approvals & team**. A change to the selected bytes or labels needs another review.
+
+For scheduled checks, choose **GitHub knowledge review**. A single raw GitHub Markdown URL needs the matching branch, a one-file limit and a Markdown filter. Check the review result before importing. A repeat of the same completed selection skips the duplicate import. For a planning task, choose **Single model**, select the local device in **Edit details** and enable **Text only · disable automatic tools**.
 
 In DX Functions, `localgpt.knowledge.remote.inspect` accepts `importPassages`, a configured `learnBasePreset` label and the usual source filters. Pass its `selectionSha256` back as `reviewedSelectionSha256` with the same options to `localgpt.knowledge.remote.import`. Saving needs a fresh human decision. An imported file does not change model weights.
 

@@ -23,7 +23,7 @@
                     <div class="task-fields">
                         @if (Draft.Kind == ScheduledActivityKind.KnowledgeSync)
                         {
-                            <label>Public GitHub repository <DxTextBox @bind-Text="Draft.Repository" NullText="https://github.com/owner/repository" /></label>
+                            <label>Public GitHub repository or raw Markdown article <DxTextBox @bind-Text="Draft.Repository" NullText="https://github.com/owner/repository" /></label>
                             <label>Branch <DxTextBox @bind-Text="Draft.Branch" /></label>
                             <label>Include file paths (regex) <DxTextBox @bind-Text="Draft.FileFilter" /></label>
                             <label>File sample size <DxSpinEdit @bind-Value="Draft.FileCount" MinValue="1" /></label>
@@ -31,7 +31,7 @@
                             <label>Knowledge role tags (semicolon separated) <DxTextBox @bind-Text="Draft.RoleTags" /></label>
                             @if (Draft.Topics.Contains(',') || Draft.RoleTags.Contains(','))
                             { <small class="span" role="status">Commas stay inside a single label. Separate different labels with semicolons.</small> }
-                            <small class="span">Changed selections wait for your review. Only verified imports unlock follow-ups.</small>
+                            <small class="span">For a raw GitHub Markdown article use its exact branch, a one-file limit and a Markdown filter. Changes wait for approval. Persistent Council access is a separate choice.</small>
                         }
                         @if (Draft.Kind is ScheduledActivityKind.Council or ScheduledActivityKind.SoloChat or ScheduledActivityKind.FolderReport)
                         { <label>Read reports from <DxTextBox @bind-Text="Draft.InputFolder" NullText="Relative folder under Reports" /></label> }
@@ -57,6 +57,10 @@
                             <label>Instructions
                                 <DxMemo @bind-Text="Draft.Prompt" Rows="3" BindValueMode="BindValueMode.OnInput" />
                             </label>
+                        }
+                        @if (Draft.Kind == ScheduledActivityKind.SoloChat)
+                        {
+                            <DxCheckBox @bind-Checked="Draft.DisableAutomaticTools">Text only · disable automatic tools</DxCheckBox>
                         }
                         <div class="presets">
                             <DxButton Text="Edit details" Click="@(() => details = true)" RenderStyleMode="ButtonRenderStyleMode.Outline" />

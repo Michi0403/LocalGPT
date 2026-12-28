@@ -360,7 +360,7 @@
     min-height: 17rem;
     min-width: 0;
     display: grid;
-    grid-template-rows: minmax(0, 1fr) auto auto;
+    grid-template-rows: minmax(0, 1fr) auto auto auto;
     background:
         linear-gradient(rgba(0, 255, 70, .025) 50%, transparent 50%),
         #020704;
@@ -959,3 +959,17 @@
     clip-path: inset(50%);
     white-space: nowrap;
 }
+
+.ascii-advice {
+    color: #b7ffc4;
+    font: .85rem/1.5 monospace;
+    padding: .3rem .7rem;
+    max-height: min(14rem, 33dvh);
+    overflow: auto;
+    border-top: 1px solid #316a3a;
+}
+.ascii-advice summary { cursor: pointer; }
+.ascii-advice a { color: #b3e4ff; }
+.ascii-advice code { color: #ffe198; overflow-wrap: anywhere; }
+.ascii-advice-row { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; margin-block: .4rem; }
+.ascii-advice-row label { flex: 1 1 15rem; min-width: 0; }

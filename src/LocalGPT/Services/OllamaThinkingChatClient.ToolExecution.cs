@@ -22,12 +22,13 @@ public sealed partial class OllamaThinkingChatClient
     /// <param name="toolCalls">Ollama tool call dependency used by the Ollama thinking chat workflow to provide the corresponding application capability.</param>
     /// <param name="chatSession">Conversation and project identity captured before the provider request.</param>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
+    /// <param name="providerLabel">Provider shown on registry approval records.</param>
     /// <returns>User-visible function-result trace fragments produced while appending tool messages.</returns>
     private async Task<IReadOnlyList<string>> AppendAutomaticToolResultsAsync(
         List<OllamaChatMessage> conversation,
         IReadOnlyList<OllamaToolCall> toolCalls,
         ChatSessionContextSnapshot? chatSession,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, string providerLabel = "Ollama")
     {
         try
         {
@@ -101,7 +102,7 @@ public sealed partial class OllamaThinkingChatClient
                             NativeCouncilParticipant = contextDelivery?.NativeToolParticipant,
                             AutomaticInvocation = true,
                             UserConfirmed = false,
-                            RequestedBy = $"Ollama:{model} @ {http.BaseAddress?.Authority}",
+                            RequestedBy = $"{providerLabel}:{model} @ {http.BaseAddress?.Authority}",
                             ConversationId = chatSession?.ConversationId,
                             ProjectId = councilExecutionIdentity is null ? chatSession?.ProjectId : councilExecutionIdentity.ProjectId,
                             ProjectVersionId = councilExecutionIdentity is null ? chatSession?.ProjectVersionId : councilExecutionIdentity.ProjectRevisionId,

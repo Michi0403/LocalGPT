@@ -75,6 +75,14 @@ Setup and the application use `$XDG_DATA_HOME/LocalGPT` or `~/.local/share/Local
 Check that the desktop and Steam shortcuts use the same absolute data home before starting.
 Check **Install → Runtime storage** and `runtime/path-layout.json`. The default database is `localgpt-memory.db` in the user folder. For a local Ollama installation, check `~/.local/bin/ollama` and `~/.ollama/models` before downloading anything.
 
+### GitHub and command discovery
+
+Open **Install → Toolchains**. Check GitHub CLI discovery and verify the proposed package for your OS and architecture before installing. An existing executable is preserved. Review the order of PATH entries and the folders marked missing or repeated. Preview the changes first. Applying them updates LocalGPT's environment. To change other applications, follow the instructions for your OS and restart the affected launcher. Check the first result of `Get-Command gh -All` in PowerShell.
+
+In your own terminal, use `gh auth login --hostname github.com --git-protocol https --web`, check `gh auth status` and choose `gh auth setup-git` if you want Git to use that login. Check the repository author name and email separately. Keep credentials and device codes out of chat and terminal history.
+
+In the **ASCII terminal**, choose **PowerShell** and expand **Ask Taco Gent**. Ask to find installed tools or show PATH folders. Saved browser models can rank the command cards locally. Only the question and the available choices go to those models. Read the Microsoft Learn link, copy the draft into an empty prompt and edit it before choosing **Run**. No model reply is pasted as shell code.
+
 ### Python and local media
 
 If your launcher cannot find a compatible Python, install [uv](https://docs.astral.sh/uv/getting-started/installation/) for your user and run `uv python install 3.12`. Under **Install → Toolchains**, discover Python and link the interpreter with its matching shared library. Create the managed environment there. Under **Local AI runtimes**, use **PyTorch for Linux CPU** on Linux x64 before installing media packages. The CPU profile replaces an existing GPU build in this environment. It uses the official CPU wheel index and checks a tensor operation. Only select ROCm after checking support for the exact device and driver. Keep your Ollama vision model for OCR separate from the Python image generation pipeline.

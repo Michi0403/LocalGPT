@@ -1,0 +1,105 @@
+@implements IDisposable
+@inject AssistantToolLayoutService ToolLayout
+@inject ILogger<AssistantToolSettings> Logger
+@inject INotificationService Notifier
+@inject IComponentActivityService ComponentActivity
+
+<div class="razor-component-boundary">
+    <DxFormLayout CssClass="razor-component-layout-owner AssistantToolSettings">
+        <DxFormLayoutItem ColSpanMd="12">
+            <Template Context="toolPlacementContext">
+                <div class="@(InStudio ? "studio-tool-settings" : "assistant-tool-settings")"
+                     data-dock="@current.Dock" data-display="@current.Display" data-state="@state">
+                    @if (!InStudio)
+                    {
+                        <DxButton Click='() => state = "open"' CssClass="rail-show" title="Open approvals, Council, progress and terminal">
+                            Tools<span class="rail-attention"> · Pending</span>
+                        </DxButton>
+                        <DxButton Text="Collapse" Click='() => state = "closed"' CssClass="rail-hide" />
+                    }
+                    <DxButton Text="@(InStudio ? "Move approvals and terminal" : "Move tools")" Click="Edit"
+                              CssClass="rail-edit" RenderStyle="ButtonRenderStyle.Secondary" />
+                    <DxPopup @bind-Visible="editing" HeaderText="Approvals and terminal" Width="min(84vw, 26rem)" MaxHeight="90dvh" Scrollable="true">
+                        <BodyContentTemplate Context="toolPlacementPopup">
+                            <DxFormLayout CaptionPosition="CaptionPosition.Vertical">
+                                <DxFormLayoutItem Caption="Position" ColSpanMd="12">
+                                    <DxComboBox Data="@ToolLayout.Docks" @bind-Value="dock" />
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem Caption="When opening a page" ColSpanMd="12">
+                                    <DxComboBox Data="@ToolLayout.Displays" @bind-Value="display" />
+                                </DxFormLayoutItem>
+                                <DxFormLayoutItem ColSpanMd="12">
+                                    <p>Automatic collapses the tools on small screens. Your choices apply to this LocalGPT profile.</p>
+                                    <p role="status">@status</p>
+                                    <DxButton Text="Use defaults" Enabled="@(!saving)" Click="ResetDraft" />
+                                    <DxButton Text="Save position" Enabled="@(!saving)" Click="SaveAsync" RenderStyle="ButtonRenderStyle.Primary" />
+                                </DxFormLayoutItem>
+                            </DxFormLayout>
+                        </BodyContentTemplate>
+                    </DxPopup>
+                </div>
+            </Template>
+        </DxFormLayoutItem>
+    </DxFormLayout>
+</div>
+
+@code {
+    /// <summary>Show the editor entry without a second launcher when embedded in Layout Studio.</summary>
+    [Parameter] public bool InStudio { get; set; }
+    private AssistantToolLayout current = new();
+    private string dock = "Automatic", display = "Automatic", state = "initial", status = "";
+    private bool editing, saving;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            ToolLayout.Changed += ApplyLayout;
+            current = await ToolLayout.ReadAsync();
+        }
+        catch (OperationCanceledException) { Logger.LogDebug("Tools initialization cancelled."); throw; }
+        catch (Exception exception) { Logger.LogWarning("Tools positioning unavailable ({Type}).", exception.GetType().Name); }
+    }
+
+    /// <summary>Updates the shell without replacing open editors or interactive islands.</summary>
+    private void ApplyLayout(AssistantToolLayout value)
+    {
+        try { current = value; state = "initial"; StateHasChanged(); }
+        catch (Exception exception) { Logger.LogWarning("Tools refresh failed ({Type}).", exception.GetType().Name); }
+    }
+
+    /// <summary>Starts a draft from the last saved settings.</summary>
+    private void Edit()
+    {
+        try { dock = current.Dock; display = current.Display; status = ""; editing = true; }
+        catch (Exception exception) { Logger.LogWarning("Tools editor failed ({Type}).", exception.GetType().Name); }
+    }
+
+    /// <summary>Restores responsive defaults in the draft only.</summary>
+    private void ResetDraft()
+    {
+        try { dock = display = "Automatic"; }
+        catch (Exception exception) { Logger.LogWarning("Tools draft reset failed ({Type}).", exception.GetType().Name); }
+    }
+
+    /// <summary>Commits only the explicit Save action.</summary>
+    private async Task SaveAsync()
+    {
+        try { saving = true; await ToolLayout.SaveAsync(new(dock, display)); editing = false; }
+        catch (OperationCanceledException) { Logger.LogDebug("Saving tools placement cancelled."); throw; }
+        catch (Exception exception)
+        {
+            Logger.LogWarning("Saving tools placement failed ({Type}).", exception.GetType().Name);
+            status = "Could not save your position. Try again.";
+        }
+        finally { saving = false; }
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        try { ToolLayout.Changed -= ApplyLayout; }
+        catch (Exception exception) { Logger.LogWarning("Tools cleanup failed ({Type}).", exception.GetType().Name); }
+    }
+}

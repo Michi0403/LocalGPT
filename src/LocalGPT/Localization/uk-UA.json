@@ -1,4 +1,12 @@
 {
+  "Using ChatGPT plan": "Використовується план ChatGPT",
+  "Manage usage": "Керувати використанням",
+  "Ask Taco Gent · PowerShell suggestions": "Запитати Taco Gent · Підказки PowerShell",
+  "What do you want to check?": "Що перевірити?",
+  "Show the folders in PATH": "Показати папки в PATH",
+  "Ask saved browser models": "Запитати моделі, збережені у браузері",
+  "Suggest command": "Запропонувати команду",
+  "Copy to empty prompt": "Копіювати в порожнє поле",
   "Storage.Storage": "Сховище",
   "Storage.App data": "Дані програми",
   "Storage.Locations": "Розташування",

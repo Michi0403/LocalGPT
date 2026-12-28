@@ -161,3 +161,18 @@ header .tools button{font-size:1.1rem}
 .desk .occurrence :is(a,small){display:block;margin-block:.5rem}
 .desk .mobile-tools fieldset{margin-top:.8rem}
 .desk .participants summary{cursor:pointer}
+
+#pad-actions,#pad-menu button{min-height:44px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:1.2rem;padding:.5rem .85rem}
+#pad-menu{padding:1.15rem;border:1px solid var(--line);border-radius:1.5rem;background:var(--bg);color:var(--ink);width:min(22rem,92vw);max-height:88dvh;overflow:auto}
+#pad-menu::backdrop{background:#090824a6}
+#pad-menu button{display:block;width:100%;margin-top:.45rem}
+#pad-menu button:disabled{opacity:.5}
+#pad-menu button[aria-pressed=true]{color:var(--bg);background:var(--mint)}
+#pad-menu p{font-size:.92rem;margin:.5rem 0}
+.pad-input :focus,#pad-menu :focus-visible,#pad-actions:focus-visible{outline:3px solid var(--mint)!important;outline-offset:3px;box-shadow:0 0 0 6px var(--bg)!important}
+.pad-input #pad-hint[hidden]{display:block!important;background:var(--bg);border:1px solid var(--mint);color:var(--ink);font-weight:bold;font-size:.86rem;
+    position:fixed;bottom:.4rem;left:50%;transform:translateX(-50%);pointer-events:none;white-space:pre;z-index:500;padding:.55rem .85rem;border-radius:1rem}
+html:has(.pad-input){scroll-padding-bottom:3.6rem}
+.pad-paw{position:fixed;pointer-events:none;z-index:501;width:36px;height:36px}
+@media (prefers-reduced-motion:no-preference){.pad-paw{animation:companion-tap .32s ease-out both}}
+@keyframes companion-tap{0%{transform:scale(.75)}40%{transform:scale(1.05)}100%{opacity:0;transform:translateY(-5px)}}

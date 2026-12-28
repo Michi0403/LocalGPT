@@ -186,7 +186,7 @@ public class CompositeChatClient : IChatClient
     {
 
         AvailableChatClients = chatClients.ToList();
-        SelectedSession = AvailableChatClients.FirstOrDefault();
+        SelectedSession = AvailableChatClients.FirstOrDefault(session => !session.RequiresExplicitSelection);
         _logger = logger;
         _featureReportService = featureReportService;
         _bootstrapService = bootstrapService;

@@ -21,6 +21,9 @@ public class ChatClientSession
     /// </summary>
     /// <value>The provider value exposed by <see cref="ChatClientSession"/>.</value>
     public string Provider { get; }
+
+    /// <summary>Plan and API account routes require a deliberate selection even when local discovery fails.</summary>
+    public bool RequiresExplicitSelection => Provider is "ChatGPT Plan" or "Claude";
     /// <summary>
     /// Gets the model name value that forms part of the chat client session state consumed or produced by the surrounding workflow.
     /// </summary>

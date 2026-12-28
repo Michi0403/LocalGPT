@@ -76,7 +76,7 @@ ChatClientSession Session(MultiModelCouncilModelCandidate candidate, string pref
         dispatches++;
         throw new InvalidOperationException("No inference expected.");
     });
-    return new(client, prefix + candidate.SelectionKey, candidate.Provider, candidate.ModelName, candidate.Endpoint);
+    return new(log, client, prefix + candidate.SelectionKey, candidate.Provider, candidate.ModelName, candidate.Endpoint);
 }
 
 var exact = Session(target);
@@ -281,12 +281,12 @@ typeof(Chat).GetField("diagnosticSelectionKey", nonPublic)!.SetValue(page, null)
 }
 
 // Exercise the compiled dispatch contracts with held replies. No host, model, profile or database.
-var lane = new BrowserSubcouncilRuns();
+var lane = new BrowserSubcouncilRuns(NullLogger<BrowserSubcouncilRuns>.Instance);
 var jobType = typeof(BrowserSubcouncilRuns).Assembly.GetType("LocalGPT.Services.BrowserAssignment", true)!;
 object? Dispatch(object instance, string method, params object?[] values) =>
     instance.GetType().GetMethod(method, nonPublic)!.Invoke(instance, values);
 IDisposable Job(Func<CancellationToken, Task<string?[]>> invoke, int size = 1) =>
-    (IDisposable)Activator.CreateInstance(jobType, exact.Name, "check", new string?[size], 5, invoke, new Action<string>(_ => { }))!;
+    (IDisposable)Activator.CreateInstance(jobType, log, exact.Name, "check", new string?[size], 5, invoke, new Action<string>(_ => { }))!;
 foreach (var stream in new[] { false, true })
 {
     var consultations = 0;
@@ -402,13 +402,81 @@ var reviewPolicy = Stub.For<ILocalGptRuntimePolicyDataService>((_, _) => new Pro
 Task<string?> ReviewAsync(string provider, string endpoint)
 {
     var model = new ProviderModelReference { ProviderKind = provider, Endpoint = endpoint, ModelName = "review" };
-    var reviewer = Activator.CreateInstance(reviewType, reviewRuntime, reviewPolicy, model)!;
+    var reviewer = Activator.CreateInstance(reviewType, log, reviewRuntime, reviewPolicy, model)!;
     return (Task<string?>)Dispatch(reviewer, "CheckAsync", new[] { "Inspect locally" }, 5, CancellationToken.None)!;
 }
 Check(await ReviewAsync("ollama", "http://example.invalid:11434") == null &&
     await ReviewAsync("openai", "http://127.0.0.1:11434") == null && reviewCalls == 0, "no remote or substitute reviewer");
 Check(await ReviewAsync("ollama", "http://127.0.0.1:11434") == "Check the source first." &&
     reviewCalls == 1, "one tool-free local review");
+
+// Feed native event streams directly to the decoder. No HTTP, local credentials, app bootstrap or database.
+var privateProtector = Stub.For<Microsoft.AspNetCore.DataProtection.IDataProtector>();
+var noKeys = Stub.For<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>((method, _) =>
+    method.Name == "CreateProtector" ? privateProtector : throw new UnexpectedExecutionException());
+var optional = new OptionalChatProviders(Stub.For<IHttpClientFactory>(), noKeys,
+    Stub.For<IPlatformRuntimeService>(), NullLogger<OptionalChatProviders>.Instance);
+var decoder = typeof(OptionalChatProviders).GetMethod("ReadEventsAsync", nonPublic)!;
+var turnType = typeof(OptionalChatProviders).GetNestedType("Turn", BindingFlags.NonPublic)!;
+async Task CheckStream(bool claude, string[] events, string expectedText, string? callId, bool reject, string purpose)
+{
+    var turn = Activator.CreateInstance(turnType, true)!;
+    await using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(string.Concat(events.Select(item => $"data: {item}\n\n"))));
+    var fragments = (IAsyncEnumerable<string>)decoder.Invoke(optional, [stream, claude, turn, CancellationToken.None])!;
+    var result = "";
+    var rejected = false;
+    try
+    {
+        await foreach (var fragment in fragments) result += fragment;
+    }
+    catch (Exception exception) when (exception is InvalidDataException or EndOfStreamException or InvalidOperationException or System.Text.Json.JsonException)
+    {
+        rejected = true;
+    }
+    var calls = (System.Collections.IList)turnType.GetProperty("Calls", nonPublic)!.GetValue(turn)!;
+    var received = calls.Count == 1 ? calls[0]!.GetType().GetProperty("Id")!.GetValue(calls[0]) as string : null;
+    Check(rejected == reject && result == expectedText && received == callId && calls.Count == (callId is null ? 0 : 1), purpose);
+}
+const string deltaText = """{"type":"response.output_text.delta","delta":"Hi"}""";
+const string ask = """{"type":"function_call","name":"read_time","call_id":"c01","arguments":"{}"}""";
+string Responses(string output) => """{"type":"response.completed","response":{"status":"completed","output":[""" + output + "]}}";
+await CheckStream(false, [deltaText, Responses(ask)], "Hi", "c01", false, "Responses text and native correlation");
+await CheckStream(false, [deltaText], "Hi", null, true, "truncated Responses stream");
+await CheckStream(false, [Responses(ask + "," + ask)], "", null, true, "duplicate call ID cannot reach registry");
+await CheckStream(false, [Responses(ask.Replace("{}", "[]"))], "", null, true, "non-object arguments cannot reach registry");
+await CheckStream(false, ["""{"type":"response.incomplete"}"""], "", null, true, "incomplete Responses turn");
+string[] message =
+[
+    """{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}""",
+    """{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hello"}}""",
+    """{"type":"content_block_stop","index":0}""",
+    """{"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"c02","name":"read_time","input":{}}}""",
+    """{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"zone\":"}}""",
+    """{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"\"UTC\"}"}}""",
+    """{"type":"content_block_stop","index":1}""",
+    """{"type":"message_delta","delta":{"stop_reason":"tool_use"}}""",
+    """{"type":"message_stop"}"""
+];
+await CheckStream(true, message, "Hello", "c02", false, "Messages fragmented arguments");
+await CheckStream(true, message[..^1], "Hello", null, true, "truncated Messages stream");
+await CheckStream(true, [..message[..^2], """{"type":"message_delta","delta":{"stop_reason":"max_tokens"}}""",message[^1]],
+    "Hello", null, true, "Messages token limit cannot dispatch partial tools");
+foreach (var (providerName, providerKind, endpoint) in new[] {
+    ("ChatGPT Plan", "chatgpt-plan", "https://api.openai.com/v1"),
+    ("Claude", "anthropic", "https://api.anthropic.com/v1") })
+{
+    var cloud = target with { Provider = providerName, ProviderKind = providerKind, Endpoint = endpoint };
+    var identityType = jobType.Assembly.GetType("LocalGPT.BusinessObjects.ProviderModelIdentity", true)!;
+    object?[] parsed = [cloud.SelectionKey, null];
+    Check((bool)identityType.GetMethod("TryParseSelectionKey")!.Invoke(Activator.CreateInstance(identityType), parsed)! &&
+        parsed[1] is ProviderModelReference saved &&
+        saved.ProviderKind == providerKind && saved.Endpoint == endpoint, "qualified " + providerName + " route");
+    var cloudOnly = new CompositeChatClient(log, null, null, null, null, null, null,
+        Stub.For<ISystemVariableDefinitionService>(), runtime, text, Stub.For<IChatAsciiExperienceState>(),
+        Stub.For<IChatSessionContext>(), Session(cloud));
+    Check(cloudOnly.SelectedSession is null && cloudOnly.GetService(typeof(ProviderMarker)) is null,
+        providerName + " requires explicit selection");
+}
 
 Console.WriteLine($"{checks - failures.Count}/{checks} chat and goal routing checks passed.");
 foreach (var failure in failures) Console.Error.WriteLine(failure);

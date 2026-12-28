@@ -33,10 +33,17 @@ namespace LocalGPT.BusinessObjects.EFCore
         public DbSet<CouncilKnowledgeEntry> CouncilKnowledgeEntries => Set<CouncilKnowledgeEntry>();
 
         // Shared by public search, global briefings and learning rounds. Project access uses explicit consent.
-        internal IQueryable<CouncilKnowledgeEntry> KnowledgeWithPublicPassages(DateTime now) =>
+        internal IQueryable<CouncilKnowledgeEntry> KnowledgeWithPublicPassages(DateTime now, string? approvedStatus = null) =>
             CouncilKnowledgeEntries.Where(x => x.Scope != CouncilKnowledgeEntry.PassageScope ||
                 (x.Source.StartsWith("https://") && !x.ProjectTopicLinks.Any() &&
-                 x.IsUserApproved && x.VerificationStatus == "UserVerified" && x.ReviewStatus == "Current" &&
+                 x.IsUserApproved && x.ReviewStatus == "Current" &&
+                 (x.VerificationStatus == "UserVerified" || (approvedStatus != null && x.VerificationStatus == "SourceBacked" &&
+                    x.LastVerifiedAtUtc != null && x.SourceHash.Length == 64 &&
+                    HumanCollaborationRequests.Any(g => g.Status == approvedStatus && g.Source == "LearnBasePassageService" &&
+                        g.OperationKey == "knowledge.github.reference." + g.ParameterFingerprint && g.ParameterFingerprint.Length == 64 &&
+                        g.CorrelationId == x.Source && g.DecisionVersion > 0 && g.DecidedAtUtc != null &&
+                        g.ApprovalReuseScope == HumanApprovalReuseScope.PersistentUntilChanged && !g.ConsumeApproval &&
+                        g.ConsumedAtUtc == null && x.HelpfulSources.EndsWith("\n" + g.OperationKey)))) &&
                  !x.IsArchived && x.SupersededByKnowledgeId == null && x.StalenessDetectedAtUtc == null &&
                  x.StalenessReason.Trim() == "" && x.Content.Trim() != "" && (x.ExpiresAtUtc == null || x.ExpiresAtUtc > now)));
 

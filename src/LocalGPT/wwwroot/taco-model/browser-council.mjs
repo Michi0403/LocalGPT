@@ -83,6 +83,8 @@ export async function councilRound({members,question,previous,signal,ask,onStart
         let reply;
         try {
             reply=await ask(member,handoff,completed);
+            if(/^You are (?:Taco Gent|Peanut)\. Answer briefly in the user[’']s language\./i.test(reply?.text?.trim()))
+                throw Error('Instruction echo');
             if(!reply?.text?.trim()) throw Error('Empty answer');
         } catch {
             signal.throwIfAborted();

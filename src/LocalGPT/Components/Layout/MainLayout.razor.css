@@ -370,3 +370,59 @@
     max-height: none !important;
     overflow: visible !important;
 }
+
+/* Collapse only launchers. Open panels, decisions and editors retain their own render tree. */
+.page .localgpt-assistant-rail {
+    --rail-open: inline-flex;
+    --rail-closed: none;
+    --rail-offset: max(.75rem, env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    bottom: auto;
+    max-height: calc(100dvh - 5.5rem);
+    width: min(28rem, calc(100vw - 1.5rem));
+}
+.page ::deep .localgpt-assistant-rail:has(.assistant-tool-settings[data-dock$="left"]) {
+    left: max(.75rem, env(safe-area-inset-left)); right: auto; align-items: flex-start;
+}
+.page ::deep .localgpt-assistant-rail:has(.assistant-tool-settings[data-dock^="Bottom"]) {
+    top: auto; bottom: var(--rail-offset); flex-direction: column-reverse;
+}
+.page ::deep .localgpt-assistant-rail:has(.assistant-tool-settings[data-dock^="Top"]) {
+    top: 4.1rem; bottom: auto; flex-direction: column;
+}
+.page ::deep .localgpt-assistant-rail:has(.assistant-tool-settings[data-dock$="right"]) {
+    right: max(.75rem, env(safe-area-inset-right)); left: auto; align-items: flex-end;
+}
+@media (max-width: 1100px), (max-height: 740px) {
+    .page .localgpt-assistant-rail {
+        --rail-open: none;
+        --rail-closed: inline-flex;
+        top: auto; left: auto; right: max(.75rem, env(safe-area-inset-right));
+        bottom: var(--rail-offset); flex-direction: column-reverse;
+        gap: .3rem;
+    }
+    .page:has(.activity-page) #current-main-window { padding-inline-end: 1rem !important; }
+    .page:has(.activity-page) .localgpt-assistant-rail { position: fixed; padding: 0; }
+}
+.page ::deep .localgpt-assistant-rail:has(.assistant-tool-settings:is([data-display="Collapsed"][data-state="initial"],[data-state="closed"])) {
+    --rail-open:none; --rail-closed:inline-flex;
+}
+.page ::deep .localgpt-assistant-rail:has(.assistant-tool-settings:is([data-display="Expanded"][data-state="initial"],[data-state="open"])) {
+    --rail-open:inline-flex; --rail-closed:none;
+}
+.page ::deep .localgpt-assistant-rail .assistant-tool-settings {
+    display:flex; flex-wrap:wrap; gap:.3rem; pointer-events:auto;
+}
+.page ::deep .assistant-tool-settings .dxbl-btn { min-height: 2.75rem; border-radius: var(--localgpt-action-radius); }
+.page ::deep .localgpt-assistant-rail .rail-show { display:var(--rail-closed) !important; }
+.page ::deep .localgpt-assistant-rail .rail-attention { display:none; }
+.page ::deep .localgpt-assistant-rail:has(.has-pending) .rail-attention { display:inline; }
+.page ::deep .localgpt-assistant-rail :is(.rail-hide,.rail-edit,.human-inbox-launcher,.council-spooler-launcher,.scheduled-activities-launcher,.council-source-progress-launcher,.global-ascii-terminal-launcher,.human-approval-bar) {
+    display:var(--rail-open) !important;
+    min-height: 44px;
+}
+@media (max-height: 500px) {
+    .page .localgpt-assistant-rail { flex-wrap:wrap; max-height: calc(100dvh - 5rem); }
+}

@@ -22,7 +22,9 @@ namespace LocalGPT.Services;
 /// <param name="runtimePolicy">Database-backed runtime-policy service that supplies configurable operational parameters for this component.</param>
 /// <param name="platform">Host filesystem path semantics supplied by the registered platform runtime service.</param>
 /// <param name="packages">ZIP-package semantic reader for tracked Office and other container files.</param>
+/// <param name="vocabulary">Configured decision status for exact, persistent public references.</param>
 public sealed partial class LearningRoundService(
+    ILocalGptVocabularyService vocabulary,
     IDbContextFactory<LocalGptMemoryDbContext> dbContextFactory,
     IDatabaseInitializationService databaseInitializer,
     ICouncilKnowledgeService knowledgeService,
@@ -100,7 +102,7 @@ public sealed partial class LearningRoundService(
                 .ToListAsync(cancellationToken).ConfigureAwait(false);
 
             var now = DateTime.UtcNow;
-            var knowledge = await db.KnowledgeWithPublicPassages(now).AsNoTracking()
+            var knowledge = await db.KnowledgeWithPublicPassages(now, vocabulary.Get().HumanStatusApproved).AsNoTracking()
                 .OrderByDescending(item => item.UpdatedAtUtc)
                 .Take(take)
                 .Select(item => new

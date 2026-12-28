@@ -122,3 +122,9 @@ public sealed class LocalGptUiLayoutDocument
     /// <value>The surfaces value exposed by <see cref="LocalGptUiLayoutDocument"/>.</value>
     public List<LocalGptUiLayoutSurface> Surfaces { get; set; } = [];
 }
+
+/// <summary>Versioned, device-responsive shell placement stored separately from existing page layouts.</summary>
+/// <param name="Dock">Named safe viewport anchor, never raw CSS.</param>
+/// <param name="Display">Automatic compact layout, collapsed or expanded at startup.</param>
+/// <param name="Version">Schema version. Older clients preserve unknown versions until the owner saves a replacement.</param>
+public sealed record AssistantToolLayout(string Dock = "Automatic", string Display = "Automatic", int Version = 1);

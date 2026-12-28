@@ -82,6 +82,7 @@
                         @if (Entry.Item.Phase == ActivityPhase.Review && result.ReviewHash != null)
                         {
                             <p>Source <strong>@Entry.Plan.Repository</strong> · @Entry.Plan.Branch</p>
+                            <GitHubReferencePoll @key="result.ReviewHash" Source="@Entry.Plan.Repository" Selection="@result.ReviewHash" />
                             <label>Approval note (optional)
                                 <DxMemo @bind-Text="approvalNote" BindValueMode="BindValueMode.OnInput" Rows="2" />
                             </label>

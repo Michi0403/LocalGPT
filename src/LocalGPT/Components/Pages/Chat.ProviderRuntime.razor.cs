@@ -199,19 +199,20 @@ namespace LocalGPT.Components.Pages
             if (ChatClientProvider is null)
                 return null;
 
-            return ChatClientProvider.AvailableChatClients.FirstOrDefault(session =>
+            var defaults = ChatClientProvider.AvailableChatClients.Where(session => !session.RequiresExplicitSelection);
+            return defaults.FirstOrDefault(session =>
                        CouncilText.StartsWithText(session.Name, Catalog.DetectedOllamaSessionPrefix))
-                   ?? ChatClientProvider.AvailableChatClients.FirstOrDefault(session =>
+                   ?? defaults.FirstOrDefault(session =>
                        !CouncilText.StartsWithText(session.Name, "Ollama — ") &&
                        !session.Name.Equals(Catalog.CouncilSessionName, StringComparison.OrdinalIgnoreCase))
-                   ?? ChatClientProvider.AvailableChatClients.FirstOrDefault(session =>
+                   ?? defaults.FirstOrDefault(session =>
                        session.Name.Equals(Catalog.CouncilSessionName, StringComparison.OrdinalIgnoreCase))
-                   ?? ChatClientProvider.AvailableChatClients.FirstOrDefault();
+                   ?? defaults.FirstOrDefault();
         }
         catch (Exception ex)
         {
             Logger.LogError(ex, "Could not select a reachable fallback AI session.");
-            return ChatClientProvider?.AvailableChatClients.FirstOrDefault();
+            return ChatClientProvider?.AvailableChatClients.FirstOrDefault(session => !session.RequiresExplicitSelection);
         }
     }
 

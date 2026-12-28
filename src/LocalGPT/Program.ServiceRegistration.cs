@@ -66,6 +66,17 @@ namespace LocalGPT
                 builder.Services.Configure<McpGatewayOptions>(
                     builder.Configuration.GetSection(McpGatewayOptions.SectionName));
                 builder.Services.AddDataProtection();
+                builder.Services.AddSingleton<OptionalChatProviders>();
+                builder.Services.AddHostedService(sp => sp.GetRequiredService<OptionalChatProviders>());
+                builder.Services.AddHttpClient("OptionalChatProviders", options =>
+                {
+                    options.Timeout = Timeout.InfiniteTimeSpan;
+                    options.MaxResponseContentBufferSize = 8 * 1024 * 1024;
+                }).RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+                {
+                    AllowAutoRedirect = false,
+                    UseCookies = false
+                });
                 builder.Services.AddSingleton<LocalGPT.Mcp.LocalGptMcpConfigurationPolicy>();
                 builder.Services.AddScoped<LocalGPT.Mcp.LocalGptMcpGatewayAccessor>();
                 builder.Services.AddScoped<LocalGPT.Mcp.LocalGptMcpEndpoint>();
@@ -114,6 +125,7 @@ namespace LocalGPT
                 }
                 builder.Services.AddSingleton<ILocalGptApplicationPathService, LocalGptApplicationPathService>();
                 builder.Services.AddSingleton<ILocalGptUiLayoutService, LocalGptUiLayoutService>();
+                builder.Services.AddScoped<AssistantToolLayoutService>();
 
                 if (OperatingSystem.IsWindows())
                 {

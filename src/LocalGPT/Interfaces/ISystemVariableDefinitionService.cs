@@ -124,6 +124,8 @@ public interface ISystemVariableDefinitionService
     /// <summary>Gets the provider session the owner last chose in Chat.</summary>
     /// <value>The provider session name, or empty for the configured order.</value>
     SystemVariableDefinition<string> LastChatProviderSession { get; }
+    /// <summary>Versioned JSON for the user’s global tool placement and compact mode.</summary>
+    SystemVariableDefinition<string> AssistantToolsLayout { get; }
     /// <summary>Gets the former hard-coded Council resource-load percentage for migration diagnostics.</summary>
     /// <value>The legacy council resource load percent value exposed by <see cref="ISystemVariableDefinitionService"/>.</value>
     int LegacyCouncilResourceLoadPercent { get; }

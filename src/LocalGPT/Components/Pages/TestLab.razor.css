@@ -162,6 +162,19 @@
 
 
 .remote-knowledge-panel { scroll-margin-top: 1rem; }
+.remote-knowledge-panel :is(details, p, code, .remote-file-preview span, .remote-file-preview strong) {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+.remote-knowledge-panel details code { user-select: all; }
+.remote-source-presets ::deep .dxbl-btn, .remote-knowledge-panel .test-lab-actions ::deep .dxbl-btn {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-height: 2.75rem;
+    max-width: 100%;
+}
 .remote-knowledge-panel input, .remote-knowledge-panel select { width:100%; min-width:0; border:1px solid var(--bs-border-color); border-radius:.35rem; background:var(--bs-body-bg); color:var(--bs-body-color); padding:.45rem .55rem; }
 .compact-field { flex:1 1 9rem; margin:0; }
 .remote-file-preview { margin-top:.7rem; border:1px solid var(--bs-border-color); border-radius:.45rem; padding:.45rem; }

@@ -36,6 +36,9 @@ namespace LocalGPT.Services
     /// <param name="councilText">Council text service dependency used by the chat client workflow to provide the corresponding application capability.</param>
     /// <param name="sessionContext">Scoped chat/project identity propagated into provider-native automatic functions.</param>
     /// <param name="runtimePolicy">Database-backed runtime policy used for provider discovery and default session parameters.</param>
+    /// <param name="optionalProviders">User-enabled cloud registrations only.</param>
+    /// <param name="providerRuntime">Shared provider factory for direct and Council requests.</param>
+    /// <param name="functionPolicy">Direct chat tool scope.</param>
     /// <param name="toolScopes">Resolves per-chat limits for automatic tools.</param>
     public class ChatClientFactory(
           ILogger<ChatClientFactory> logger,
@@ -58,7 +61,8 @@ namespace LocalGPT.Services
         CouncilRuntimeService councilRuntime,
         CouncilTextService councilText,
         IChatSessionContext sessionContext,
-        ILocalGptRuntimePolicyDataService runtimePolicy, McpAccessService? toolScopes = null) : IChatClientFactory
+        ILocalGptRuntimePolicyDataService runtimePolicy, OptionalChatProviders optionalProviders,
+        IProviderModelRuntimeService providerRuntime, ICouncilAutomaticFunctionPolicyService functionPolicy, McpAccessService? toolScopes = null) : IChatClientFactory
     {
         /// <summary>
         /// Gets the provider parameters value that forms part of the chat client state consumed or produced by the surrounding workflow.
@@ -210,6 +214,15 @@ namespace LocalGPT.Services
                         new LoggingChatClient(localChat, loggerFactory.CreateLogger("AI.LocalOpenAI")),
                         new ProviderModelIdentity().CreateSelectionKey(providerName, configuredEndpoint, resolvedModel),
                         providerName, resolvedModel, configuredEndpoint));
+                }
+
+                foreach (var route in optionalProviders.Enabled)
+                {
+                    var policy = functionPolicy.ResolveSessionFunctions();
+                    var client = providerRuntime.CreateChatClient(route, ProviderParameters.DefaultSessionKeepAlive,
+                        ProviderParameters.DefaultSessionContextTokens, TimeSpan.FromMinutes(ProviderParameters.DefaultSessionTimeoutMinutes),
+                        null, enableAutomaticTools: policy.Enabled, automaticFunctionAllowList: policy.AutomaticFunctionAllowList);
+                    sessions.Add(new ChatClientSession(logger, client, route.SelectionKey, route.ProviderName, route.ModelName, route.Endpoint));
                 }
 
                 if (sessions.Count == 0)

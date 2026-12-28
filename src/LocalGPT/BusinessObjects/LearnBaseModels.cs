@@ -119,6 +119,9 @@ namespace LocalGPT.BusinessObjects
         /// <value>The saved knowledge count value exposed by <see cref="LearnBaseImportResult"/>.</value>
         public int SavedKnowledgeCount { get; set; }
 
+        /// <summary>Newly admitted source references backed by a persistent decision on this exact selection.</summary>
+        public int SourceBackedReferences { get; set; }
+
         /// <summary>
         /// Gets or sets the projects collection maintained or exposed by this learn base import instance for downstream processing.
         /// </summary>

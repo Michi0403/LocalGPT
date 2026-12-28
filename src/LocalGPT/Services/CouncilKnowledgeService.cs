@@ -258,6 +258,16 @@ namespace LocalGPT.Services
                 }
                 else
                 {
+                    // A location or content edit severs a GitHub receipt. Only fresh user verification can attest new text.
+                    if (existing.Scope == CouncilKnowledgeEntry.PassageScope && existing.VerificationStatus == "SourceBacked" &&
+                        entry.VerificationStatus == "SourceBacked" &&
+                        (existing.Content != entry.Content || existing.Source != entry.Source || existing.SourceHash != entry.SourceHash ||
+                         existing.Topic != entry.Topic || existing.Tags != entry.Tags || existing.HelpfulSources != entry.HelpfulSources))
+                    {
+                        entry.IsUserApproved = false;
+                        entry.ReviewStatus = "NeedsUserReview";
+                        entry.LastVerifiedAtUtc = null;
+                    }
                     existing.Topic = entry.Topic;
                     existing.Scope = entry.Scope;
                     existing.Content = entry.Content;

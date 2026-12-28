@@ -168,6 +168,8 @@
             <p>Download a public repository or webpage into LocalGPT's bounded source cache, inspect the returned files, apply a regex/file-ending policy, and optionally pass the result into the existing learn-base database importer.</p>
             <div class="test-lab-actions remote-source-presets" aria-label="Remote source presets">
                 <DxButton Click='@(() => SelectRemoteSourcePreset("dotnet"))'>.NET 10 docs</DxButton>
+                <DxButton Click='@(() => SelectRemoteSourcePreset("powershell"))'>PowerShell 7.6 · Get-Command</DxButton>
+                <DxButton Click='@(() => SelectRemoteSourcePreset("mslearn"))'>Microsoft Learn · WinUI setup</DxButton>
                 <DxButton Click='@(() => SelectRemoteSourcePreset("aspnet"))'>ASP.NET Core 10 docs</DxButton>
                 <DxButton Click='@(() => SelectRemoteSourcePreset("doom"))'>DOOM source</DxButton>
                 <DxButton Click='@(() => SelectRemoteSourcePreset("lotgd"))'>Green Dragon source</DxButton>
@@ -236,11 +238,16 @@
                 <p class="test-lab-muted">@remoteImportResult.DownloadedFileCount downloaded · @remoteImportResult.MatchedFileCount matched · @remoteImportResult.ImportedKnowledgeCount @(remoteImportResult.ImportedKnowledgeCount == 1 ? "knowledge entry" : "knowledge entries")</p>
                 @if (remoteImportResult is { SelectionSha256: not null, LearnBaseResult: { } report })
                 {
-                    <p class="test-lab-muted">@report.PassageCount passages in @report.PassageFileCount files · @report.ExistingPassageCount already saved</p>
+                    <p class="test-lab-muted">@report.PassageCount passages in @report.PassageFileCount @(report.PassageFileCount == 1 ? "file" : "files") · @report.ExistingPassageCount already saved</p>
+                    @if (report.SourceBackedReferences > 0)
+                    {
+                        <p role="status">@report.SourceBackedReferences new SourceBacked Council references · no training permission</p>
+                    }
                     <details><summary>Review file revision and folder</summary>
                         <p>@report.RootPath</p>
                         <code>@remoteImportResult.SelectionSha256</code>
                     </details>
+                    <GitHubReferencePoll @key="remoteImportResult.SelectionSha256" Source="@remoteImportResult.SourceUrl" Selection="@remoteImportResult.SelectionSha256" />
                 }
                 @if (remoteImportResult.Files is [{ Article: { } article }])
                 {
@@ -844,6 +851,7 @@
         var result = await RemoteKnowledgeImporter.ImportAsync(new RemoteKnowledgeImportRequest
         {
             SourceUrl = remoteSourceUrl,
+            CountSavedPassages = previewOnly,
             ImportPassages = remotePassages && remoteSaveToKnowledge,
             LearnBasePreset = remotePassages && remoteSaveToKnowledge ? remoteDestination : null,
             ReviewedSelectionSha256 = selection,
@@ -913,7 +921,7 @@
     {
         try
         {
-        var article = key is "dotnet" or "aspnet";
+        var article = key is "dotnet" or "aspnet" or "powershell" or "mslearn";
         if (article)
         {
             previousRepositorySettings ??= (remoteMaxFiles, remoteFileRegex);
@@ -929,6 +937,8 @@
         (remoteSourceUrl, remoteSourceKind, remoteBranch, remoteRoleKeys, remoteTopics) = key switch
         {
             "dotnet" => ("https://raw.githubusercontent.com/dotnet/docs/main/docs/core/whats-new/dotnet-10/overview.md", "Web", "main", "Code Analyst", ".NET 10; C# 14; Microsoft docs"),
+            "powershell" => (LocalGPT.Services.LearnBasePassageService.CommandReference, "Web", "main", "Code Analyst", "PowerShell 7.6; Get-Command; Microsoft Learn"),
+            "mslearn" => ("https://raw.githubusercontent.com/MicrosoftDocs/windows-dev-docs/docs/hub/apps/get-started/start-here.md", "Web", "docs", "Code Analyst", "Windows development; Microsoft Learn; Cross-platform development"),
             "aspnet" => ("https://raw.githubusercontent.com/dotnet/AspNetCore.Docs/main/aspnetcore/release-notes/aspnetcore-10.0.md", "Web", "main", "Code Analyst", "ASP.NET Core 10; Blazor; Microsoft docs"),
             "lotgd" => ("https://github.com/lotgd/lotgd", "GitHub", "master", "Story Director; World Actor; NPC", "open-source text RPG architecture; runtime story events; houses and NPCs"),
             "php" => ("https://github.com/php/doc-en", "GitHub", "master", "Knowledge Curator", "PHP language manual; documentation architecture"),

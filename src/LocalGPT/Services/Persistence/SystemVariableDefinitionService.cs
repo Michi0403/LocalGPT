@@ -45,6 +45,7 @@ public sealed class SystemVariableDefinitionService : ISystemVariableDefinitionS
             CouncilDxMaximumResultCharacters = new SystemVariableDefinition<int>("CouncilDxMaximumResultCharacters", 1100000);
             FirstRunOnboardingCompleted = new SystemVariableDefinition<bool>("FirstRunOnboardingCompleted", false);
             LastChatProviderSession = new SystemVariableDefinition<string>("LastChatProviderSession", string.Empty);
+            AssistantToolsLayout = new SystemVariableDefinition<string>("AssistantToolsLayout", string.Empty);
             LegacyCouncilResourceLoadPercent = 30;
             InitialValues =
             [
@@ -69,7 +70,8 @@ public sealed class SystemVariableDefinitionService : ISystemVariableDefinitionS
                 ToInitialVariable(CouncilDxMaximumParameterCharacters),
                 ToInitialVariable(CouncilDxMaximumResultCharacters),
                 ToInitialVariable(FirstRunOnboardingCompleted),
-                ToInitialVariable(LastChatProviderSession)
+                ToInitialVariable(LastChatProviderSession),
+                ToInitialVariable(AssistantToolsLayout)
             ];
             _logger.LogInformation($"Initialized {InitialValues.Count} LocalGPT system-variable definitions and seed defaults.");
         }
@@ -188,6 +190,8 @@ public sealed class SystemVariableDefinitionService : ISystemVariableDefinitionS
     /// <summary>Gets the provider session the owner last chose in Chat, restored on the next visit instead of the first configured session.</summary>
     /// <value>The provider session name, or empty for the configured order.</value>
     public SystemVariableDefinition<string> LastChatProviderSession { get; }
+    /// <summary>Versioned JSON for the user’s global tool placement and compact mode.</summary>
+    public SystemVariableDefinition<string> AssistantToolsLayout { get; }
     /// <summary>
     /// Gets the legacy council resource load percent value that forms part of the system variable definition state consumed or produced by the surrounding workflow.
     /// </summary>

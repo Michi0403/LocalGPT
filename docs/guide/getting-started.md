@@ -6,7 +6,15 @@ After downloading a model, open **Install → AI providers**, refresh the host a
 
 For a document, open the target publication in PublisherStudio and connect LocalGPT. In Chat choose **Create document → Check open publications**. Approve the read-only check, verify the page and choose PDF or Excel. Review the content and approve each document on both sides. Open the returned preview or workbook under **PublisherStudio files**. For audio conversion, open **File → Media Converter Studio** in PublisherStudio and check FFmpeg and the extension. [Watch the three examples](https://localgptbymichi0403.legendarymichi.eu/features#first-files).
 
+## Optional cloud models
+
+Keep Ollama or LM Studio as your local provider. On the host, open **Install → AI providers → Optional cloud models**. For **ChatGPT Plan**, prepare a local sign-in and choose **Continue with ChatGPT** in your browser on the same machine. Eligible requests use plan limits or credits. [Manage usage](https://chatgpt.com/settings/usage) in ChatGPT. Existing OpenAI API keys stay separate. For **Claude**, use an Anthropic API key with separate API billing.
+
+Choose a model from the account catalog and enable it for Chat and Councils. Reload open model selectors. Selecting a cloud model sends text and permitted tool results to that provider. A Council can make multiple calls. Start with a text-only request and check project permissions before adding any private context. Sign out or remove the local key in Install to disable the route. Revoke a Claude key separately at Anthropic.
+
 ## Try the companion
+
+Open **Actions** with touch, **F2**, **Y** or **Menu** to jump to computers, the current workspace, the message editor or local model help. The D-pad moves focus and the bumpers step through controls. Use A or the right trigger to choose and B to go back. Swap A and B in Actions for the connected standard gamepad.
 
 ### Connect a phone to your own computers
 
@@ -200,6 +208,12 @@ LocalGPT separates four stages:
 4. **Execute** — perform the bounded operation and record a sanitized result.
 
 A failure at any stage remains visible. The application should report the missing dependency, source, permission, compiler, provider, or capability rather than claiming success.
+
+## Keep the menu clear on a handheld
+
+Open **Tools** to reach **Approvals & team**, the Council spooler, scheduled activities, session progress and the ASCII terminal. **Collapse** hides the shortcuts for this page. You can reopen them without closing an editor.
+
+Choose **Move tools** or go to **Install → Layout Studio → Move approvals and terminal**. Pick a corner and choose **Automatic**, **Collapsed** or **Expanded**. **Save position** stores both choices as versioned JSON in this LocalGPT profile’s settings database. Automatic collapses the shortcuts at widths up to 1,100 pixels or heights up to 740 pixels. To undo a move, choose **Use defaults** and **Save position**. Existing page layouts stay intact.
 
 ## Theme and documentation preference
 

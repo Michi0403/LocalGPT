@@ -72,6 +72,8 @@ namespace LocalGPT.Components.Pages
         {
             installDisposed = true;
             cliTransfer?.Cancel();
+            cloudOperation?.Cancel();
+            claudeKey = "";
             CommandConsole.Changed -= OnInstallCommandOutputChanged;
         }
         catch (Exception exception)
@@ -475,6 +477,9 @@ namespace LocalGPT.Components.Pages
         ApplyRequestedInstallSection();
         try
         {
+            localCloudEditor = InstallContext.HttpContext?.Connection.RemoteIpAddress is { } address &&
+                System.Net.IPAddress.IsLoopback(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address) &&
+                new Uri(Nav.BaseUri).IsLoopback;
             ApplicationPathLayout = ApplicationPaths.GetLayout();
             if (ApplicationPathLayout.Platform == "linux")
                 RefreshLinuxTools();
@@ -553,7 +558,7 @@ namespace LocalGPT.Components.Pages
                 "mcp" or "mcp-gateway" => "mcp",
                 "tls-certificate" or "tls" => "tls",
                 "setup-guide" or "guide" => "guide",
-                "toolchains" or "runtime-plugins" => "toolchains",
+                "toolchains" or "runtime-plugins" or "hyperlight-runtime" => "toolchains",
                 "training" => "training",
                 "tiny-council" => "tiny-council",
                 "model-catalog" => "model-catalog",

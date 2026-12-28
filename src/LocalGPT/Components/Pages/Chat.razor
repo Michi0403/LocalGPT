@@ -97,6 +97,10 @@
                       Click="ToggleAsciiFunModeAsync" />
         </div>
         <UploadProcessingAdvisor @ref="mediaAdvisor" StoryRequested="ReviewOcrStory" ChatRequested="SubmitUploadRecommendationToChatAsync" CouncilRequested="SubmitUploadRecommendationToCouncilAsync" />
+        @if (ChatClientProvider.SelectedSession?.Provider == "ChatGPT Plan" || OllamaCandidates.Any(model => model.ProviderKind == ProviderModelKinds.ChatGptPlan && CouncilEditorModelNames.Contains(model.SelectionKey)))
+        {
+            <small>@Localization.GetText("Using ChatGPT plan") · <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">@Localization.GetText("Manage usage")</a></small>
+        }
         <details data-companion="chat-configuration" class="chat-configuration-ribbon" data-testid="chat-configuration-ribbon">
             <summary title="Open provider, council, memory, project and architecture controls without taking space from the conversation." @onclick="OnChatConfigurationSummaryClickedAsync">
                 <span>Chat configuration</span>

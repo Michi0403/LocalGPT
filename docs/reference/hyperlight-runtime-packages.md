@@ -34,6 +34,10 @@ LocalGPTInstallerConsole --hyperlight-package /path/to/LocalGPT.Hyperlight.<rid>
 - **macOS on Apple silicon.** The Hyperlight launcher ships with the Apple hypervisor entitlement. Hypervisor.framework must be available to the OS.
 - **32-bit Windows and Intel Mac.** The app and its browser C/C++ workbench are available. Hyperlight 0.19.1 has no compatible native launcher.
 
+### AMD64 on Steam Deck
+
+Use `linux-x64` on Steam Deck. The Linux x86-64 launcher and AMD64 guest images come from the same pinned runtime inputs on AMD and Intel. Check for KVM access in the actual launcher environment. The Flatpak recipe requests the [KVM device permission](https://docs.flatpak.org/en/latest/sandbox-permissions.html) and verifies the launcher mode and all eight image hashes before bundling. Host GPU acceleration and guest virtualization are independent. Check the [guest tests](session-hyperlight-sandboxes.md) for all eight languages.
+
 ## Download packages from a release
 
 The upload-ready `artifacts/release/<app-version>` directory contains the existing installer assets, `LocalGPT.WireProtocolVersion.*.nupkg`, `LocalGPT.ReleasePackaging.*.nupkg`, and the Hyperlight NuGet packages for the supported targets in the build. A full macOS-coordinated build exports all five Hyperlight packages. A targeted build exports its supported target and any verified packages supplied with `-ToolchainArtifactsDirectory`.

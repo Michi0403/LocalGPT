@@ -147,9 +147,10 @@ public sealed class ScheduledActivityRunner(ILogger<ScheduledActivityRunner> dia
                 string.IsNullOrWhiteSpace(p.CheckpointId) || string.IsNullOrWhiteSpace(p.CheckpointRevision)))
                 throw new ActivityUnavailableException("Select a prepared training job and an installed, revision-pinned checkpoint.");
             if (p.Kind == ScheduledActivityKind.KnowledgeSync && (!Uri.TryCreate(p.Repository, UriKind.Absolute, out var uri)
-                || uri.Scheme != "https" || uri.Host != "github.com" || !uri.IsDefaultPort || uri.UserInfo.Length != 0 ||
+                || uri.Scheme != "https" || (uri.Host != "github.com" && !(uri.Host == "raw.githubusercontent.com" && uri.Segments.Length >= 5 &&
+                    uri.Segments[3] == p.Branch + "/" && p.FileCount == 1 && uri.AbsolutePath.EndsWith(".md", StringComparison.OrdinalIgnoreCase))) || !uri.IsDefaultPort || uri.UserInfo.Length != 0 ||
                 uri.Query.Length != 0 || uri.Fragment.Length != 0 || p.FileCount < 1 || string.IsNullOrWhiteSpace(p.Topics)))
-                throw new ActivityUnavailableException("Choose a public GitHub repository, file count and topic labels.");
+                throw new ActivityUnavailableException("Choose a public GitHub repository or one raw Markdown article with its matching branch, file count and topic labels.");
             if (p.Kind == ScheduledActivityKind.PublisherReport)
             {
                 if (p.AfterSeries == null || Endpoint(p).Capability != "publisher.document.create")
@@ -415,9 +416,11 @@ public sealed class ScheduledActivityRunner(ILogger<ScheduledActivityRunner> dia
             await ValidateAsync(plan, token);
             var importer = Service<IRemoteKnowledgeImportService>();
             var isReview = approvedDigest == null;
+            var article = new Uri(plan.Repository).Host == "raw.githubusercontent.com";
             var source = await importer.ImportAsync(new RemoteKnowledgeImportRequest
             {
-                SourceKind = "GitHub", WatchRepositoryPaths = true, SourceUrl = plan.Repository, Branch = plan.Branch,
+                SourceKind = article ? "Web" : "GitHub", WatchRepositoryPaths = !article, SourceUrl = plan.Repository, Branch = plan.Branch,
+                MaxLinkedPages = 1,
                 FileIncludeRegex = plan.FileFilter, MaxFiles = plan.FileCount, Topics = importer.ParseLabels(plan.Topics),
                 RoleKeys = importer.ParseLabels(plan.RoleTags), ImportPassages = true, PreviewOnly = isReview,
                 SaveToKnowledge = !isReview, UserConfirmed = !isReview, ReviewedSelectionSha256 = approvedDigest
@@ -444,7 +447,7 @@ public sealed class ScheduledActivityRunner(ILogger<ScheduledActivityRunner> dia
             var matched = learned.ExistingPassageCount + learned.SavedKnowledgeCount == learned.PassageCount &&
                 files.All(x => x.Imported && x.PassageCount > 0) && !source.Warnings.Any() && !learned.Warnings.Any();
             var summary = $"{learned.SavedKnowledgeCount} new and {learned.ExistingPassageCount} existing passages. " +
-                (matched ? "All selected files accounted for. Knowledge still needs editorial review." : "Coverage incomplete. Check skipped files or warnings.") +
+                (matched ?  $"All selected files accounted for. {learned.SourceBackedReferences} new source-backed references. Other review decisions are unchanged." : "Coverage incomplete. Check skipped files or warnings.") +
                 "\n" + proof;
             return await ReviewAsync(id, plan, new(summary, Failed: !matched, Revision: source.SelectionSha256), token);
         }
