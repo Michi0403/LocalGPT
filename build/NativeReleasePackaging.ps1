@@ -1889,7 +1889,8 @@ exec "$HERE/__EXECUTABLE__" "$@"
         Set-UnixExecutable (Join-Path $appDir $ExecutableName)
         $guestLauncher = Join-Path $appDir 'hyperlight/bin/hluk'
         if (Test-Path -LiteralPath $guestLauncher -PathType Leaf) { Set-UnixExecutable $guestLauncher }
-        $desktop = Join-Path $appDir "$ProductName.desktop"
+        $appId = "io.github.Michi0403.$ProductName"
+        $desktop = Join-Path $appDir "$appId.desktop"
         $iconLine = ''
         if (-not [string]::IsNullOrWhiteSpace($MacIconSource) -and (Test-Path -LiteralPath $MacIconSource -PathType Leaf)) {
             Copy-Item -LiteralPath $MacIconSource -Destination (Join-Path $appDir "$ProductName.png") -Force
@@ -1897,14 +1898,19 @@ exec "$HERE/__EXECUTABLE__" "$@"
         }
         Write-Utf8NoBom $desktop "[Desktop Entry]`nType=Application`nName=$ProductName`nExec=$ExecutableName`n${iconLine}Terminal=true`nCategories=Utility;`n"
         # Reuse the product description with the desktop name and executable shipped in this AppDir.
-        $metadataPath = Join-Path $PSScriptRoot "flatpak/io.github.Michi0403.$ProductName.metainfo.xml"
+        $metadataPath = Join-Path $PSScriptRoot "flatpak/$appId.metainfo.xml"
         if (Test-Path -LiteralPath $metadataPath -PathType Leaf) {
             [xml]$appStream = [IO.File]::ReadAllText($metadataPath)
-            $appStream.component.launchable.InnerText = "$ProductName.desktop"
+            if ($appStream.component.id -cne $appId -or $appStream.component.launchable.InnerText -cne "$appId.desktop") {
+                throw "Unexpected AppStream identity for $ProductName."
+            }
             $appStream.component.provides.binary = $ExecutableName
             $metadataDir = Join-Path $appDir 'usr/share/metainfo'
             New-Item -ItemType Directory -Force -Path $metadataDir | Out-Null
-            Write-Utf8NoBom (Join-Path $metadataDir "$ProductName.appdata.xml") $appStream.OuterXml
+            $desktopDir = Join-Path $appDir 'usr/share/applications'
+            New-Item -ItemType Directory -Force -Path $desktopDir | Out-Null
+            Copy-Item -LiteralPath $desktop -Destination $desktopDir
+            Write-Utf8NoBom (Join-Path $metadataDir "$appId.appdata.xml") $appStream.OuterXml
         }
         if ($isLinuxHost) {
             # NuGet may supply 0744 assemblies. Apply the AppImage access policy only to this private copy.
