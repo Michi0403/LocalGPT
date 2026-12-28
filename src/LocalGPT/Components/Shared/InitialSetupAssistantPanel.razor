@@ -197,6 +197,7 @@
                 <OperationStatusStrip Busy='@BusyFor("models")' Text='@(BusyFor("models") ? busyText : string.Empty)' Detail='@(BusyFor("models") ? T("Model resolution, pulls, checks, and provider output are visible in the shared operational console below.") : string.Empty)' />
                 <p>Installed models and knowledge-backed provider catalog mappings are always shown. CanIRun.ai adds hardware-fit discoveries when you opt in; it does not gate the provider model list.</p>
                 <InitialSetupModelRoleGuide InstalledModels="@snapshot.InstalledModels"
+                                            LocalModels="@LocalModels" OpenLocalRuntime="@OpenLocalRuntime"
                                             CanPrepareSearch="@(!busy && !string.IsNullOrWhiteSpace(SelectedProvider?.ModelCatalogUrl))"
                                             PrepareSearch="PrepareModelRoleSearch" />
                 @if (SelectedProvider is not null)
@@ -405,6 +406,14 @@
         }
     }
 
+    /// <summary>Gets the current local model manifests already loaded by Install, including linked models.</summary>
+    /// <value>Installations with declared Python capabilities, separate from provider routes.</value>
+    [Parameter] public IReadOnlyList<LocalAiModelInstallation> LocalModels { get; set; } = [];
+
+    /// <summary>Opens the Local AI workbench through Install's existing section and runtime probe workflow.</summary>
+    /// <value>The parent callback for inspecting or preparing the local runtime.</value>
+    [Parameter] public EventCallback OpenLocalRuntime { get; set; }
+
     /// <summary>Results retained by the Install route when changing between its vertically tabbed workbench sections.</summary>
     /// <value>The last successful, explicitly opted-in CanIRun.ai lookup for this Install page instance.</value>
     [Parameter] public IReadOnlyList<CanIRunModelRecommendation> CachedRecommendations { get; set; } = [];
@@ -499,8 +508,7 @@
     private OllamaProcessStatus ollamaStatus = new(false, false, null, Array.Empty<OllamaProcessInfo>(), string.Empty, "Ollama process status not checked yet.");
 
     /// <summary>Protects a Linux listener started outside this LocalGPT instance, even when its process ID is hidden.</summary>
-    private bool ExternalLinuxOllama => SetupPlatform.ProviderBootstrapToken == "linux" && ollamaStatus.IsRunning &&
-        (ollamaStatus.Processes.Count != 1 || !ollamaStatus.Processes[0].IsManaged);
+    private bool ExternalLinuxOllama => SetupPlatform.ProviderBootstrapToken == "linux" && !ollamaStatus.CanManageLocalListener;
     /// <summary>
     /// Stores the internal hardware endpoint state used by <see cref="InitialSetupAssistantPanel"/> while executing its surrounding workflow.
     /// </summary>

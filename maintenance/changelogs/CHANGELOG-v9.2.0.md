@@ -5,6 +5,8 @@
 - **Partial** — Prepare per-user installation and guided Linux setup on SteamOS. Native acceptance is pending.
 
 - Shared the Linux user folder resolver between setup and the application. New profile directories are private.
+- Added contextual controller actions, directional focus, mapped button prompts, a touch and keyboard wheel and six localized label sets. Run `node tests/controller-actions.cjs` for the simulated input checks.
+- Include installed local media models alongside provider coverage, list Linux package tools and check listener ownership before saving Ollama restart settings.
 - Added a Menu wheel for focus, mode changes and per-controller button swaps. Run `pwsh -File build/Assert-ControllerWheel.ps1` for source checks. Physical input tests remain open.
 - Inspect Linux developer tools from Setup, including commands outside the launcher PATH. Check the user Ollama model directory and discover service stores separately. A reachable API with a hidden owner provides inventory status only.
 - Reuse ordered handbook pages for print batches and validate repeated Linux link targets once per pass.

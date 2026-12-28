@@ -25,9 +25,32 @@
                 <h6>@T(entry.Role.Name)</h6>
                 <p>@T(entry.Role.Description)</p>
                 <small>@T(entry.Role.Uses)</small>
+                @if (entry.Local.Length > 0)
+                {
+                    <strong>@Localization.Get("Install.Roles.LocalModels")</strong>
+                    <ul>
+                        @foreach (var name in entry.Local.Take(2))
+                        {
+                            <li>@name</li>
+                        }
+                    </ul>
+                    <small>@Localization.Get("Install.Roles.Verify")</small>
+                }
+                @if (entry.SupportsLocal && OpenLocalRuntime.HasDelegate)
+                {
+                    <DxButton CssClass="localgpt-native-button" RenderStyleMode="ButtonRenderStyleMode.Outline"
+                              Text='@Localization.Get("Install.Workbench.Nav.LocalAi")' Click="@(() => OpenLocalRuntime.InvokeAsync())" />
+                }
                 @if (entry.Matches.Length == 0)
                 {
-                    <strong>@T("Missing · no matching route found")</strong>
+                    @if (entry.Local.Length > 0)
+                    {
+                        <small>@Localization.Get("Install.Roles.NoProvider")</small>
+                    }
+                    else
+                    {
+                        <strong>@T("Missing · no matching route found")</strong>
+                    }
                     @if (CanPrepareSearch)
                     {
                         <DxButton data-companion="setup-search" CssClass="localgpt-native-button"
@@ -84,7 +107,15 @@
 </div>
 
 @code {
-    /// <summary>Provides the local models available during initial setup.</summary>
+    /// <summary>Gets the current local model manifests already loaded by Install, including linked models.</summary>
+    /// <value>Installations with declared Python capabilities, separate from provider routes.</value>
+    [Parameter] public IReadOnlyList<LocalAiModelInstallation> LocalModels { get; set; } = [];
+
+    /// <summary>Opens the Local AI workbench through Install's existing section and runtime probe workflow.</summary>
+    /// <value>The parent callback for inspecting or preparing the local runtime.</value>
+    [Parameter] public EventCallback OpenLocalRuntime { get; set; }
+
+    /// <summary>Provides the provider routes available during initial setup.</summary>
     [Parameter] public IReadOnlyList<ProviderModelReference> InstalledModels { get; set; } = [];
     [Parameter] public bool CanPrepareSearch { get; set; }
     [Parameter] public EventCallback<string> PrepareSearch { get; set; }
@@ -110,7 +141,7 @@
         new("Dense", "Uses the same model weights for every token.", "Prepare dense model search", "granite", "dense", ["granite4.1", "granite-4.1-3b", "granite-4.1-8b", "granite-4.1-30b"], "Architecture · compare size, precision, and context on your hardware")
     ];
 
-    private (Role Role, ProviderModelReference[] Matches, string State)[] coverage = [];
+    private (Role Role, ProviderModelReference[] Matches, string State, string[] Local, bool SupportsLocal)[] coverage = [];
     private ILookup<string, ProviderModelBenchmarkTargetResult>? evidence;
     private bool loadingEvidence;
     private string? evidenceStatus;
@@ -137,6 +168,11 @@
                 .DistinctBy(model => model.SelectionKey, StringComparer.OrdinalIgnoreCase)
                 .Select(model => (Model: model, Family: CouncilText.GetProviderModelFamily(model.ModelName)))
                 .ToArray();
+            // The local workbench can execute these media roles without an HTTP provider.
+            // A manifest alone never contributes a reachable route or a benchmark result.
+            var installed = LocalModels.Where(model => !string.IsNullOrWhiteSpace(model.ModelId))
+                .SelectMany(model => (model.Capabilities ?? []).Select(capability => (capability, model.ModelId)))
+                .ToLookup(item => item.capability, item => item.ModelId);
             coverage = Roles.Select(role =>
             {
                 var matches = routes
@@ -148,8 +184,20 @@
                     .Select(route => route.Model)
                     .ToArray();
                 var reachable = matches.Where(model => model.IsReachable).ToArray();
-                return (role, reachable.Length > 0 ? reachable : matches,
-                    reachable.Length > 0 ? "available" : matches.Length > 0 ? "check" : "missing");
+                var capability = role.Capability switch
+                {
+                    "image-generation" => LocalAiCapability.ImageGeneration,
+                    "transcription" => LocalAiCapability.SpeechRecognition,
+                    "tts" => LocalAiCapability.SpeechSynthesis,
+                    "video-generation" => LocalAiCapability.TextToVideo,
+                    _ => LocalAiCapability.Unknown
+                };
+                var supportsLocal = capability != LocalAiCapability.Unknown;
+                var local = supportsLocal
+                    ? installed[capability].Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray()
+                    : Array.Empty<string>();
+                var state = reachable.Length > 0 ? "available" : matches.Length > 0 ? "check" : local.Length > 0 ? "local" : "missing";
+                return (role, reachable.Length > 0 ? reachable : matches, state, local, supportsLocal);
             })
                 .ToArray();
         }

@@ -2,6 +2,7 @@
 @inject IProviderRuntimeManagementService RuntimeManagement
 @inject LocalGptCatalogService Catalog
 @inject IOllamaProcessService OllamaProcesses
+@inject IPlatformRuntimeService SetupPlatform
 @inject ILogger<ProviderRuntimeManagementPanel> Logger
 @inject LocalGPT.Services.Localization.ILocalGptLocalizationService Localization
 
@@ -222,8 +223,12 @@
                     <DxFormLayoutItem ColSpanMd="12">
                         <div class="provider-runtime-actions">
                             <DxButton data-companion="setup-runtime" Text="@T("Save Ollama settings")" Enabled="@(!busy)" RenderStyle="ButtonRenderStyle.Primary" Click="SaveOllamaSettingsAsync" />
-                            <DxButton data-companion="setup-restart" Text="@T("Save & restart Ollama")" Enabled="@(!busy)" RenderStyle="ButtonRenderStyle.Warning" Click="SaveAndRestartOllamaAsync" />
+                            <DxButton data-companion="setup-restart" Text="@T("Save & restart Ollama")" Enabled="@(!busy && blockedOllamaPort != management.Ollama.Port)" RenderStyle="ButtonRenderStyle.Warning" Click="SaveAndRestartOllamaAsync" />
                         </div>
+                        @if (blockedOllamaPort == management.Ollama.Port)
+                        {
+                            <small role="status">@Localization.Get("Install.Linux.ExternalPort")</small>
+                        }
                         <small>@T("A new model directory changes OLLAMA_MODELS for LocalGPT-started Ollama. LocalGPT does not silently move old blobs/manifests; stop Ollama and relocate existing data deliberately before deleting the old store.")</small>
                     </DxFormLayoutItem>
                 </DxFormLayoutGroup>
@@ -403,6 +408,8 @@
 
     /// <summary>Holds the detached provider inventory, disk capacity, token defaults, and runtime settings currently being edited in the workbench.</summary>
     private ProviderRuntimeManagementSnapshot? management;
+    /// <summary>Remembers the last checked Linux port when a restart could affect an external listener.</summary>
+    private int? blockedOllamaPort;
     /// <summary>Stores the profile key used for the most recent refresh.</summary>
     private string loadedProfileKey = string.Empty;
     /// <summary>Prevents overlapping provider lifecycle operations while a refresh, persistence action, restart, load, unload, estimate, or delete is in flight.</summary>
@@ -451,9 +458,13 @@
         {
             await SetBusyAsync(true).ConfigureAwait(false);
             var value = await RuntimeManagement.GetSnapshotAsync(Profile).ConfigureAwait(false);
+            var blocked = value.IsLocalHost && value.IsOllama
+                ? await FindBlockedOllamaPortAsync(value.Ollama).ConfigureAwait(false)
+                : null;
             await InvokeAsync(() =>
             {
                 management = value;
+                blockedOllamaPort = blocked;
                 selectedPath = value.ModelDirectory;
                 statusText = value.Status;
                 statusIsError = false;
@@ -516,6 +527,26 @@
         }
     }
 
+    /// <summary>Checks the proposed Linux loopback endpoint before changing the user's saved launch settings.</summary>
+    /// <param name="options">The runtime options currently selected in the workbench.</param>
+    /// <returns>The blocked port, or null when the normal lifecycle checks may proceed.</returns>
+    private async Task<int?> FindBlockedOllamaPortAsync(OllamaRuntimeManagementOptions options)
+    {
+        try
+        {
+            if (SetupPlatform.ProviderBootstrapToken != "linux")
+                return null;
+            var endpoint = OllamaProcesses.GetLocalEndpoint(options);
+            var status = await OllamaProcesses.GetEndpointStatusAsync(endpoint).ConfigureAwait(false);
+            return status.CanManageLocalListener ? null : endpoint.Port;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Logger.LogError("Ollama listener review failed ({FailureType}).", exception.GetType().Name);
+            throw;
+        }
+    }
+
     /// <summary>Persists reviewed Ollama runtime settings, synchronizes the local provider endpoint, and restarts the LocalGPT-managed Ollama process so launch environment changes take effect.</summary>
     /// <returns>A task that completes after persistence and restart.</returns>
     private async Task SaveAndRestartOllamaAsync()
@@ -525,15 +556,27 @@
         try
         {
             await SetBusyAsync(true).ConfigureAwait(false);
+            var reviewedPort = management.Ollama.Port;
+            var blocked = await FindBlockedOllamaPortAsync(management.Ollama).ConfigureAwait(false);
+            if (blocked.HasValue || reviewedPort != management.Ollama.Port)
+            {
+                await InvokeAsync(() => { blockedOllamaPort = blocked; }).ConfigureAwait(false);
+                await SetStatusAsync(Localization.Get("Install.Linux.ExternalPort"), true).ConfigureAwait(false);
+                return;
+            }
             await RuntimeManagement.SaveOllamaRuntimeOptionsAsync(management.Ollama).ConfigureAwait(false);
             UpdateSelectedProfileEndpoint(management.Ollama.BindAddress, management.Ollama.Port, openAiCompatible: false);
             var status = await OllamaProcesses.RestartAsync(management.Ollama).ConfigureAwait(false);
             await SetStatusAsync(T(status.Message), !status.OperationSucceeded).ConfigureAwait(false);
             await RefreshAsync().ConfigureAwait(false);
         }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
         catch (Exception exception)
         {
-            Logger.LogError(exception, "Saving/restarting Ollama from provider workbench failed; path details omitted.");
+            Logger.LogError("Saving or restarting Ollama failed ({FailureType}).", exception.GetType().Name);
             await SetStatusAsync(T("Ollama settings were not fully applied. Review the shared ASCII console and LocalGPT logs."), true).ConfigureAwait(false);
         }
         finally

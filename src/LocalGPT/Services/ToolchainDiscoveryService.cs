@@ -41,7 +41,7 @@ public sealed class ToolchainDiscoveryService(
             var roots = path.Concat(LinuxUserToolDirectories()).Concat(["/usr/local/bin", "/usr/bin"])
                 .Distinct(StringComparer.Ordinal).ToArray();
             var tools = new List<(string Name, string? Location, bool OnPath)>();
-            foreach (var name in new[] { "git", "gh", "flatpak", "dotnet", "pwsh", "node", "npm", "uv", "python3.12", "python3", "ffmpeg", "ollama" })
+            foreach (var name in new[] { "git", "gh", "flatpak", "appimagetool", "rpmbuild", "dotnet", "pwsh", "node", "npm", "uv", "python3.12", "python3", "ffmpeg", "ollama" })
             {
                 var file = roots.Select(directory => Path.Combine(directory, name)).FirstOrDefault(File.Exists);
                 tools.Add((name, file, file is not null && path.Contains(Path.GetDirectoryName(file), StringComparer.Ordinal)));

@@ -37,6 +37,10 @@
     border-inline-start: .25rem solid var(--bs-success, #198754);
 }
 
+.setup-model-role[data-coverage="local"] {
+    border-inline-start: .25rem solid var(--bs-info, #087e98);
+}
+
 .setup-model-role[data-coverage="check"] {
     border-inline-start: .25rem solid var(--bs-warning, #fd7e14);
 }

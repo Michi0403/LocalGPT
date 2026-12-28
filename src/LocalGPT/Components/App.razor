@@ -88,6 +88,26 @@
     </div>
     <ToastWrapper Name="ComponentSafetyToasts" />
     <Routes></Routes>
+    <aside class="pad-prompts" hidden aria-label='@Localization.Get("Pad.Actions")'></aside>
+    <dialog class="pad-actions" aria-labelledby="pad-actions-title" aria-describedby="pad-tip">
+        <header><strong id="pad-actions-title">@Localization.Get("Pad.Actions")</strong><span class="pad-scope"></span></header>
+        <div class="pad-choices"></div>
+        <p id="pad-tip">@Localization.Get("Pad.Tip")</p>
+        <footer></footer>
+        <div hidden>
+            @foreach (var padKey in new[] { "Actions", "Choose", "Back", "Browse", "Context", "Cursor", "Direct", "Move", "Providers", "Runtime", "Tools", "Models", "Setup", "Chat", "Projects", "Tip", "Swap", "Stick", "First", "Second", "Cancel", "Focus", "Navigation", "Close", "Previous", "Next" })
+            {
+                <span data-pad-label="@padKey">@Localization.Get("Pad." + padKey)</span>
+            }
+        </div>
+    </dialog>
+    <dialog class="pad-navigation" aria-label='@Localization.Get("Pad.Navigation")'>
+        <button type="button" data-pad-command="up">@Localization.Get("Pad.Up")</button>
+        <button type="button" data-pad-command="next">@Localization.Get("Pad.Next")</button>
+        <button type="button" data-pad-command="down">@Localization.Get("Pad.Down")</button>
+        <button type="button" data-pad-command="previous">@Localization.Get("Pad.Previous")</button>
+        <button type="button" data-pad-command="close" autofocus>@Localization.Get("Pad.Close")</button>
+    </dialog>
     <InteractiveStartupMarker />
     @*     <script src="js/devextreme-license.js" type="module"></script> *@
     <script type="module" src="js/push.js"></script>

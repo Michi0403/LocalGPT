@@ -32,10 +32,8 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
     function createControllerWheel(storageKey, diagnostics) {
         let identity = '', map = [], heldAt = null, overlay, bind, quiet = true, activeIndex = -1;
         const pressed = button => Boolean(button?.pressed || button?.value > .55);
-        const german = document.documentElement.lang?.toLowerCase().startsWith('de');
-        const words = german
-            ? ['Modus', 'Weiter', 'Tauschen', 'Zurück', 'Stick bewegen', 'Taste drücken', 'Zweite Taste', 'Menü: Abbruch']
-            : ['Mode', 'Next focus', 'Swap buttons', 'Prev focus', 'Move stick', 'First button', 'Second button', 'Menu: cancel'];
+        const label = key => document.querySelector?.('[data-pad-label="' + key + '"]')?.textContent;
+        const words = ['Cursor', 'Next', 'Swap', 'Previous', 'Stick', 'First', 'Second', 'Cancel'].map(label);
         function dismiss() {
             overlay?.remove();
             overlay = undefined;
@@ -83,7 +81,10 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
                             && saved[9] === 9 && (saved.length <= 16 || saved[16] === 16)) map = saved;
                     } catch (error) { diagnostics.report('controller.readBindings', error); }
                 }
-                return { buttons: map.map(index => pad.buttons[index]), axes: pad.axes, raw: pad.buttons };
+                return { buttons: map.map(index => pad.buttons[index]), axes: pad.axes, raw: pad.buttons,
+                    physical: map, mapping: pad.mapping, index: pad.index,
+                    layout: /dualsense|dualshock|playstation|054c/i.test(pad.id) ? 'sony'
+                        : /nintendo|joy-con|057e/i.test(pad.id) ? 'nintendo' : 'standard' };
             } catch (error) {
                 dismiss();
                 diagnostics.report('controller.read', error);
@@ -100,7 +101,7 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
         }
         function tick(pad, now, toggle, context) {
             try {
-                if (!document.hasFocus()) { dismiss(); return true; }
+                if (navigation?.open || actions?.open || !document.hasFocus()) { dismiss(); return true; }
                 const menu = pressed(pad.raw[9]);
                 if (quiet) {
                     quiet = pad.raw.some(pressed) || pad.axes.slice(0, 4).some(a => Math.abs(a) > .35);
@@ -142,6 +143,7 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
                 const choice = Math.max(Math.abs(x), Math.abs(y)) < .55 ? -1
                     : Math.abs(x) > Math.abs(y) ? (x > 0 ? 1 : 3) : (y > 0 ? 2 : 0);
                 if (menu) {
+                    words[0] = label(localStorage.getItem(storageKey) === 'cursor' ? 'Direct' : 'Cursor');
                     present(choice, words[choice < 0 ? 4 : choice]);
                     return true;
                 }
@@ -162,11 +164,308 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
                 return true;
             }
         }
+        // Steam Input can deliver keyboard events even when the browser sees no Gamepad API device.
+        const actions = document.querySelector?.('dialog.pad-actions');
+        let navigate;
+        const navigation = document.querySelector?.('dialog.pad-navigation');
+        if (navigation) {
+            let origin;
+            function closeNavigation(command) {
+                try {
+                    if (!navigation.open) return;
+                    navigation.close();
+                    const target = origin?.isConnected ? origin : document.body;
+                    origin = null;
+                    target.focus?.({ preventScroll: true });
+                    dismiss();
+                    if (command === 'next' || command === 'previous') {
+                        moveFocus(command === 'next' ? 1 : -1);
+                    } else if (command === 'up' || command === 'down') {
+                        const middle = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+                        for (const start of [target, middle, document.scrollingElement]) {
+                            for (let node = start; node; node = node.parentElement) {
+                                if (node.scrollHeight <= node.clientHeight + 1) continue;
+                                if (node !== document.scrollingElement && !/^(auto|scroll)$/.test(getComputedStyle(node).overflowY)) continue;
+                                node.scrollBy({ top: (command === 'up' ? -.75 : .75) * node.clientHeight, behavior: 'instant' });
+                                return;
+                            }
+                        }
+                    }
+                } catch (error) { diagnostics.report('controller.closeNavigation', error); }
+            }
+            function openNavigation(trigger) {
+                try {
+                    if (navigation.open || actions?.open) return;
+                    dismiss();
+                    origin = trigger || document.activeElement;
+                    navigation.showModal();
+                } catch (error) { diagnostics.report('controller.openNavigation', error); }
+            }
+            navigate = openNavigation;
+            document.addEventListener('click', event => {
+                try {
+                    const trigger = event.target.closest?.('[data-pad-open]');
+                    if (trigger) openNavigation(trigger);
+                    else if (navigation.open && navigation.contains(event.target)) {
+                        const button = event.target.closest?.('[data-pad-command]');
+                        if (button) closeNavigation(button.dataset.padCommand);
+                        else if (event.target === navigation) closeNavigation();
+                    }
+                } catch (error) { diagnostics.report('controller.navigationClick', error); }
+            }, true);
+            document.addEventListener('keydown', event => {
+                try {
+                    if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+                    const shortcut = event.shiftKey && event.key === 'F8';
+                    if (!navigation.open) {
+                        if (!shortcut || event.repeat || event.target.closest?.('input, textarea, select, iframe, [role="textbox"], [role="slider"], [role="combobox"], [contenteditable]:not([contenteditable="false"]), .dxreControl, .dxreRoot')) return;
+                        event.preventDefault();
+                        event.stopImmediatePropagation();
+                        openNavigation();
+                        return;
+                    }
+                    const command = { ArrowUp: 'up', ArrowRight: 'next', ArrowDown: 'down', ArrowLeft: 'previous' }[event.key];
+                    if (!command && !shortcut && event.key !== 'Escape') return;
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                    if (event.repeat) return;
+                    if (command) navigation.querySelector('[data-pad-command="' + command + '"]')?.focus();
+                    else closeNavigation();
+                } catch (error) { diagnostics.report('controller.navigationKey', error); }
+            }, true);
+            navigation.addEventListener('cancel', () => closeNavigation());
+            window.addEventListener('blur', () => closeNavigation());
+        }
         window.addEventListener('blur', dismiss);
         window.addEventListener('gamepaddisconnected', event => { if (event.gamepad.index === activeIndex) dismiss(); });
         document.addEventListener('pointerdown', () => { if (overlay || heldAt !== null) dismiss(); }, true);
         document.addEventListener('keydown', event => { if (event.key === 'Escape') dismiss(); }, true);
-        return { read, tick, busy: () => quiet || heldAt !== null || Boolean(overlay) || pressed(navigator.getGamepads?.()[activeIndex]?.buttons?.[9]) || !document.hasFocus() };
+        return { read, tick, dismiss, navigate, busy: () => Boolean(actions?.open || navigation?.open) || quiet || heldAt !== null || Boolean(overlay) || pressed(navigator.getGamepads?.()[activeIndex]?.buttons?.[9]) || !document.hasFocus() };
+    }
+
+    // The hosts supply action names and callbacks. Device-specific labels never decide what an action does.
+    function createPadActions(wheel, diagnostics, host) {
+        const menu = document.querySelector('dialog.pad-actions');
+        const navigation = document.querySelector('dialog.pad-navigation');
+        const prompts = document.querySelector('.pad-prompts');
+        const labels = Object.fromEntries([...menu.querySelectorAll('[data-pad-label]')].map(el => [el.dataset.padLabel, el.textContent]));
+        const targets = 'button,a[href],summary,[role="button"],[role="tab"],[role="menuitem"],[tabindex],input,textarea,select';
+        const blocked = '[inert],[hidden],[aria-hidden="true"],[aria-disabled="true"],:disabled';
+        const activeDialog = () => menu.open ? menu : navigation.open ? navigation : null;
+        const visible = el => !el.closest(blocked) && el.getClientRects().length && getComputedStyle(el).visibility === 'visible';
+        let previous = [], direction = '', repeatAt = 0, target, signature, device, origin, active = false;
+        let bindings = new Map(), ready = false, nextPaint = 0;
+        function glyph(pad, slot) {
+            if (slot === '✚' && pad && [12, 13, 14, 15].some(i => pad.physical[i] !== i)) {
+                return [12, 13, 14, 15].map(i => glyph(pad, i)).join(' ');
+            }
+            if (typeof slot !== 'number') return slot;
+            const index = pad?.physical[slot] ?? slot;
+            if (pad && pad.mapping !== 'standard') return 'B' + index;
+            const symbols = pad?.layout === 'sony' ? ['×','○','□','△','L1','R1','L2','R2','Share','Options']
+                : pad?.layout === 'nintendo' ? ['B','A','Y','X','L','R','ZL','ZR','−','+']
+                : ['A','B','X','Y','LB','RB','LT','RT','View','Menu'];
+            return symbols[index] || ['LS','RS','↑','↓','←','→'][index - 10] || 'B' + index;
+        }
+        function mark(next) {
+            if (next === target) return;
+            target?.removeAttribute('data-pad-target');
+            target = next;
+            target?.setAttribute('data-pad-target', '');
+        }
+        function hide() {
+            active = false;
+            signature = direction = '';
+            mark(null);
+            prompts.hidden = true;
+            delete document.documentElement.dataset.padActive;
+        }
+        function item(name, key, pad, interactive) {
+            const entry = document.createElement(interactive ? 'button' : 'span');
+            if (interactive) {
+                entry.type = 'button';
+                entry.dataset.padAction = name;
+            }
+            if (key != null) {
+                const badge = document.createElement('kbd');
+                badge.textContent = glyph(pad, key);
+                entry.append(badge);
+            }
+            entry.append(labels[name]);
+            return entry;
+        }
+        function leave() {
+            if (!menu.open) return;
+            menu.close();
+            if (origin?.isConnected) origin.focus?.({ preventScroll: true });
+            origin = null;
+            bindings.clear();
+            wheel.dismiss();
+            mark(null);
+        }
+        function open() {
+            try {
+                if (activeDialog()) return;
+                const pad = wheel.read();
+                origin = document.activeElement;
+                const screen = host.screen(true);
+                const mode = host.cursor() ? 'Direct' : 'Cursor';
+                bindings = new Map([...screen.actions, ['Context', host.context], [mode, host.toggle],
+                    ['Navigation', () => wheel.navigate()], ['Close', () => {}]]);
+                const shortcuts = new Map([...screen.hints, [mode, 8], ['Close', 1]]);
+                menu.querySelector('.pad-scope').textContent = labels[screen.scope];
+                menu.querySelector('.pad-choices').replaceChildren(...[...bindings.keys()].map(name => item(name, shortcuts.get(name), pad, true)));
+                menu.querySelector('footer').replaceChildren(item('Browse', '✚', pad), item('Choose', 0, pad), item('Back', 1, pad));
+                prompts.hidden = true;
+                signature = '';
+                mark(null);
+                ready = false;
+                wheel.dismiss();
+                menu.showModal();
+            } catch (error) { diagnostics.report('controller.actions.open', error); }
+        }
+        function focus(key, dialog) {
+            const scope = dialog || [...document.querySelectorAll('dialog[open],[aria-modal="true"],[role="menu"],#localgpt-context-menu')].filter(visible).at(-1) || document;
+            const items = [...scope.querySelectorAll(targets)].filter(el => el.tabIndex >= 0 && visible(el)
+                && !el.closest('.pad-prompts') && !host.editor(el));
+            if (!items.length) return;
+            const from = document.activeElement;
+            const horizontal = key === 'left' || key === 'right';
+            const sign = key === 'up' || key === 'left' ? -1 : 1;
+            const box = from.getBoundingClientRect();
+            let best, score = Infinity;
+            if (items.includes(from)) {
+                for (const candidate of items) {
+                    if (candidate === from) continue;
+                    const rect = candidate.getBoundingClientRect();
+                    const dx = rect.left - box.left + (rect.width - box.width) / 2;
+                    const dy = rect.top - box.top + (rect.height - box.height) / 2;
+                    const forward = sign * (horizontal ? dx : dy);
+                    if (forward < 2) continue;
+                    const offset = Math.abs(horizontal ? dy : dx);
+                    const cost = forward + 2 * offset + offset * offset / forward;
+                    if (cost < score) { best = candidate; score = cost; }
+                }
+            }
+            const index = items.indexOf(from);
+            best ??= items[index < 0 ? (sign > 0 ? 0 : items.length - 1) : (index + sign + items.length) % items.length];
+            best.focus({ preventScroll: true });
+            best.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+        }
+        function consume(pad, now, blockedInput) {
+            try {
+                const dialog = activeDialog();
+                if (!pad || !document.hasFocus() || (blockedInput && !dialog)) {
+                    if (active) hide();
+                    if (menu.open && !document.hasFocus()) leave();
+                    ready = false;
+                    return true;
+                }
+                const down = pad.buttons.map(b => Boolean(b?.pressed || b?.value > .55));
+                const x = down[14] ? -1 : down[15] ? 1 : pad.axes[0] || 0;
+                const y = down[12] ? -1 : down[13] ? 1 : pad.axes[1] || 0;
+                const dir = Math.max(Math.abs(x), Math.abs(y)) < .55 ? '' :
+                    Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : (y > 0 ? 'down' : 'up');
+                const moving = down.some(Boolean) || dir || pad.axes.slice(0, 4).some(a => Math.abs(a) > .35);
+                if (device !== pad.index) {
+                    device = pad.index;
+                    ready = false;
+                    signature = '';
+                    active = true;
+                }
+                const accept = down[0] && !previous[0], back = down[1] && !previous[1];
+                previous = down;
+                if (moving) active = true;
+                if (!ready) {
+                    ready = !moving;
+                    direction = '';
+                    return true;
+                }
+                if (!active) return Boolean(dialog);
+                if (!document.documentElement.dataset.padActive) document.documentElement.dataset.padActive = 'true';
+                if (dialog) {
+                    prompts.hidden = true;
+                    signature = '';
+                    mark(document.activeElement);
+                    if (back) {
+                        if (menu.open) leave();
+                        else navigation.querySelector('[data-pad-command="close"]').click();
+                        return true;
+                    }
+                    if (accept && dialog.contains(document.activeElement)) {
+                        document.activeElement.click();
+                        return true;
+                    }
+                } else if (wheel.busy()) {
+                    return false;
+                }
+                // Limit idle DOM work. Input edges are always handled on the current animation frame.
+                if (!dialog && !moving && !direction && signature && now < nextPaint) return false;
+                nextPaint = now + 90;
+                const screen = dialog ? null : host.screen();
+                if (!dialog) {
+                    const hints = [...screen.hints, [host.cursor() ? 'Direct' : 'Cursor', 8], ['Actions', 9]];
+                    const next = hints.map(([name, slot]) => name + glyph(pad, slot)).join('|');
+                    if (next !== signature) {
+                        prompts.replaceChildren(...hints.map(([name, slot]) => item(name, slot, pad)));
+                        signature = next;
+                    }
+                    if (prompts.hidden) prompts.hidden = false;
+                    const selected = host.cursor() ? host.target()?.closest?.(targets + ',[data-publication-element]') : document.activeElement;
+                    mark(selected && selected !== document.body && !screen.owns ? selected : null);
+                    if (host.cursor() || screen.owns || down[8]) { direction = ''; return false; }
+                    if (back) host.back();
+                    else if (accept) {
+                        if (screen.primary) screen.primary();
+                        else if (selected?.matches(targets) && visible(selected)) selected.click();
+                        else focus('right');
+                    }
+                }
+                if (dir && (dir !== direction || now >= repeatAt)) {
+                    if (navigation.open) {
+                        const command = { left: 'previous', right: 'next', up: 'up', down: 'down' }[dir];
+                        navigation.querySelector('[data-pad-command="' + command + '"]').focus();
+                    } else focus(dir, dialog);
+                    repeatAt = now + (dir === direction ? 115 : 330);
+                }
+                direction = dir;
+                return Boolean(dialog);
+            } catch (error) {
+                diagnostics.report('controller.actions.input', error);
+                hide();
+                return true;
+            }
+        }
+        document.addEventListener('click', event => {
+            try {
+                if (event.target.closest?.('[data-pad-actions]')) { open(); return; }
+                if (!menu.open) return;
+                const button = event.target.closest?.('[data-pad-action]');
+                const action = button && menu.contains(button) && bindings.get(button.dataset.padAction);
+                if (action || event.target === menu) { leave(); event.stopPropagation(); }
+                if (action) action();
+            } catch (error) { diagnostics.report('controller.actions.click', error); }
+        }, true);
+        document.addEventListener('keydown', event => {
+            try {
+                if (event.isTrusted && active) hide();
+                if (!menu.open || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+                if (event.key === 'Escape') leave();
+                else if (event.key.startsWith('Arrow')) focus(event.key.slice(5).toLowerCase(), menu);
+                else if (event.key !== 'Enter' && event.key !== ' ') return;
+                else { if (!event.repeat && menu.contains(document.activeElement)) document.activeElement.click(); }
+                event.preventDefault();
+                event.stopImmediatePropagation();
+            } catch (error) { diagnostics.report('controller.actions.key', error); }
+        }, true);
+        menu.addEventListener('cancel', leave);
+        window.addEventListener('blur', () => { leave(); hide(); ready = false; });
+        window.addEventListener('gamepaddisconnected', event => {
+            if (event.gamepad.index === device) { leave(); hide(); device = null; ready = false; }
+        });
+        document.addEventListener('pointerdown', hide, true);
+        document.addEventListener('pointermove', () => { if (active) hide(); }, { passive: true });
+        return { open, consume, hide };
     }
 
     const controllerStorageKey = 'localgpt.controllerMode';
@@ -182,6 +481,39 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
         lastFrameTime: 0,
         badgeTimer: 0
     };
+
+    const padCommands = createPadActions(actionWheel, localGptDiagnostics, {
+        cursor: () => controllerState.mode === 'cursor',
+        toggle: () => setControllerMode(controllerState.mode === 'cursor' ? 'control' : 'cursor'),
+        target: controllerTarget,
+        context: () => controllerState.mode === 'cursor' ? controllerContextAction() : controllerContextForControlMode(),
+        editor: el => el.closest(editableSelector + ',iframe,[role="slider"],[role="combobox"],.dxreRoot'),
+        back: () => {
+            close();
+            document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+        },
+        screen(full) {
+            const cursor = controllerState.mode === 'cursor';
+            const owns = !cursor && Boolean(document.querySelector('[data-pad-game="true"]'));
+            const install = document.querySelector('[data-install-workbench]');
+            const hints = owns ? [] : [['Choose', 0], ['Back', 1], cursor ? ['Context', 4] : ['Browse', '✚']];
+            const actions = [];
+            if (full && !document.querySelector('dialog[open],[aria-modal="true"]')) {
+                if (install) {
+                    for (const [name, key] of [['Providers','providers'], ['Runtime','local-ai'], ['Tools','toolchains'], ['Models','model-catalog']]) {
+                        const control = install.querySelector('button[data-workbench-section="' + key + '"]');
+                        if (control && !control.disabled) actions.push([name, () => {
+                            if (control.isConnected && !control.disabled) { control.focus(); control.click(); }
+                        }]);
+                    }
+                } else actions.push(['Setup', () => location.assign('/install')]);
+                if (location.pathname === '/chat') actions.push(['Chat', () => document.dispatchEvent(new CustomEvent('localgpt:focus-chat'))]);
+                else actions.push(['Chat', () => location.assign('/chat')]);
+                if (location.pathname !== '/projects') actions.push(['Projects', () => location.assign('/projects')]);
+            }
+            return { scope: cursor ? 'Cursor' : install ? 'Setup' : 'Direct', owns, hints, actions };
+        }
+    });
 
     function controllerGamepad() { try {
         if (typeof navigator.getGamepads !== 'function') return null;
@@ -221,7 +553,7 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
 
     function updateControllerCursor() { try {
         const cursor = ensureControllerCursor();
-        const visible = controllerState.mode === 'cursor' && Boolean(controllerGamepad());
+        const visible = controllerState.mode === 'cursor' && Boolean(document.documentElement.dataset.padActive) && Boolean(controllerGamepad());
         cursor.hidden = !visible;
         if (visible) cursor.style.transform = `translate3d(${Math.round(controllerState.x)}px, ${Math.round(controllerState.y)}px, 0)`;
         document.documentElement.dataset.localgptControllerMode = controllerState.mode;
@@ -248,7 +580,7 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
         localStorage.setItem(controllerStorageKey, controllerState.mode);
         updateControllerCursor();
         document.dispatchEvent(new CustomEvent('localgpt:controller-mode-changed', { detail: { mode: controllerState.mode } }));
-        if (announce) showControllerModeBadge();
+        if (announce && !document.documentElement.dataset.padActive) showControllerModeBadge();
         return controllerState.mode;
      } catch (__javascriptError) { localGptDiagnostics.report('js/localgpt-context-menu.js:setControllerMode', __javascriptError); throw __javascriptError; }}
 
@@ -303,14 +635,22 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
         if (document.hidden) return;
         const gamepad = controllerGamepad();
         if (!gamepad) {
+            padCommands.hide();
             controllerState.buttons = [];
             controllerState.lastFrameTime = 0;
             updateControllerCursor();
             return;
         }
+        if (document.activeElement?.closest(editableSelector + ',iframe,[role="slider"],[role="combobox"],.dxreRoot')) {
+            padCommands.consume(gamepad, time, true);
+            actionWheel.dismiss();
+            controllerState.buttons = gamepad.buttons.map(button => Boolean(button?.pressed || button?.value > .55));
+            scheduleController();
+            return;
+        }
+        const claimed = padCommands.consume(gamepad, time, false);
         if (actionWheel.tick(gamepad, time,
-            () => setControllerMode(controllerState.mode === 'cursor' ? 'control' : 'cursor'),
-            () => controllerState.mode === 'cursor' ? controllerContextAction() : controllerContextForControlMode())) {
+            () => setControllerMode(controllerState.mode === 'cursor' ? 'control' : 'cursor'), padCommands.open) || claimed) {
             controllerState.buttons = gamepad.buttons.map(button => Boolean(button?.pressed || button?.value > .55));
             scheduleController();
             return;
@@ -353,7 +693,7 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
         getMode: () => controllerState.mode,
         setMode: mode => setControllerMode(mode),
         readGamepad: controllerGamepad,
-        shouldConsumeGameInput: () => !actionWheel.busy() && controllerState.mode === 'control',
+        shouldConsumeGameInput: () => !actionWheel.busy() && controllerState.mode === 'control' && !document.activeElement?.closest(editableSelector),
         openContextAtCursor: () => controllerContextAction(),
         schedule: () => scheduleController()
     });
@@ -504,6 +844,7 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
         event.preventDefault();
         const menu = buildMenu(target);
         menu.hidden = false;
+        if (event.localGptControllerContext) menu.querySelector('button,a')?.focus();
         const maxX = Math.max(8, window.innerWidth - menu.offsetWidth - 8);
         const maxY = Math.max(8, window.innerHeight - menu.offsetHeight - 8);
         menu.style.left = `${Math.min(event.clientX, maxX)}px`;

@@ -46,6 +46,11 @@ public sealed record OllamaProcessStatus(
     /// <summary>Whether LocalGPT could enumerate the host listeners for this endpoint.</summary>
     public bool ListenerInspectionSucceeded { get; init; }
 
+    /// <summary>True after inspection finds a free port or exactly one server owned by this LocalGPT process.</summary>
+    /// <value>Used to gate Linux restart controls. The lifecycle service rechecks ownership before acting.</value>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool CanManageLocalListener => ListenerInspectionSucceeded && (!IsRunning || Processes is [{ IsManaged: true }]);
+
     /// <summary>Whether the requested lifecycle action reached its intended state.</summary>
     public bool OperationSucceeded { get; init; }
 }

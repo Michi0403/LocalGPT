@@ -81,11 +81,17 @@ If your launcher cannot find a compatible Python, install [uv](https://docs.astr
 
 ### Controller shortcuts
 
-Use a standard browser gamepad layout. Press and release a button to connect. If Steam Input
-emulates a mouse, switch to a gamepad layout to send gamepad buttons instead. The last active
-controller takes over when the previous one is idle. Release the controls after switching.
+Press and release a gamepad button. The first press connects the device. Wait for the controls to return to neutral. The strip shows the active commands and reflects button swaps. With a standard Xbox layout, A chooses, B backs out of the action menu, View switches between direct and cursor control, and Menu opens **Actions**. For other layouts follow the badges. Raw controllers show browser button indices.
 
-- Press View (Select) for cursor mode. Move with the left stick or D-pad, scroll with the right stick, and press the bottom face button to click. View returns to direct control.
-- Tap Menu (Start) for the context menu. Hold Menu and point up to switch modes, left or right to move focus, or down to swap two buttons. Release Menu while pointing. Center the stick to cancel before release.
-- To swap, let go and press the first and second buttons separately. Menu cancels. To restore defaults, choose Swap, press View, release it, then press Menu. Menu and the system button stay reserved. Mappings stay in this browser for this controller model and site.
-- Touch and mouse keep working. Use **Steam + X** for text if the keyboard stays closed. Pointer input or Escape dismisses the wheel.
+- Use the D-pad or left stick to move the highlight toward a control. Hold a direction to repeat. A selection fires once per press. Typing, pointer input and touch take priority. Use **Steam + X** for the on-screen keyboard.
+- Use **Actions** to switch between chat, projects and setup. In setup, jump to providers, the local runtime, toolchains or models. The Linux setup checklist also has an **Actions** button. An enabled game console owns its gameplay bindings.
+- In cursor mode, use the left stick or D-pad to point, the right stick to scroll, A to select and LB for the target’s context menu. Tap Menu for **Actions** and choose **Context menu** to reach the original commands.
+- Hold Menu and point up to switch modes, left or right to step through focus, or down to swap two buttons. Release Menu while pointing. Center the stick to cancel before release.
+- To swap, release the buttons and press two individually. Menu cancels. To reset, choose Swap, press View, release it, then press Menu. Menu and the system button stay reserved. Mappings stay in this browser for this controller model and site.
+- For a keyboard layout, use **Shift+F8** outside text fields, then arrows and Enter for focus or scrolling. Escape closes the wheel. Touch can choose an action directly. When switching controllers, release the previous device first.
+
+If Steam sends only pointer events, choose **Gamepad with Mouse Trackpad** for the Edge Steam shortcut. For Edge Flatpak on Steam Deck, [Microsoft’s setup guide](https://support.microsoft.com/en-gb/edge/xbox-cloud-gaming-in-microsoft-edge-with-steam-deck) includes read-only access to `/run/udev`. Fully exit Edge and its installed web apps after changing permissions.
+
+#### Input design
+
+Keep the actions, their labels and current availability together. Resolve physical buttons at the input boundary. A future pointing device can focus the same targets, select, cancel and open the same menu. Opening an overlay gives it exclusive input until dismissal and release. A focus change alone must never run an action. Keep existing confirmation steps in the owning screen. The browser implementation does not include a VR or AR runtime.

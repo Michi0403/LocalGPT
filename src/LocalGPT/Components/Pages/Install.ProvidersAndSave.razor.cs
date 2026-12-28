@@ -157,6 +157,8 @@ namespace LocalGPT.Components.Pages
             else
                 Notifier.ShowWarning(toastName, OllamaProcessStatus.Message, operation);
 
+            if (ApplicationPathLayout?.Platform == "linux")
+                await RefreshOllamaProcessStatusAsync().ConfigureAwait(false);
             await RefreshConnectivityStatusAsync(showToast: false).ConfigureAwait(false);
         }
         catch (Exception ex)

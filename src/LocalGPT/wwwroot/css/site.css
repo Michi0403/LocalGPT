@@ -1173,3 +1173,81 @@ dxbl-popup-root.localgpt-game-fullscreen-host:fullscreen .chat-game-popup-body {
 .controller-action-wheel span:nth-child(4) { grid-area: 2 / 1; }
 .controller-action-wheel span:last-child { grid-area: 2 / 2; color: #b7eeff; }
 .controller-action-wheel span.selected { background: #b7eeff; color: #102536; border-radius: .6em; outline: 2px solid white; }
+
+dialog.pad-navigation {
+    width: min(94vw, 88dvh, 23rem); aspect-ratio: 1;
+    max-width: 94vw; max-height: 92dvh; padding: 8px; box-sizing: border-box;
+    background: #102a40; color: #fff; border: 2px solid #93dafa;
+    border-radius: 50%; box-shadow: 0 8px 36px #001a3380;
+    font: 600 clamp(14px, 2.4vmin, 18px)/1.2 system-ui;
+}
+dialog.pad-navigation[open] {
+    display: grid; grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)); gap: 5px;
+}
+dialog.pad-navigation::backdrop { background: rgb(5 26 44 / 40%); }
+dialog.pad-navigation button {
+    background: #235579; color: white; border: 1px solid #75bbdc; border-radius: 45%;
+    min-width: 0; min-height: 44px; padding: .3em; font: inherit; overflow-wrap: anywhere;
+    white-space: normal; touch-action: manipulation;
+}
+dialog.pad-navigation button[data-pad-command="up"] { grid-area: 1 / 2; }
+dialog.pad-navigation button[data-pad-command="next"] { grid-area: 2 / 3; }
+dialog.pad-navigation button[data-pad-command="down"] { grid-area: 3 / 2; }
+dialog.pad-navigation button[data-pad-command="previous"] { grid-area: 2 / 1; }
+dialog.pad-navigation button[data-pad-command="close"] { grid-area: 2 / 2; background: #102a40; }
+dialog.pad-navigation button:is(:hover, :focus-visible) {
+    background: #c3ecff; color: #08283f; outline: 2px solid white; outline-offset: -3px;
+}
+@media (max-height: 340px), (max-width: 315px) {
+    dialog.pad-navigation[open] { border-radius: 12px; aspect-ratio: auto; grid-template: none; }
+    dialog.pad-navigation[open] button[data-pad-command] { grid-area: auto; border-radius: 8px; }
+}
+
+/* The controller HUD belongs to the application shell, outside content and print surfaces. */
+.pad-prompts[hidden], dialog.pad-actions:not([open]) { display: none; }
+.pad-prompts, dialog.pad-actions {
+    box-sizing: border-box; background: #10283e; color: #f2faff; border: 1px solid #6491ae;
+    font: 500 15px/1.35 system-ui, sans-serif; box-shadow: 0 6px 22px #041e3690;
+}
+.pad-prompts {
+    position: fixed; z-index: 2147483600; left: 50%; transform: translateX(-50%);
+    bottom: max(8px, env(safe-area-inset-bottom)); width: max-content; max-width: calc(100vw - 16px);
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; padding: 7px 12px;
+    pointer-events: none; border-radius: 12px;
+}
+.pad-prompts span, dialog.pad-actions footer span { display: inline-flex; gap: 6px; align-items: center; }
+:is(.pad-prompts, dialog.pad-actions) kbd {
+    display: inline-grid; place-items: center; min-width: 24px; min-height: 24px; padding: 1px 6px;
+    background: #ddf5ff; color: #06233c; border-radius: 6px; font: 750 14px/1.2 system-ui;
+    box-sizing: border-box; box-shadow: 0 2px #82afcc;
+}
+dialog.pad-actions {
+    width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
+    margin: auto; padding: 18px; border-radius: 16px; overflow: auto; overscroll-behavior: contain;
+}
+dialog.pad-actions::backdrop { background: rgb(3 17 31 / 56%); }
+dialog.pad-actions header, dialog.pad-actions footer {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px;
+}
+dialog.pad-actions header { justify-content: space-between; margin-bottom: 14px; color: #97e6ff; }
+dialog.pad-actions header strong { color: white; font: 700 21px/1.2 system-ui; }
+dialog.pad-actions p { color: #cae0f3; margin: 14px 0; }
+dialog.pad-actions footer { border-top: 1px solid #587b96; padding-top: 12px; }
+.pad-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr)); gap: 10px; }
+dialog.pad-actions button {
+    display: flex; align-items: center; gap: 8px; text-align: start; white-space: normal; overflow-wrap: anywhere;
+    padding: 9px 12px; border: 1px solid #688da9; background: #204568; color: white;
+    font: 600 16px/1.3 system-ui; min-height: 48px; border-radius: 9px; cursor: pointer;
+}
+dialog.pad-actions button:is(:hover, :focus), dialog.pad-navigation button:focus {
+    background: #b7eeff; border-color: #b7eeff; color: #09263d; outline: 2px solid white; outline-offset: 2px;
+}
+@media screen {
+    html[data-pad-active] [data-pad-target] {
+        outline: 3px solid #0567c4 !important; outline-offset: 2px !important;
+        box-shadow: 0 0 0 2px white, 0 0 0 7px white !important;
+        scroll-margin-block: 10px 86px;
+    }
+}
+@media print { .pad-prompts, dialog.pad-actions, dialog.pad-navigation, .controller-action-wheel { display: none !important; } }
+html:not([data-pad-active]) .localgpt-controller-cursor { display: none; }

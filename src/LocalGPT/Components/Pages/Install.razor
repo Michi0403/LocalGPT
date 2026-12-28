@@ -130,6 +130,8 @@
                     </div>
                     @if (showLinuxSteps)
                     {
+                        <DxButton data-pad-actions="true" RenderStyleMode="ButtonRenderStyleMode.Outline">@Localization.Get("Pad.Actions") · Menu</DxButton>
+                        <DxButton data-pad-open="true" aria-keyshortcuts="Shift+F8" RenderStyleMode="ButtonRenderStyleMode.Outline">@Localization.Get("Pad.Navigation") · Shift+F8</DxButton>
                         <p>@T("Install.Linux.Guide", "On SteamOS use Desktop Mode and keep the system read-only. Check the versions of the listed files before use. Steam may use a different PATH. Restart from the same launcher after changing it.")</p>
                         <div class="linux-tool-list" aria-live="polite">
                             @foreach (var tool in LinuxTools)
@@ -312,7 +314,7 @@
                               CssClass="provider-action-button"
                               RenderStyle="ButtonRenderStyle.Warning"
                               RenderStyleMode="ButtonRenderStyleMode.Contained"
-                              Enabled="@(!IsOllamaProcessBusy && OllamaProcessStatus.IsInstalled && (ApplicationPathLayout?.Platform != "linux" || !OllamaProcessStatus.IsRunning || OllamaProcessStatus.Processes.Any(listener => listener.IsManaged)))"
+                              Enabled="@(!IsOllamaProcessBusy && OllamaProcessStatus.IsInstalled && (ApplicationPathLayout?.Platform != "linux" || OllamaProcessStatus.CanManageLocalListener))"
                               Click="RestartOllamaAsync" />
                     <DxButton data-companion="setup-detect" Text="Refresh process status"
                               CssClass="provider-action-button"
@@ -1115,7 +1117,9 @@
                     <DxButton data-companion="setup-guide" Text='@T("Install.Onboarding.Refresh", "Refresh setup guide")' Enabled="@(!IsOnboardingLoading)" Click="RefreshOnboardingAsync" />
                 </div>
             </div>
-            <InitialSetupAssistantPanel @bind-CachedRecommendations="CanIRunRecommendationCache" />
+            <InitialSetupAssistantPanel @bind-CachedRecommendations="CanIRunRecommendationCache"
+                                        LocalModels="@LocalAiInstalledModels"
+                                        OpenLocalRuntime='() => OnInstallSectionChanged("local-ai")' />
 
             @if (OnboardingStatus is null)
             {

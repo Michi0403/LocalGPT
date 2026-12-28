@@ -922,6 +922,7 @@ const gameConsole = (() => {
                 cancelSequenceSubtitleTimer(state);
                 state.element.style.removeProperty('--localgpt-game-fit-font-size');
                 state.lastFitFontSize = '';
+                delete state.element.dataset.padGame;
                 states.delete(id);
             } catch (error) { diagnostics.report('localgpt-game-console.detach', error); }
         },
@@ -939,6 +940,7 @@ const gameConsole = (() => {
                 const state = states.get(id);
                 if (state) {
                     state.enabled = Boolean(enabled);
+                    state.element.dataset.padGame = String(state.enabled);
                     if (!state.enabled) {
                         cancelGamepadFrame(state);
                         state.keyboardActions.clear();
