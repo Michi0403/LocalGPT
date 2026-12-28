@@ -287,6 +287,8 @@ public sealed class LocalGptMcpGatewayAccessor(
                     item.CurrentVersion,
                     item.Status,
                     item.RecommendGit,
+                    item.PlanRemoteGitSync,
+                    item.PlanGitHubReleases,
                     item.IsArchived,
                     item.CreatedAtUtc,
                     item.UpdatedAtUtc,

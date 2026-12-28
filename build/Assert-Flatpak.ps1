@@ -48,4 +48,12 @@ foreach ($rid in 'linux-x64','linux-arm64','win-x64','osx-arm64') {
     if ($rid.StartsWith('linux-')) { $expected += "$base.rpm","$base.AppImage" }
     if (((Get-RequiredRuntimeArtifactNames $rid '1.2.3') -join '|') -cne ($expected -join '|')) { throw "Wrong strict package list for $rid." }
 }
-Write-Host 'Verified release declarations, optional package names and resume keys.'
+# The packager writes archive permissions from --executable, independently of the source file mode.
+$debAssignments = @($native.FindAll({param($item)
+    $item -is [Management.Automation.Language.AssignmentStatementAst] -and
+    $item.Left.Extent.Text -ceq '$debArgs' -and $item.Operator -eq [Management.Automation.Language.TokenKind]::Equals
+}, $true))
+if ($debAssignments.Count -ne 1) { throw "Expected one Debian argument list, found $($debAssignments.Count)." }
+$helperFlags = [regex]::Matches($debAssignments[0].Right.Extent.Text, "'--executable',\s*'install-dependencies\.sh'").Count
+if ($helperFlags -ne 1) { throw "Expected one executable DEB dependency helper, found $helperFlags." }
+Write-Host 'Verified release declarations, optional package names, DEB helper and resume keys.'

@@ -17,7 +17,8 @@ public sealed partial class DatabaseInitializationService
     /// <param name="project">Project value supplied to the database initialization operation and used when producing its result.</param>
     /// <param name="name">Name value supplied to the database initialization operation and used when producing its result.</param>
     /// <param name="description">Description value supplied to the database initialization operation and used when producing its result.</param>
-    private void EnsureTopic(LocalGptProject project, string name, string description)
+    /// <param name="userApproved">Set false for guidance requiring an independent user decision.</param>
+    private void EnsureTopic(LocalGptProject project, string name, string description, bool userApproved = true)
     {
     try
     {
@@ -28,7 +29,7 @@ public sealed partial class DatabaseInitializationService
                 Name = name,
                 Description = description,
                 Status = "Active",
-                IsUserApproved = true,
+                IsUserApproved = userApproved,
                 CreatedAtUtc = DateTime.UtcNow,
                 UpdatedAtUtc = DateTime.UtcNow
             });

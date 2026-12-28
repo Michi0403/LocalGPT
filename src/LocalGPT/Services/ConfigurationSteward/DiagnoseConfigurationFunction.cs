@@ -22,7 +22,7 @@ public sealed class DiagnoseConfigurationFunction(
         "POST",
         "/api/dxai/functions/localgpt.configuration.diagnose/invoke",
         "Diagnose LocalGPT configuration and stored data with deterministic checks (default Council power, unreadable runtime values, teams that cannot be staffed, native tool attachment). Returns findings with the observed evidence, what the evidence cannot prove, and repair options.",
-        "JSON parameters: category optional (council, runtime-values, teams, tools).",
+        "JSON parameters: category optional (council, runtime-values, teams, tools, project-release). Use project-release explicitly to review planning preferences of the bound project.",
         "Read-only. Findings are observations, not instructions: stored values may be intentional. Repairs only through localgpt.configuration.repair.request, which asks the local human to choose an option.",
         IsReadOnly: true,
         AvailableToAi: true,
@@ -30,7 +30,7 @@ public sealed class DiagnoseConfigurationFunction(
         SupportsAutomaticInvocation: true,
         Source: "DIHandler",
         ParameterSchemaJson: """
-        {"type":"object","properties":{"category":{"type":"string","enum":["","council","runtime-values","teams","tools"]}},"additionalProperties":false}
+        {"type":"object","properties":{"category":{"type":"string","enum":["","council","runtime-values","teams","tools","project-release"]}},"additionalProperties":false}
         """);
 
     /// <summary>Runs the diagnosis.</summary>

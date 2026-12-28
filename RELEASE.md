@@ -4,6 +4,30 @@
 
 Prepare per-user installation and guided Linux setup on SteamOS. See the [native Linux Flatpak recipe](build/flatpak/README.md) for the opt-in packaging checks.
 
+### Linux x64 build and Mac handoff
+
+Run on the Deck from the same reviewed main commit as the Mac, after the local development build. Keep the existing Mac signing and notarization workflow on macOS. Use an empty release root for a new revision.
+
+```powershell
+pwsh -NoProfile -File ./Build-Release.ps1 -Runtime linux-x64 -IncludeFlatpak -RequireOptionalNativePackages -ReleaseOutputRoot ./artifacts/release
+```
+
+The strict build requires the application ZIP, setup ZIP, tar.gz, DEB, RPM, AppImage and Flatpak. Check `sha256sum --check SHA256SUMS.txt` inside `artifacts/release/9.2.0`. Record the commit, runtime and version alongside the checksums. Compare the release tag with that commit and review the existing GitHub asset names and digests before proposing missing Linux files. Preserve Mac signatures and shared files. Reconcile checksums with the release owner. A build does not authorize an upload or replacement.
+
+From this repository, check either product's strict version folder before handoff. Select the corresponding repository and tag explicitly. Substitute the actual directory, repository and reviewed tag. Do the remote step only for a project that has opted in and after user approval.
+
+```powershell
+$bundle = './artifacts/release/9.2.0'
+./build/Compare-LinuxRelease.ps1 -Product LocalGPT -VersionDirectory $bundle
+
+# Optional read-only comparison after the Mac release exists
+$inventory = gh release view TAG -R OWNER/REPO --json tagName,isDraft,isImmutable,assets
+if ($LASTEXITCODE -ne 0) { throw 'Cannot read the selected release.' }
+./build/Compare-LinuxRelease.ps1 -Product LocalGPT -VersionDirectory $bundle -ExpectedTag TAG -GitHubReleaseJson ($inventory -join [Environment]::NewLine)
+```
+
+For PublisherStudio use `-Product PublisherStudio` and its version folder. The check verifies the entire local manifest, then reports Linux assets only. Missing files need review. A conflict, missing digest or missing file on an immutable release blocks the comparison. Verify the tag commit separately. Do not send signed or shared assets twice.
+
 ## LocalGPT 9.1.9 · Bashful Beluga
 
 [Published release](https://github.com/Michi0403/LocalGPT/releases/tag/v9.1.9) · [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.1.9.md)

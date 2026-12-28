@@ -15,6 +15,9 @@ public sealed class ConfigurationRepairChange
     /// <summary>Change kind for replacing exact provider-qualified role bindings in a user-owned Council team.</summary>
     public const string CouncilTeamRolesKind = "CouncilTeamRoles";
 
+    /// <summary>Two planning preferences of one bound project, never permission to run a command.</summary>
+    public const string ProjectReleaseKind = "ProjectReleasePreferences";
+
     /// <summary>Gets or sets the change kind (<see cref="SystemVariableKind"/>, <see cref="RuntimeCollectionAddKind"/> or <see cref="CouncilTeamRolesKind"/>).</summary>
     /// <value>Change kind.</value>
     public string TargetKind { get; set; } = SystemVariableKind;

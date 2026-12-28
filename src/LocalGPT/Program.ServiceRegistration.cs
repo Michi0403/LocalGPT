@@ -423,6 +423,7 @@ namespace LocalGPT
                 builder.Services.AddScoped<IConfigurationHealthCheck, LocalGPT.Services.ConfigurationSteward.RuntimeValueIntegrityHealthCheck>();
                 builder.Services.AddScoped<IConfigurationHealthCheck, LocalGPT.Services.ConfigurationSteward.CouncilTeamStaffingHealthCheck>();
                 builder.Services.AddScoped<IConfigurationHealthCheck, LocalGPT.Services.ConfigurationSteward.NativeToolModeHealthCheck>();
+                builder.Services.AddScoped<IConfigurationHealthCheck, LocalGPT.Services.ConfigurationSteward.ProjectReleasePreferenceCheck>();
                 builder.Services.AddScoped<IConfigurationRepairApplier, LocalGPT.Services.ConfigurationSteward.ConfigurationRepairApplier>();
                 builder.Services.AddScoped<IConfigurationStewardService, LocalGPT.Services.ConfigurationSteward.ConfigurationStewardService>();
                 builder.Services.AddScoped<ICouncilRoleAssignmentService, CouncilRoleAssignmentService>();

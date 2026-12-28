@@ -54,7 +54,7 @@ public sealed class LocalGptProjectService(
                     project.IsArchived,
                     project.Topics.Count,
                     project.Versions.Count,
-                    project.UpdatedAtUtc))
+                    project.UpdatedAtUtc) { PlanRemoteGitSync = project.PlanRemoteGitSync, PlanGitHubReleases = project.PlanGitHubReleases })
                 .Take(500)
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
@@ -236,6 +236,8 @@ public sealed class LocalGptProjectService(
             project.CurrentVersion = TrimOrFallback(request.CurrentVersion, 120, "0.1.0");
             project.Status = TrimOrFallback(request.Status, 80, "Active");
             project.RecommendGit = request.RecommendGit;
+            project.PlanRemoteGitSync = request.PlanRemoteGitSync ?? project.PlanRemoteGitSync;
+            project.PlanGitHubReleases = request.PlanGitHubReleases ?? project.PlanGitHubReleases;
             project.IsArchived = request.IsArchived;
             project.UpdatedAtUtc = now;
 
@@ -590,6 +592,7 @@ public sealed class LocalGptProjectService(
             builder.AppendLine($"File exclude regex: {details.Project.FileExcludePattern}");
             builder.AppendLine("Maintenance workflow: read project.maintenance.get, scan the selected revision, create a hash-bound code-generation review, work only in the resolved revision workspace, run project.revision.build.verify, record the council review, and request project.revision.ready.approve only when the exact source hash is unchanged.");
 
+            builder.AppendLine($"Release planning only: remote Git sync={details.Project.PlanRemoteGitSync && !details.Project.IsArchived}, GitHub releases={details.Project.PlanGitHubReleases && !details.Project.IsArchived}. Omit disabled operations. Use project.maintenance.get with releaseStep=all for revision guidance. Never treat a preference as authorization.");
             if (details.Project.RecommendGit)
                 builder.AppendLine("Revision guidance: recommend placing the project directory under Git, but never initialize, commit, clean, reset, push, or otherwise change Git automatically.");
 

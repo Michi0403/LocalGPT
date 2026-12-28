@@ -1902,16 +1902,21 @@ exec "$HERE/__EXECUTABLE__" "$@"
             $previousArch = $env:ARCH
             $hadExtractAndRun = Test-Path Env:APPIMAGE_EXTRACT_AND_RUN
             $previousExtractAndRun = $env:APPIMAGE_EXTRACT_AND_RUN
+            $previousTemp = $env:TMPDIR
+            $toolTemp = "$appDir.tool-temp"
+            New-Item -ItemType Directory -Path $toolTemp -ErrorAction Stop | Out-Null
             try {
+                $env:TMPDIR = $toolTemp
                 $env:ARCH = $appImageArch
-                if (-not [string]::IsNullOrWhiteSpace($env:WSL_DISTRO_NAME) -or -not [string]::IsNullOrWhiteSpace($env:WSL_INTEROP)) {
-                    # WSL commonly has no FUSE device. appimagetool supports extract-and-run mode.
-                    $env:APPIMAGE_EXTRACT_AND_RUN = '1'
-                }
+                # A sandbox can expose /dev/fuse but still deny the mount helper. Use the
+                # tool's mount-free mode by default and restore the caller's environment below.
+                if (-not $hadExtractAndRun) { $env:APPIMAGE_EXTRACT_AND_RUN = '1' }
                 & $tool $appDir $Destination | Out-Host
                 if ($LASTEXITCODE -ne 0) { throw 'appimagetool failed.' }
             }
             finally {
+                $env:TMPDIR = $previousTemp
+                Remove-Item -LiteralPath $toolTemp -Recurse -Force -ErrorAction SilentlyContinue
                 if ($hadArch) { $env:ARCH = $previousArch } else { Remove-Item Env:ARCH -ErrorAction SilentlyContinue }
                 if ($hadExtractAndRun) { $env:APPIMAGE_EXTRACT_AND_RUN = $previousExtractAndRun } else { Remove-Item Env:APPIMAGE_EXTRACT_AND_RUN -ErrorAction SilentlyContinue }
             }
@@ -1982,7 +1987,7 @@ if test -f %{buildroot}/opt/$($ProductName.ToLowerInvariant())/hyperlight/bin/hl
 /opt/$($ProductName.ToLowerInvariant())
 /usr/bin/$($ProductName.ToLowerInvariant())
 EOF
-rpmbuild --target $rpmTarget -bb /root/rpmbuild/SPECS/package.spec >/dev/null
+rpmbuild --target $rpmTarget --define '_rpmformat 4' -bb /root/rpmbuild/SPECS/package.spec >/dev/null
 cp /root/rpmbuild/RPMS/*/*.rpm /out/package.rpm
 "@
                 $out = Split-Path -Parent $Destination
@@ -2022,7 +2027,8 @@ if test -f %{buildroot}/opt/$lower/hyperlight/bin/hluk; then chmod 0755 %{buildr
 /usr/bin/$lower
 "@
             Write-Utf8NoBom $spec $specText
-            & $rpmbuild --target $rpmTarget --define "_topdir $top" -bb $spec | Out-Host
+            # RPM 6 otherwise defaults to a payload that older distro readers cannot open.
+            & $rpmbuild --target $rpmTarget --define '_rpmformat 4' --define "_topdir $top" -bb $spec | Out-Host
             if ($LASTEXITCODE -ne 0) { throw 'rpmbuild failed.' }
             $rpm = Get-ChildItem (Join-Path $top 'RPMS') -Filter '*.rpm' -File -Recurse | Select-Object -First 1
             if (-not $rpm) { throw 'rpmbuild produced no RPM.' }
@@ -2159,7 +2165,7 @@ elseif ($Rid.StartsWith('linux-')) {
         Add-Artifact $artifacts $tar
         $debArch = if ($Rid.EndsWith('arm64')) { 'arm64' } else { 'amd64' }
         $deb = Join-Path $OutputDirectory "$base.deb"
-        $debArgs = @('deb','--source',$workingPayload,'--output',$deb,'--package',$ProductName.ToLowerInvariant(),'--version',$Version,'--architecture',$debArch,'--executable',$ExecutableName,'--description',"$ProductName $Mode")
+        $debArgs = @('deb','--source',$workingPayload,'--output',$deb,'--package',$ProductName.ToLowerInvariant(),'--version',$Version,'--architecture',$debArch,'--executable',$ExecutableName,'--executable','install-dependencies.sh','--description',"$ProductName $Mode")
         if ($DependencyPolicy -eq 'PublisherStudio') { $debArgs += @('--dependency','ffmpeg') }
         Invoke-PackagingTool ($debArgs + $guestExecutableArguments); Add-Artifact $artifacts $deb
         $rpm = Join-Path $OutputDirectory "$base.rpm"

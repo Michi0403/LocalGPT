@@ -1955,6 +1955,12 @@ namespace LocalGPT.Migrations
                     b.Property<bool>("RecommendGit")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("PlanGitHubReleases")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("PlanRemoteGitSync")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("RootPath")
                         .IsRequired()
                         .HasMaxLength(2048)

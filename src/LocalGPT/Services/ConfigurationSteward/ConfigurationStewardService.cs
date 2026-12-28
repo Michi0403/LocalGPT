@@ -51,8 +51,9 @@ public sealed class ConfigurationStewardService(
         {
             var policy = ReadPolicy();
             var findings = new List<ConfigurationFinding>();
-            foreach (var check in checks.Where(item => string.IsNullOrWhiteSpace(category) ||
-                string.Equals(item.Category, category.Trim(), StringComparison.OrdinalIgnoreCase)))
+            foreach (var check in checks.Where(item => string.IsNullOrWhiteSpace(category)
+                ? item.Category != ProjectReleasePreferenceCheck.Scope
+                : string.Equals(item.Category, category.Trim(), StringComparison.OrdinalIgnoreCase)))
             {
                 try
                 {
@@ -103,7 +104,9 @@ public sealed class ConfigurationStewardService(
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(findingKey);
             // The finding is recomputed from live data; nothing the caller (or a model) claims about values is used.
-            var finding = (await DiagnoseAsync(null, cancellationToken).ConfigureAwait(false))
+            var category = findingKey.Trim().StartsWith(ProjectReleasePreferenceCheck.Scope + ":", StringComparison.OrdinalIgnoreCase)
+                ? ProjectReleasePreferenceCheck.Scope : null;
+            var finding = (await DiagnoseAsync(category, cancellationToken).ConfigureAwait(false))
                 .FirstOrDefault(item => string.Equals(item.Key, findingKey.Trim(), StringComparison.OrdinalIgnoreCase));
             if (finding is null)
                 return new ConfigurationRepairOutcome { FindingKey = findingKey, Status = ConfigurationRepairOutcome.FindingNotPresent, Message = "The current data no longer shows this finding; nothing to repair." };

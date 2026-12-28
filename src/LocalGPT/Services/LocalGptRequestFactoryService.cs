@@ -25,7 +25,9 @@ public sealed class LocalGptRequestFactoryService(ILocalGptRuntimePolicyDataServ
         FileExcludePattern = runtimePolicy.GetPattern("runtime.project.sensitive-path").ToString(),
         CurrentVersion = "0.1.0",
         Status = "Active",
-        RecommendGit = true
+        RecommendGit = true,
+        PlanRemoteGitSync = false,
+        PlanGitHubReleases = false
     }, nameof(CreateProjectRequest));
     }
     catch (Exception __serviceMethodException)

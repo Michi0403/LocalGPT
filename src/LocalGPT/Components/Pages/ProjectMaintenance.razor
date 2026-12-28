@@ -82,6 +82,35 @@
             }
         </article>
 
+        @if (selectedProject is not null && selectedProject.Project.Id == selectedProjectId &&
+            (!selectedRevisionId.HasValue || selectedProject.Revisions.Any(item => item.Id == selectedRevisionId)))
+        {
+            var plan = Maintenance.GetReleasePlan(selectedProject, selectedRevisionId);
+            <article class="maintenance-card release-plan" data-companion="project-release-review">
+                <h2>@T("ProjectRelease.Title", "Git and release checklist")</h2>
+                <p><strong>@selectedProject.Project.Name · @plan.Version</strong> @plan.Branch @plan.Revision</p>
+                <div class="action-row">
+                    @if (plan.PlanRemoteGitSync) { <span>@T("ProjectRelease.Sync", "Plan remote Git sync")</span> }
+                    @if (plan.PlanGitHubReleases) { <span>@T("ProjectRelease.Publish", "Plan GitHub releases")</span> }
+                    @if (!plan.PlanRemoteGitSync && !plan.PlanGitHubReleases) { <span>@T("ProjectRelease.Local", "Local only")</span> }
+                    <a href="@($"/projects?project={plan.ProjectId:D}")">@T("ProjectRelease.Editor", "Change in Projects")</a>
+                </div>
+                @if (!plan.HasReviewedBuild)
+                {
+                    <p class="hint">@T("ProjectRelease.Review", "Review the current revision’s build, test and Council evidence before release.")</p>
+                }
+                <p>@T("ProjectRelease.ReadOnly", "Review in order. Commands are examples. Nothing runs here.")</p>
+                @foreach (var step in plan.Steps)
+                {
+                    <details @key="(plan.ProjectId, plan.RevisionId, step.Key)">
+                        <summary>@T("ProjectRelease.Step." + step.Key, step.Instruction)</summary>
+                        <code>@step.Example</code>
+                        @if (step.Key == "github") { <a href="/install">@T("ProjectRelease.Install", "GitHub CLI setup")</a> }
+                    </details>
+                }
+            </article>
+        }
+
         <article class="maintenance-card wide">
             <h2>@T("ProjectMaintenance.LearningChecklist", "Learning checklist per file")</h2>
             <p>@T("ProjectMaintenance.LearningChecklistHelp", "Each tracked source file has a durable, revision-specific learning task. Hash coverage is not semantic review. Open, blocked and review-required files remain visible until their source evidence is processed.")</p>
@@ -597,17 +626,26 @@
         }
     }
 
+    /// <summary>Initial selection from the paired project view. Only projects in the live list are eligible.</summary>
+    [SupplyParameterFromQuery(Name = "project")]
+    public string? InitialProject { get; set; }
+
     /// <summary>
     /// Handles the initialized async lifecycle or event notification for <see cref="ProjectMaintenance"/>, updating the state required by the surrounding workflow.
     /// </summary>
     /// <returns>A task that completes when the operation has finished.</returns>
-    protected override Task OnInitializedAsync()
+    protected override async Task OnInitializedAsync()
     {
         try
         {
         workspaceEdit = RequestFactory.CreateWorkspaceRootRequest();
         compilerEdit = RequestFactory.CreateCompilerInstallationRequest();
-        return LoadAsync();
+        await LoadAsync().ConfigureAwait(false);
+        if (Guid.TryParse(InitialProject, out var initialId) && projectSummaries.Any(item => item.Id == initialId))
+        {
+            selectedProjectId = initialId;
+            await SelectProjectAsync().ConfigureAwait(false);
+        }
     
         }
         catch (Exception __componentMethodException)

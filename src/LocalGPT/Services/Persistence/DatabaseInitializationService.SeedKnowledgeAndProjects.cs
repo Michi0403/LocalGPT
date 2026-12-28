@@ -122,6 +122,7 @@ public sealed partial class DatabaseInitializationService
             var coreRequirementIds = core.Requirements.Select(item => item.Id).ToHashSet();
             var coreArtifactIds = core.Artifacts.Select(item => item.Id).ToHashSet();
 
+            EnsureTopic(core, "Project release review", "Keep planning local unless the project opts into Git sync or GitHub releases. Ask the bound Configuration Steward to review project-release choices. Read project.maintenance.get with releaseStep=all. Assign one commit, runtime or checksum comparison per small model. Use compatible, authorized 1-Wire builders. Have a curator verify all evidence and ask the owner before any remote change.", userApproved: false);
             EnsureTopic(core, "Repository architecture and self-development",
                 "Maintains the LocalGPT repository structure, source/document/debug inventories, changelogs, architecture decisions, DXFunctions, controller/service directories and user-reviewed evolution.");
             EnsureTopic(core, "Council knowledge, regex and diagnostics",

@@ -99,6 +99,12 @@ public sealed class LocalGptProject
     /// <value>The recommend git value exposed by <see cref="LocalGptProject"/>.</value>
     public bool RecommendGit { get; set; } = true;
 
+    /// <summary>Include remote Git synchronization in review plans. This never approves a Git operation.</summary>
+    public bool PlanRemoteGitSync { get; set; }
+
+    /// <summary>Include GitHub release maintenance in review plans. Publication always requires separate approval.</summary>
+    public bool PlanGitHubReleases { get; set; }
+
     /// <summary>
     /// Gets or sets a value indicating whether archived applies to the LocalGPT project state.
     /// </summary>
@@ -422,6 +428,12 @@ public sealed record LocalGptProjectSummary(
     /// <value>The display name value exposed by <see cref="LocalGptProjectSummary"/>.</value>
     public string DisplayName => $"{Name} ({CurrentVersion})";
 
+    /// <summary>Whether this project has remote Git planning enabled.</summary>
+    public bool PlanRemoteGitSync { get; init; }
+
+    /// <summary>Whether this project has GitHub release planning enabled.</summary>
+    public bool PlanGitHubReleases { get; init; }
+
     /// <summary>Gets whether the summarized project is a first-class LocalGPT game-authoring project.</summary>
     /// <value><see langword="true"/> when the persisted project type is <c>Game</c>.</value>
     public bool IsGameProject => string.Equals(ProjectType, "Game", StringComparison.OrdinalIgnoreCase);
@@ -569,6 +581,12 @@ public sealed class SaveLocalGptProjectRequest
     /// </summary>
     /// <value>The recommend git value exposed by <see cref="SaveLocalGptProjectRequest"/>.</value>
     public bool RecommendGit { get; set; } = true;
+
+    /// <summary>Include remote Git synchronization in review plans. This never approves a Git operation. Omission preserves a saved preference.</summary>
+    public bool? PlanRemoteGitSync { get; set; }
+
+    /// <summary>Include GitHub release maintenance in review plans. Publication always requires separate approval. Omission preserves a saved preference.</summary>
+    public bool? PlanGitHubReleases { get; set; }
 
     /// <summary>
     /// Gets or sets a value indicating whether archived applies to the save LocalGPT project state.

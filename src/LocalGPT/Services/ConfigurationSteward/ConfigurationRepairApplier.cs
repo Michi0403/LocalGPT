@@ -35,6 +35,30 @@ public sealed class ConfigurationRepairApplier(
             await using var transactionDisposal = transaction.ConfigureAwait(false);
             foreach (var change in option.Changes)
             {
+                if (change.TargetKind == ConfigurationRepairChange.ProjectReleaseKind)
+                {
+                    if (option.Changes.Count != 1 || !Guid.TryParseExact(change.TargetKey, "D", out var id) ||
+                        finding.Key != $"{ProjectReleasePreferenceCheck.Scope}:{id:D}" || change.NewValue != option.Key)
+                        throw new InvalidDataException("A release preference requires one approved project option.");
+                    var project = await db.LocalGptProjects.SingleOrDefaultAsync(p => p.Id == id, cancellationToken).ConfigureAwait(false);
+                    if (project is null || project.IsArchived ||
+                        change.ExpectedCurrentValue != $"{project.UpdatedAtUtc.Ticks}:{project.PlanRemoteGitSync}:{project.PlanGitHubReleases}")
+                    {
+                        await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                        outcome.Status = ConfigurationRepairOutcome.StateChanged;
+                        outcome.Message = "Project changed or was archived. Review the current preferences again.";
+                        return outcome;
+                    }
+                    (project.PlanRemoteGitSync, project.PlanGitHubReleases) = change.NewValue switch
+                    {
+                        "local" => (false, false), "sync" => (true, false),
+                        "releases" => (false, true), "both" => (true, true),
+                        _ => throw new InvalidDataException("Unknown project release preference.")
+                    };
+                    project.UpdatedAtUtc = DateTime.UtcNow;
+                    outcome.AppliedChanges.Add($"Project {id:D} release planning = {option.Key}");
+                    continue;
+                }
                 if (change.TargetKind == ConfigurationRepairChange.CouncilTeamRolesKind)
                 {
                     var team = await db.CouncilTeamConfigurations.SingleOrDefaultAsync(item =>

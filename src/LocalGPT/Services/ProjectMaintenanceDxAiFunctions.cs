@@ -26,10 +26,10 @@ public sealed class GetProjectMaintenanceFunction(IDxAiFunctionJsonService json,
     public DxaichatFunctionInfo Descriptor { get; } = new(
         "project.maintenance.get", "POST", "/api/dxai/functions/project.maintenance.get/invoke",
         "Read one project's solution path, workspace resolution, tracked file paths and regex metadata, compiler installations, revisions, and build verification state before maintaining source.",
-        "JSON parameters: projectId required outside a bound Council; omit it to use the current Council project. revisionId optional. Use summaryOnly=true for compact identity, counts and observed SDK status; automatic calls for unmaterialized projects default to this summary. Use summaryOnly=false for full details.",
+        "JSON parameters: projectId required outside a bound Council; omit it to use the current Council project. revisionId optional. Use summaryOnly=true for compact identity, counts and observed SDK status; automatic calls for unmaterialized projects default to this summary. Use summaryOnly=false for full details. Use releaseStep=all or one of git, sync, build, verify, github, handoff for a compact review checklist. No commands run. Disabled steps are withheld.",
         "Read-only metadata. Absolute paths are returned only for the user-selected local project and remain reference data, not permission to read or write files.",
         IsReadOnly: true, AvailableToAi: true, SupportsDirectInvocation: true, SupportsAutomaticInvocation: true, Source: "DIHandler",
-        ParameterSchemaJson: """{"type":"object","properties":{"projectId":{"type":"string","format":"uuid"},"revisionId":{"type":["string","null"],"format":"uuid"},"summaryOnly":{"type":"boolean"}},"additionalProperties":false}""");
+        ParameterSchemaJson: """{"type":"object","properties":{"projectId":{"type":"string","format":"uuid"},"revisionId":{"type":["string","null"],"format":"uuid"},"summaryOnly":{"type":"boolean"},"releaseStep":{"type":"string","enum":["all","git","sync","build","verify","github","handoff"]}},"additionalProperties":false}""");
 
     /// <summary>
     /// Performs invoke for <see cref="GetProjectMaintenanceFunction"/>, keeping the operation consistent with the state and invariants of the surrounding get project maintenance function workflow.
@@ -49,8 +49,22 @@ public sealed class GetProjectMaintenanceFunction(IDxAiFunctionJsonService json,
             if ((parameters.ProjectId ?? identity?.ProjectId) is not Guid projectId || projectId == Guid.Empty)
                 return json.InvalidParameters("Supply an existing projectId or use a Council with a bound project.");
             var revisionId = parameters.RevisionId ?? (identity?.ProjectId == projectId ? identity?.ProjectRevisionId : null);
+            if (parameters.ReleaseStep is not null && identity?.ProjectId is Guid boundProject && (boundProject != projectId ||
+                (identity.ProjectRevisionId is Guid boundRevision && revisionId != boundRevision)))
+                return json.InvalidParameters("Use the bound project and revision.");
             var details = await projects.GetProjectAsync(projectId, cancellationToken).ConfigureAwait(false);
             if (details is null) return new DxAiFunctionInvocationResult { Status = "NotFound", Error = "The project was not found." };
+            if (parameters.ReleaseStep is { } selector)
+            {
+                revisionId ??= details.Revisions.FirstOrDefault(r => r.IsCurrent)?.Id;
+                if (revisionId.HasValue && !details.Revisions.Any(r => r.ProjectId == projectId && r.Id == revisionId))
+                    return json.InvalidParameters("The requested revision is outside the selected project.");
+                var plan = maintenance.GetReleasePlan(details, revisionId);
+                if (selector == "all") return json.Success(plan);
+                var step = plan.Steps.FirstOrDefault(s => s.Key == selector);
+                if (step is null) return json.InvalidParameters("Unknown or disabled release step. Check the saved project preferences.");
+                return json.Success(plan with { Steps = [step] });
+            }
             var workspace = await maintenance.ResolveWorkspaceAsync(projectId, cancellationToken).ConfigureAwait(false);
             var compilers = await maintenance.GetCompilerInstallationsAsync(cancellationToken).ConfigureAwait(false);
             var files = await maintenance.GetTrackedFilesAsync(projectId, revisionId, cancellationToken).ConfigureAwait(false);
@@ -62,7 +76,7 @@ public sealed class GetProjectMaintenanceFunction(IDxAiFunctionJsonService json,
                 return json.Success(new
                 {
                     SummaryOnly = true, HasMaterializedSource = !unmaterialized,
-                    Project = new { details.Project.Id, details.Project.Name, details.Project.ProjectType, details.Project.CurrentVersion, details.Project.RootPath, details.Project.SolutionPath },
+                    Project = new { details.Project.Id, details.Project.Name, details.Project.ProjectType, details.Project.CurrentVersion, details.Project.PlanRemoteGitSync, details.Project.PlanGitHubReleases, details.Project.RootPath, details.Project.SolutionPath },
                     Workspace = workspace,
                     Revisions = details.Revisions.Where(item => revisionId == null || item.Id == revisionId)
                         .Select(item => new { item.Id, item.RevisionName, item.IsCurrent, item.CompileVerified, item.CouncilVerified, item.SourceRootPath, item.SolutionPath }),
@@ -79,7 +93,7 @@ public sealed class GetProjectMaintenanceFunction(IDxAiFunctionJsonService json,
             logger.LogDebug("DXAIFunction returned project maintenance metadata for project {ProjectId} with {FileCount} tracked file(s).", projectId, files.Count);
             return json.Success(new
             {
-            Project = new { details.Project.Id, details.Project.Name, details.Project.ProjectType, details.Project.CurrentVersion, details.Project.RootPath, details.Project.SolutionPath, details.Project.SolutionSearchPattern, details.Project.FileIncludePattern, details.Project.FileExcludePattern },
+            Project = new { details.Project.Id, details.Project.Name, details.Project.ProjectType, details.Project.CurrentVersion, details.Project.PlanRemoteGitSync, details.Project.PlanGitHubReleases, details.Project.RootPath, details.Project.SolutionPath, details.Project.SolutionSearchPattern, details.Project.FileIncludePattern, details.Project.FileExcludePattern },
             Workspace = workspace,
             WorkspaceRoots = workspaceRoots.Select(item => new { item.Id, item.Name, item.RootPath, item.ScopeKind, item.ProjectTypePattern, item.SolutionPattern, item.EnvironmentKind, item.EnvironmentRootPath, item.PreferredCompilerInstallationId, item.BuildArguments, item.EnvironmentVariablesJson, item.DefaultSubdirectoriesJson, item.AccessPolicyJson, item.ExpectedStructureRegex, item.LastPermissionStatus, item.LastPermissionSummary, item.LastPermissionReadAccess, item.LastPermissionWriteAccess, item.LastPermissionCheckedAtUtc, item.IsDefault, item.IsEnabled }),
             Compilers = compilers.Where(item => item.IsEnabled).Select(item => new { item.Id, item.Name, item.Language, item.ToolchainKind, item.DetectedPlatform, item.ExecutablePath, item.CompilerHomePath, item.Version, item.Architecture, item.DiscoverySource, item.KnowledgeProfileKey, item.KnowledgeEntryId, item.VersionKnowledgeEntryId, item.EnvironmentVariables, item.LastValidationSucceeded, item.IsDefaultForLanguage }),
@@ -90,6 +104,7 @@ public sealed class GetProjectMaintenanceFunction(IDxAiFunctionJsonService json,
                 BuildVerifications = details.BuildVerifications.Select(item => new { item.Id, item.RevisionId, item.CompilerInstallationId, item.StartedAtUtc, item.CompletedAtUtc, item.BuildSucceeded, item.TestsExecuted, item.TestsSucceeded, item.SourceChangedDuringVerification, item.CouncilReviewSucceeded, item.UserApprovedReadyForTest, item.OutputLogPath, item.EvidenceManifestPath, item.OutputHash, item.SourceSnapshotHash, item.SnapshotArchivePath, item.Summary })
             });
         }
+        catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
             logger.LogError(ex, "Could not load project maintenance metadata; project paths were omitted from logs.");

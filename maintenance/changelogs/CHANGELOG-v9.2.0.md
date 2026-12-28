@@ -2,6 +2,9 @@
 
 **In development.**
 
+- Added separate project choices for remote Git synchronization and GitHub release planning. Both default off. The revision checklist, Tacogent and the Configuration Steward share guidance for approved work on compatible machines. Project choices do not execute commands.
+- Preserve executable permissions for the Debian dependency check and use RPM v4 for older readers. Added a local Linux checksum and GitHub release comparison script for both apps.
+- Documented strict Linux package builds, the Mac handoff and AppImage generation on Linux builders without FUSE.
 - Distinguished sound effects from spoken text. Added an explicit local Linux reader and host labels to the calendar model picker.
 - Added Y mode switching, Menu context actions, Linux D-pad axes, keyboard navigation and configurable stick shortcuts. Hold RT and move in cursor mode to scratch for help.
 - Companion accepts F9, desktop arrow keys and raw Linux D-pad directions for focus. Unmapped buttons cannot activate requests.

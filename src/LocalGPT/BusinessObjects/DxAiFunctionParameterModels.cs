@@ -394,6 +394,8 @@ public sealed class ProjectMaintenanceGetParameters
     public Guid? RevisionId { get; set; }
     /// <summary>Requests compact project identity, counts and toolchain status instead of full maintenance details; omitted allows the automatic greenfield summary.</summary>
     public bool? SummaryOnly { get; set; }
+    /// <summary>Optional release task selector. A supplied value returns only the plan and the requested task.</summary>
+    public string? ReleaseStep { get; set; }
 }
 
 /// <summary>

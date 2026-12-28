@@ -7,6 +7,12 @@ namespace LocalGPT.Interfaces;
 /// </summary>
 public interface IProjectMaintenanceService
 {
+    /// <summary>Builds a review checklist from saved data without reading a repository or contacting a remote.</summary>
+    /// <param name="details">Snapshot of the selected project and its verification history.</param>
+    /// <param name="revisionId">Selected project revision, or null when no revision is selected.</param>
+    /// <returns>Applicable steps and saved evidence status. Neither grants execution permission.</returns>
+    ProjectReleasePlan GetReleasePlan(LocalGptProjectDetails details, Guid? revisionId);
+
     /// <summary>
     /// Retrieves workspace roots as part of the project maintenance service workflow, applying the service's runtime policy, state management, and diagnostics as required.
     /// </summary>

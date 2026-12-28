@@ -3,6 +3,7 @@
 @attribute [LocalGptUiLayoutSurface("page", "Projects", "/projects", CanHide = false)]
 @attribute [LocalGptUiLayoutSurface("editor", "Projects · editor", "/projects")]
 @inject ILocalGptProjectService ProjectService
+@inject LocalGPT.Services.Localization.ILocalGptLocalizationService ReleaseText
 @inject IProjectArchitectureService ProjectArchitecture
 @inject IGameProjectService GameProjects
 @inject LocalGPT.Interfaces.GameEngine.IGameRulesetStoreService GameRulesets
@@ -136,7 +137,23 @@
                 </label>
             </div>
 
-            <p class="hint">Git is only a recommendation. LocalGPT does not implement a Git helper here and never initializes, commits, resets, cleans, or pushes automatically.</p>
+            <div class="check-row" data-companion="project-release-preferences">
+                <label>
+                    <DxCheckBox @bind-Checked="ProjectEdit.PlanRemoteGitSync" />
+                    @ReleaseText.Get("ProjectRelease.Sync", fallback: "Plan remote Git sync")
+                </label>
+                <label>
+                    <DxCheckBox @bind-Checked="ProjectEdit.PlanGitHubReleases" />
+                    @ReleaseText.Get("ProjectRelease.Publish", fallback: "Plan GitHub releases")
+                </label>
+            </div>
+            <p class="hint" data-companion="project-release-preferences">
+                @ReleaseText.Get("ProjectRelease.Preferences", fallback: "Local only when both are off. Save Project applies the plan to every revision. Each remote action needs separate approval.")
+                @if (SelectedProject is not null && !SelectedProject.Project.IsArchived)
+                {
+                    <a href="@($"/project-maintenance?project={SelectedProject.Project.Id:D}")">@ReleaseText.Get("ProjectRelease.Title", fallback: "Git and release checklist")</a>
+                }
+            </p>
 
             <DxButton Text="Save Project"
                       RenderStyle="ButtonRenderStyle.Primary"
@@ -778,6 +795,10 @@
     /// </summary>
     bool isBusy;
 
+    /// <summary>Initial selection from the paired project view. Only projects in the live list are eligible.</summary>
+    [SupplyParameterFromQuery(Name = "project")]
+    public string? InitialProject { get; set; }
+
     /// <summary>
     /// Handles the initialized async lifecycle or event notification for <see cref="Projects"/>, updating the state required by the surrounding workflow.
     /// </summary>
@@ -788,6 +809,8 @@
         {
         ResetRequestEditors();
         await LoadProjectsAsync().ConfigureAwait(false);
+        if (Guid.TryParse(InitialProject, out var initialId) && ProjectSummaries.Any(item => item.Id == initialId))
+            await SelectProjectAsync(initialId).ConfigureAwait(false);
     
         }
         catch (Exception __componentMethodException)
@@ -896,6 +919,8 @@
                 CurrentVersion = project.CurrentVersion,
                 Status = project.Status,
                 RecommendGit = project.RecommendGit,
+                PlanRemoteGitSync = project.PlanRemoteGitSync,
+                PlanGitHubReleases = project.PlanGitHubReleases,
                 IsArchived = project.IsArchived,
                 UserConfirmed = false
             };
@@ -1345,6 +1370,8 @@
             ProjectEdit.CurrentVersion = project.CurrentVersion;
             ProjectEdit.Status = project.Status;
             ProjectEdit.RecommendGit = project.RecommendGit;
+            ProjectEdit.PlanRemoteGitSync = project.PlanRemoteGitSync;
+            ProjectEdit.PlanGitHubReleases = project.PlanGitHubReleases;
             ProjectEdit.IsArchived = project.IsArchived;
         }
     

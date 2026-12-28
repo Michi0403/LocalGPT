@@ -27,6 +27,20 @@ The durable model separates:
 
 A filesystem path helps locate a checkout; it is not the identity of the project. Stable database identifiers survive moves and alternate workspaces.
 
+## Git and release planning
+
+In **Projects**, select the intended project. Leave both planning boxes clear for local work. **Recommend Git** is an independent hint about local history. Select **Plan remote Git sync** to review the upstream branch, **Plan GitHub releases** to compare assets, or both. Choose **Save Project**. The settings apply to all its revisions, including newly created ones. Older projects start with both off. Archived projects do not suggest remote work.
+
+Open **Project maintenance**, select the same project and revision, and expand **Git and release checklist** entries. Commands are examples for review. Replace TAG and PACKAGE with verified values. Use the GitHub CLI setup link for installation. Sign in interactively on the intended account. Never paste credentials into chat. Compare the branch, full Git commit and workspace state on every machine. A database revision label, a project snapshot hash and a Git commit serve different purposes.
+
+For a small model, ask Tacogent to check one filename, target and checksum. The read-only DX function `project.maintenance.get` accepts `releaseStep` with git, sync, build, verify, github, handoff or all. Disabled steps are withheld. Ask a project-bound Configuration Steward to diagnose the project-release category to review preferences. Choose the desired option in **Approvals & team**. A changed project requires a new decision. Refresh the project after an approved repair. Use Tacogent's paw on the settings and checklist to hear the guidance.
+
+### Building on more than one machine
+
+Refresh tracked files and regex knowledge against the agreed revision. Use the same reviewed source on each compatible builder. Confirm the OS, architecture, tool versions, available memory and explicit 1-Wire participation. An inference endpoint alone cannot build. For LocalGPT and PublisherStudio run the development script before the release script. Keep Apple signing on an eligible Mac. Follow the strict Linux command in RELEASE.md on the matching Linux builder.
+
+Validate every file against the local checksum list before comparing with the [existing GitHub release](https://cli.github.com/manual/gh_release_view). Give the curator the host, commit, version, architecture, package name and digest. Treat missing evidence or conflicting digests as unresolved. Keep existing files and signatures. Request approval for each missing file before any [upload](https://cli.github.com/manual/gh_release_upload). Reconcile the shared checksum list with the release owner. No planning preference initiates synchronization, publishing, remote work or training.
+
 ## Revisions and tracked files
 
 A revision records ancestry, status, structure metadata, and build evidence. A tracked file uses a normalized relative path and stable identity. Hashes provide evidence that the file being reviewed is the file that was assessed; they do not grant permission to overwrite it.
