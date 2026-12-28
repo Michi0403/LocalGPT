@@ -19,6 +19,7 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
         }
     };
     const menuId = 'localgpt-context-menu';
+    let controllerMenuOrigin;
     const editableSelector = 'input,textarea,select,[contenteditable="true"],[role="textbox"]';
     const copyableSelector = '[data-localgpt-copyable="true"],.demo-chat-content,.former-thought-content,pre,code';
 
@@ -700,7 +701,10 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
 
     function close() { try {
         const menu = document.getElementById(menuId);
+        const restore = menu?.contains(document.activeElement) && controllerMenuOrigin?.isConnected;
         if (menu) menu.hidden = true;
+        if (restore) controllerMenuOrigin.focus({ preventScroll: true });
+        controllerMenuOrigin = null;
      } catch (__javascriptError) { localGptDiagnostics.report('js/localgpt-context-menu.js:close@12', __javascriptError); throw __javascriptError; }}
 
 
@@ -842,6 +846,7 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
         const target = event.target instanceof Element ? event.target : null;
         if (shouldUseNativeContextMenu(target, event)) { close(); return; }
         event.preventDefault();
+        controllerMenuOrigin = event.localGptControllerContext ? document.activeElement : null;
         const menu = buildMenu(target);
         menu.hidden = false;
         if (event.localGptControllerContext) menu.querySelector('button,a')?.focus();
