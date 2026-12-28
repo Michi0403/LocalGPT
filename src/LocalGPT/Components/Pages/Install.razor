@@ -2043,7 +2043,7 @@
                     <div class="local-ai-model-grid">
                         @foreach (var model in LocalAiInstalledModels)
                         {
-                            <article class="toolchain-card">
+                            <article class="toolchain-card" @key="(model.InstallationId, model.InstalledAtUtc)">
                                 <header><div><h4>@model.ModelId</h4><small>@model.Adapter · @model.Revision</small></div></header>
                                 <small>@(model.Capabilities.Count == 0 ? "Model files for runtime extensions" : $"Capabilities: {LocalAiRuntime.FormatCapabilities(model.Capabilities)}")</small>
                                 @if (!string.IsNullOrWhiteSpace(model.SourceProvider))

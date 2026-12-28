@@ -79,6 +79,12 @@ Check **Install → Runtime storage** and `runtime/path-layout.json`. The defaul
 
 If your launcher cannot find a compatible Python, install [uv](https://docs.astral.sh/uv/getting-started/installation/) for your user and run `uv python install 3.12`. Under **Install → Toolchains**, discover Python and link the interpreter with its matching shared library. Create the managed environment there. Under **Local AI runtimes**, use **PyTorch for Linux CPU** on Linux x64 before installing media packages. The CPU profile replaces an existing GPU build in this environment. It uses the official CPU wheel index and checks a tensor operation. Only select ROCm after checking support for the exact device and driver. Keep your Ollama vision model for OCR separate from the Python image generation pipeline.
 
+### Speech on Linux x64
+
+In **Install → Local AI runtimes**, link Python and prepare the managed environment. Install the PyTorch build for your machine first. On Steam Deck, use **PyTorch for Linux CPU**. Choose **VITS speech synthesis for Linux x64** to install the tokenizer and a fallback eSpeak library. This profile retains the installed PyTorch version. Restart LocalGPT if the runtime requests it.
+
+Search for [kakao-enterprise/vits-ljs](https://huggingface.co/kakao-enterprise/vits-ljs) for English narration. Leave remote code off and choose **Install and verify**. The Linux probe loads the model offline and checks that the tokenizer can produce phonemes. Return to **Setup guide** to check local installation. Use **OpenAI Whisper** for transcription. The reviewed Linux CPU build of PyTorch 2.11 requires the matching Triton 3.6 package for Whisper. GPU environments keep their own compiler dependencies.
+
 ### Controller shortcuts
 
 Press and release a gamepad button. The first press connects the device. Wait for the controls to return to neutral. The strip shows the active commands and reflects button swaps. With a standard Xbox layout, A chooses, B backs out of the action menu, View switches between direct and cursor control, and Menu opens **Actions**. For other layouts follow the badges. Raw controllers show browser button indices.

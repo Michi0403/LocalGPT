@@ -5,6 +5,7 @@
 - **Partial** — Prepare per-user installation and guided Linux setup on SteamOS. Native acceptance is pending.
 
 - Shared the Linux user folder resolver between setup and the application. New profile directories are private.
+- Added a Linux x64 VITS speech profile, an offline pronunciation check for phoneme-based VITS models and the Whisper dependency for the reviewed PyTorch 2.11 CPU wheel. Installed model cards retain their accessible identity when a new model arrives.
 - In cursor mode the D-pad jumps between controls and the left stick points freely. A brief paw shows pointer presses and mapped controller buttons, with a still version for reduced motion.
 - Added contextual controller actions, directional focus, mapped button prompts, a touch and keyboard wheel and six localized label sets. The controller PowerShell guard checks the shell and routing contract.
 - Include installed local media models alongside provider coverage, list Linux package tools and check listener ownership before saving Ollama restart settings.

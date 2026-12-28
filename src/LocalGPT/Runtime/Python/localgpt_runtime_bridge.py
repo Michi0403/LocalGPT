@@ -394,6 +394,20 @@ def _get_or_load_pipeline(kind: str, model_path: str, trust_remote_code: bool, d
             trust_remote_code=bool(trust_remote_code),
             model_kwargs={"use_safetensors": True},
         )
+        if (sys.platform == "linux" and pipe.model.config.model_type == "vits"
+                and getattr(pipe.tokenizer, "phonemize", False)):
+            # Weight loading alone succeeds even if the host lacks a usable speech backend.
+            from phonemizer.backend import EspeakBackend
+
+            if (not os.environ.get("PHONEMIZER_ESPEAK_LIBRARY")
+                    and not os.environ.get("PHONEMIZER_ESPEAK_DATA_PATH")
+                    and not EspeakBackend.is_available()):
+                import espeakng_loader
+                from phonemizer.backend.espeak.wrapper import EspeakWrapper
+
+                EspeakWrapper.set_library(espeakng_loader.get_library_path())
+                EspeakWrapper.set_data_path(espeakng_loader.get_data_path())
+            pipe.tokenizer("Speech check.", return_tensors="pt")
     else:
         raise ValueError(f"Unsupported pipeline kind: {kind}")
 

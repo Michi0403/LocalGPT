@@ -550,7 +550,11 @@ public sealed partial class LocalAiRuntimeService(
             RequireConfirmation(userConfirmed, "installing Python packages");
             var profile = GetPackageProfiles().FirstOrDefault(item => item.Key.Equals(profileKey, StringComparison.OrdinalIgnoreCase))
                 ?? throw new KeyNotFoundException($"Python package profile '{profileKey}' was not found.");
-            if (profile.Key.Equals("image-lora", StringComparison.OrdinalIgnoreCase) ||
+            if (profile.Key.Equals("vits-linux-x64", StringComparison.OrdinalIgnoreCase))
+                await PinInstalledTorchAsync(profile,
+                    "Install PyTorch for this machine before preparing VITS speech synthesis.",
+                    progress, cancellationToken).ConfigureAwait(false);
+            else if (profile.Key.Equals("image-lora", StringComparison.OrdinalIgnoreCase) ||
                 profile.Key.Equals("video-lora", StringComparison.OrdinalIgnoreCase) ||
                 profile.Key.Equals("whisper-lora", StringComparison.OrdinalIgnoreCase))
                 await PinInstalledTorchAsync(profile,
@@ -620,12 +624,14 @@ public sealed partial class LocalAiRuntimeService(
         }
     }
 
-    /// <summary>Returns the package profiles available on the current platform.</summary>
+    /// <summary>Returns independent package profiles for this host. The VITS fallback uses the same Linux x64 target as the CPU wheels.</summary>
+    /// <returns>Configured profiles in declaration order followed by supported accelerator profiles.</returns>
     public IReadOnlyList<LocalAiPackageProfile> GetPackageProfiles() {
     try
     {
         return CurrentConfig().PackageProfiles
         .Where(item => !string.IsNullOrWhiteSpace(item.Key))
+        .Where(item => !item.Key.Trim().Equals("vits-linux-x64", StringComparison.OrdinalIgnoreCase) || platform.SupportsPyTorchBackend("cpu"))
         .Where(item => !acceleratorProfiles.Any(profile => profile.Key.Equals(item.Key.Trim(), StringComparison.OrdinalIgnoreCase)))
         .GroupBy(item => item.Key.Trim(), StringComparer.OrdinalIgnoreCase)
         .Select(group => group.Last())
@@ -894,11 +900,23 @@ public sealed partial class LocalAiRuntimeService(
             var environmentPython = RequireExistingFile(ResolveEnvironmentPython(environmentPath), "Managed environment Python executable");
             var supportProfile = GetPackageProfiles().FirstOrDefault(item => item.Key.Equals("whisper-runtime", StringComparison.OrdinalIgnoreCase))
                 ?? throw new InvalidOperationException("The PythonCore package profile is missing the required 'whisper-runtime' profile.");
-            await InstallPackagesAsync(supportProfile, cancellationToken, progress).ConfigureAwait(false);
+            var linuxX64 = platform.SupportsPyTorchBackend("cpu");
+            if (!linuxX64)
+                await InstallPackagesAsync(supportProfile, cancellationToken, progress).ConfigureAwait(false);
             ReportInstallProgress(progress, "Checking PyTorch in the managed environment…");
             var torchProbe = await RunProcessAsync(environmentPython, ["-c", "import torch; print(torch.__version__)"], environmentPath, TimeSpan.FromMinutes(3), cancellationToken).ConfigureAwait(false);
             if (torchProbe.ExitCode != 0)
                 throw new InvalidOperationException("OpenAI Whisper requires PyTorch. Install the PyTorch backend appropriate for this machine from the Python capability profiles before installing Whisper.");
+
+            // The Linux CPU wheel omits the Triton dependency required by the upstream Whisper archive.
+            // Match only the reviewed CPU wheel. GPU builds manage their own compiler stack.
+            if (linuxX64)
+            {
+                if (torchProbe.StdOut.Trim() == "2.11.0+cpu" &&
+                    !supportProfile.Packages.Any(package => package.StartsWith("triton", StringComparison.OrdinalIgnoreCase)))
+                    supportProfile.Packages.Add("triton==3.6.0");
+                await InstallPackagesAsync(supportProfile, cancellationToken, progress).ConfigureAwait(false);
+            }
 
             ReportInstallProgress(progress, "Installing Whisper from the reviewed source archive…");
             var sourceInstall = await RunProcessAsync(
