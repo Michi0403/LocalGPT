@@ -40,6 +40,11 @@ foreach ($key in "Exec=$command","Icon=$id",'Terminal=true') {
     if ($values.Count -ne 1 -or $values[0] -cne $key) { throw "Invalid desktop $field count $($values.Count) or value." }
 }
 [xml]$xml = Get-Content -LiteralPath $metadata -Raw
+$ratings = @($xml.component.SelectNodes('content_rating'))
+if ($ratings.Count -ne 1) { throw "Expected one content rating, found $($ratings.Count)." }
+if ($ratings[0].GetAttribute('type') -cne 'oars-1.1' -or !$ratings[0].SelectSingleNode('content_attribute')) {
+    throw 'Review the OARS 1.1 content attributes before packaging.'
+}
 if ($xml.component.id -cne $id -or $xml.component.launchable.InnerText -cne "$id.desktop" -or
     $xml.component.provides.binary -cne $command) { throw 'Incorrect AppStream identity.' }
 $launch = [IO.File]::ReadAllText($launcher)

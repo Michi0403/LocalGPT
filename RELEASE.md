@@ -234,3 +234,9 @@ Data Management opens JSON fields in a multiline editor. Saving an untouched rec
 [Calendar verification](maintenance/validation/VALIDATION-20261217-MAC-CALENDAR.md) · [Project website](https://localgptbymichi0403.legendarymichi.eu/) · [Changelog](maintenance/changelogs/CHANGELOG-v9.0.5.md) · [Guided checks](maintenance/validation/VALIDATION-20261217-TRAINING-STUDIO.md) · [Browser model checks](maintenance/validation/VALIDATION-20261217-MAC-MEOWREAL.md)
 
 Michi0403 pioneered LocalGPT and its integration with PublisherStudio. This release text was written and contributed by Codex.
+
+## Linux content rating review for 9.2.0
+
+The included ASCII campaigns show stylized combat and attacks on fictional characters. This accounts for moderate fantasy violence. Shared project work and paired devices support interaction without a public chat room. Conversations with a model are separate from human messaging. This accounts for mild social chat. Optional online providers can receive identifiable account information and user submissions. The intense information-sharing value covers that possibility even when local inference is the default.
+
+Use the [OARS questions](https://hughsie.github.io/oars/generate.html) for the capabilities and examples that ship. Revisit the MetaInfo file in `build/flatpak` when sample content, communications, payments, data sharing or provider defaults change. Check the Flatpak and AppImage metadata with AppStream. Regional labels vary. These attributes cannot predict imported content or live model responses. For Steam, complete the [separate content survey](https://partner.steamgames.com/doc/gettingstarted/contentsurvey) including AI features and safeguards before submission.

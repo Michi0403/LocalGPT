@@ -2,6 +2,7 @@
 
 **In development.**
 
+- Included reviewed OARS 1.1 content attributes in Linux AppStream metadata for Flatpak and AppImage.
 - Fixed Flatpak validation of hidden Linux staging folders. Include application metadata and consistent access permissions in AppImages.
 - Added separate project choices for remote Git synchronization and GitHub release planning. Both default off. The revision checklist, Tacogent and the Configuration Steward share guidance for approved work on compatible machines. Project choices do not execute commands.
 - Preserve executable permissions for the Debian dependency check and use RPM v4 for older readers. Added a local Linux checksum and GitHub release comparison script for both apps.
