@@ -293,7 +293,7 @@ public sealed class UnixPlatformRuntimeService(ILogger<UnixPlatformRuntimeServic
             return backend switch
         {
             "mps" => OperatingSystem.IsMacOSVersionAtLeast(14) && RuntimeInformation.ProcessArchitecture == Architecture.Arm64,
-            "cuda" or "rocm" or "xpu" => isLinux && RuntimeInformation.OSArchitecture == Architecture.X64,
+            "cpu" or "cuda" or "rocm" or "xpu" => isLinux && RuntimeInformation.OSArchitecture == Architecture.X64,
             _ => false
         };
         }

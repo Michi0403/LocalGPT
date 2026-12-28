@@ -2189,6 +2189,7 @@
   "Install.Linux.Check": "Перевірити ще раз",
   "Install.Linux.Build": "Для розробки встановіть SDK із global.json у ~/.dotnet і додайте до PATH. Встановіть PowerShell, Git та Node.js з npm. Перевірте SDK і ASP.NET Core перед збиранням.",
   "Install.Linux.Ollama": "Спочатку перевірте сервер і моделі. На Steam Deck перевірте контрольну суму офіційного архіву Linux amd64 та розпакуйте в порожню теку. Збережіть bin і lib разом у ~/.local без заміни файлів. Пропустіть системний інсталятор.",
+  "Install.Linux.Python": "Якщо немає Python, установіть uv для свого облікового запису й виконайте команду нижче. У засобах розробки знайдіть і підключіть Python 3.12 та створіть кероване середовище. У локальному ШІ спочатку встановіть PyTorch для процесора Linux, потім медіапрофілі. Для OCR виберіть модель зору в Ollama.",
   "Install.Linux.Training": "Для LoRA, NUTS або GRAFT перевірте Python і почніть із CPU. Окремо перевірте AMD і залиште спільну пам’ять для стільниці.",
   "Install.Linux.Runtime": "Локальний ШІ",
   "Install.ProviderInstall.Title": "Спочатку потрібно встановити Ollama або LM Studio?",

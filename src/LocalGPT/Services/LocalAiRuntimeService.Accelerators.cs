@@ -19,6 +19,10 @@ public sealed partial class LocalAiRuntimeService
 
     private readonly AcceleratorProfile[] acceleratorProfiles =
     [
+        new("pytorch-cpu", "PyTorch for Linux CPU",
+            "CPU-only wheels for x64 Linux, including Steam Deck. Requires CPython 3.10–3.14. Replaces installed GPU builds in the managed environment.",
+            "https://download.pytorch.org/whl/cpu/", "cpu", 10, 14,
+            ["torch==2.11.0+cpu", "torchvision==0.26.0+cpu", "torchaudio==2.11.0+cpu"]),
         new("pytorch-cuda", "PyTorch for NVIDIA CUDA",
             "For supported NVIDIA GPUs on x64 Windows or Linux with a CUDA 13.0 compatible driver. Requires CPython 3.10–3.15.",
             "https://download.pytorch.org/whl/cu130/", "cuda", 10, 15,
@@ -130,6 +134,7 @@ public sealed partial class LocalAiRuntimeService
         {
         var probe = profile.Backend switch
         {
+            "cpu" => ("cpu", "torch.version.cuda is None and torch.version.hip is None"),
             "cuda" => ("cuda", "torch.cuda.is_available() and bool(torch.version.cuda) and not torch.version.hip"),
             "rocm" => ("cuda", "torch.cuda.is_available() and bool(torch.version.hip)"),
             "mps" => ("mps", "torch.backends.mps.is_available()"),
@@ -143,7 +148,7 @@ public sealed partial class LocalAiRuntimeService
             """;
         ReportInstallProgress(progress, $"Checking {profile.Name} with a tensor operation…");
         var result = await RunProcessAsync(executable, ["-c", script], environmentPath, TimeSpan.FromMinutes(5), cancellationToken, progress, profile.Name).ConfigureAwait(false);
-        EnsureProcessSuccess(result, $"{profile.Name} device check. Verify the GPU and driver prerequisites and run the runtime probe again");
+        EnsureProcessSuccess(result, $"{profile.Name} device check. Verify the selected backend prerequisites and run the runtime probe again");
         }
         catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {

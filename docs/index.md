@@ -75,6 +75,10 @@ Setup and the application use `$XDG_DATA_HOME/LocalGPT` or `~/.local/share/Local
 Check that the desktop and Steam shortcuts use the same absolute data home before starting.
 Check **Install → Runtime storage** and `runtime/path-layout.json`. The default database is `localgpt-memory.db` in the user folder. For a local Ollama installation, check `~/.local/bin/ollama` and `~/.ollama/models` before downloading anything.
 
+### Python and local media
+
+If your launcher cannot find a compatible Python, install [uv](https://docs.astral.sh/uv/getting-started/installation/) for your user and run `uv python install 3.12`. Under **Install → Toolchains**, discover Python and link the interpreter with its matching shared library. Create the managed environment there. Under **Local AI runtimes**, use **PyTorch for Linux CPU** on Linux x64 before installing media packages. The CPU profile replaces an existing GPU build in this environment. It uses the official CPU wheel index and checks a tensor operation. Only select ROCm after checking support for the exact device and driver. Keep your Ollama vision model for OCR separate from the Python image generation pipeline.
+
 ### Controller shortcuts
 
 Use a standard browser gamepad layout. Press and release a button to connect. If Steam Input

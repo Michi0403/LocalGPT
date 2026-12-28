@@ -2189,6 +2189,7 @@
   "Install.Linux.Check": "再確認",
   "Install.Linux.Build": "開発時のみ global.json 指定の SDK を ~/.dotnet に入れて PATH に追加します。PowerShell、Git、npm 付き Node.js を導入し、ビルド前に SDK と ASP.NET Core を確認します。",
   "Install.Linux.Ollama": "サーバーとモデルの場所を先に確認します。Steam Deck では公式 Linux amd64 アーカイブのチェックサムを確認し、空のフォルダーに展開します。既存ファイルを上書きせず bin と lib を ~/.local にまとめ、システムインストーラーは使いません。",
+  "Install.Linux.Python": "Python がない場合はユーザー用に uv をインストールし、次のコマンドを実行します。ツールチェーンで Python 3.12 を検出してリンクし、管理環境を作成します。ローカル AI でメディアプロファイルの前に Linux CPU 用の PyTorch をインストールします。OCR 用に Ollama の視覚モデルを選択します。",
   "Install.Linux.Training": "LoRA、NUTS、GRAFT は Python 環境を確認して CPU から始めます。AMD の動作は別途確認し、デスクトップ用の共有メモリを確保します。",
   "Install.Linux.Runtime": "ローカル AI",
   "Install.ProviderInstall.Title": "Ollama または LM Studio のインストールが必要ですか？",

@@ -2189,6 +2189,7 @@
   "Install.Linux.Check": "Erneut prüfen",
   "Install.Linux.Build": "Nur zur Entwicklung das SDK aus global.json in ~/.dotnet installieren und zum PATH hinzufügen. PowerShell, Git und Node.js mit npm installieren. Vor dem Build SDK und ASP.NET Core prüfen.",
   "Install.Linux.Ollama": "Zuerst Server und Modellordner prüfen. Auf dem Steam Deck das offizielle Linux-amd64-Archiv verwenden. Prüfsumme prüfen, in einen leeren Ordner entpacken und bin und lib gemeinsam unter ~/.local ablegen. Keine Dateien ersetzen und den Systeminstaller überspringen.",
+  "Install.Linux.Python": "Wenn Python fehlt, installiere uv für dein Benutzerkonto und führe den folgenden Befehl aus. Suche und verknüpfe Python 3.12 unter Toolchains und erstelle die verwaltete Umgebung. Installiere unter Lokale KI zuerst PyTorch für Linux-CPU und dann die Medienprofile. Wähle für OCR ein Bildmodell in Ollama.",
   "Install.Linux.Training": "Für LoRA, NUTS oder GRAFT zuerst die Python-Umgebung prüfen. Mit der CPU beginnen. AMD-Beschleunigung separat prüfen und gemeinsamen Speicher für den Desktop freihalten.",
   "Install.Linux.Runtime": "Lokale KI",
   "Install.ProviderInstall.Title": "Ollama oder LM Studio noch nicht installiert?",
