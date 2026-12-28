@@ -1896,6 +1896,21 @@ exec "$HERE/__EXECUTABLE__" "$@"
             $iconLine = "Icon=$ProductName`n"
         }
         Write-Utf8NoBom $desktop "[Desktop Entry]`nType=Application`nName=$ProductName`nExec=$ExecutableName`n${iconLine}Terminal=true`nCategories=Utility;`n"
+        # Reuse the product description with the desktop name and executable shipped in this AppDir.
+        $metadataPath = Join-Path $PSScriptRoot "flatpak/io.github.Michi0403.$ProductName.metainfo.xml"
+        if (Test-Path -LiteralPath $metadataPath -PathType Leaf) {
+            [xml]$appStream = [IO.File]::ReadAllText($metadataPath)
+            $appStream.component.launchable.InnerText = "$ProductName.desktop"
+            $appStream.component.provides.binary = $ExecutableName
+            $metadataDir = Join-Path $appDir 'usr/share/metainfo'
+            New-Item -ItemType Directory -Force -Path $metadataDir | Out-Null
+            Write-Utf8NoBom (Join-Path $metadataDir "$ProductName.appdata.xml") $appStream.OuterXml
+        }
+        if ($isLinuxHost) {
+            # NuGet may supply 0744 assemblies. Apply the AppImage access policy only to this private copy.
+            & chmod -R 'a+rX' -- $appDir
+            if ($LASTEXITCODE -ne 0) { throw 'Could not set AppImage access permissions.' }
+        }
         $appImageArch = if ($Rid.EndsWith('arm64')) { 'aarch64' } else { 'x86_64' }
         if ($tool) {
             $hadArch = Test-Path Env:ARCH

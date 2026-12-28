@@ -11,6 +11,14 @@ function Get-ScriptTree([string]$Relative) {
 }
 $release = Get-ScriptTree 'Build-Release.ps1'
 $native = Get-ScriptTree 'build/NativeReleasePackaging.ps1'
+# On Unix a dot-prefixed staging folder is hidden, including when addressed by its literal path.
+$bundle = Get-ScriptTree 'build/flatpak/Build-Flatpak.ps1'
+$payloadLookups = @($bundle.FindAll({param($item)
+    $item -is [Management.Automation.Language.CommandAst] -and $item.GetCommandName() -eq 'Get-Item' -and
+    $item.CommandElements.Extent.Text -ccontains '$WorkingPayload'
+}, $true))
+if ($payloadLookups.Count -ne 1) { throw "Expected one Flatpak payload lookup, found $($payloadLookups.Count)." }
+if ($payloadLookups[0].CommandElements.Extent.Text -notcontains '-Force') { throw 'Inspect hidden Flatpak payloads with -Force.' }
 foreach ($tree in $release,$native) {
     $matchesFound = @($tree.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -ceq 'IncludeFlatpak' })
     if ($matchesFound.Count -ne 1 -or $matchesFound[0].DefaultValue) { throw "Expected one opt-in switch, found $($matchesFound.Count)." }

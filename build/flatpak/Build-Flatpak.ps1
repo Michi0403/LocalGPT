@@ -68,7 +68,7 @@ $output = Split-Path -Parent $Destination
 if ((Split-Path -Parent $WorkingPayload) -cne $output -or
     (Split-Path -Leaf $WorkingPayload) -cnotmatch '^\.payload-[a-f0-9]{32}$' -or
     (Split-Path -Leaf $Destination) -cnotmatch "^LocalGPT-[0-9]+\.[0-9]+\.[0-9]+-$Rid-full\.flatpak$" -or
-    (Test-Path -LiteralPath $Destination) -or (Get-Item -LiteralPath $WorkingPayload).LinkType) {
+    (Test-Path -LiteralPath $Destination) -or (Get-Item -LiteralPath $WorkingPayload -Force).LinkType) {
     throw 'Expected a fresh native packaging destination and its disposable working payload.'
 }
 $binary = Join-Path $WorkingPayload $spec.executable
