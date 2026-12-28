@@ -39,6 +39,9 @@ public interface IToolchainDiscoveryService
     /// <summary>Returns the current operating-system family used for knowledge-root selection.</summary>
     /// <value>The current platform value exposed by <see cref="IToolchainDiscoveryService"/>.</value>
     ToolchainPlatformKind CurrentPlatform { get; }
+    /// <summary>Checks the Linux launcher environment without executing tools or writing the saved inventory.</summary>
+    /// <returns>Ordered commands with an optional file location and whether the file is on the launch PATH.</returns>
+    IReadOnlyList<(string Name, string? Location, bool OnPath)> InspectLinuxTools();
     /// <summary>Performs bounded local discovery without network access.</summary>
     /// <param name="customRoots">String dependency used by the toolchain discovery workflow to provide the corresponding application capability.</param>
     /// <param name="maximumCandidates">Maximum candidates value supplied to the toolchain discovery operation and used when producing its result.</param>

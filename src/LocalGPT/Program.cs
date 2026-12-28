@@ -119,6 +119,7 @@ namespace LocalGPT
             try
             {
                 typeof(Program).Assembly.ToConsoleProductIdentity().WriteStartupHeader();
+                LocalGPTUserFolders.PrepareLinuxProfile();
                 TryAppendBootstrapDiagnostic($"LocalGPT process starting. assembly={typeof(Program).Assembly.GetName().Version}; executable={Environment.ProcessPath ?? "unknown"}; base={AppContext.BaseDirectory}");
                 var app = BuildWebApp(args);
                 app.Run();

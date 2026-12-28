@@ -344,6 +344,26 @@ internal sealed class OllamaProcessService(
             return State(listeners, "No Ollama server is listening on the configured port.");
         if (pids.Length > 1)
             return State(listeners, "Multiple or unidentified TCP listener owners share the Ollama port. Resolve the conflict before using this endpoint.");
+        // Steam and sandboxed desktop launches can see a listening socket but not its owner's descriptors.
+        // An inventory proves reachability only. Never infer a PID or writable store from its response.
+        if (pids[0] is null && runtimePlatform.ProviderBootstrapToken == "linux")
+        {
+            using var probeDeadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            probeDeadline.CancelAfter(TimeSpan.FromSeconds(2));
+            try
+            {
+                using var probe = httpClientFactory.CreateClient("LocalGPTOllamaLoopback");
+                probe.MaxResponseContentBufferSize = 4 * 1024 * 1024;
+                var inventory = await ReadInventoryAsync(probe, endpoint, probeDeadline.Token);
+                return State(listeners, $"Ollama API reachable ({inventory.Count} models). Linux did not expose the listener owner. Process and model storage changes are unavailable.")
+                    with { IsResponsive = true };
+            }
+            catch (Exception error) when (error is HttpRequestException or JsonException or InvalidOperationException ||
+                error is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+            {
+                logger.LogDebug("The unidentified Linux listener did not provide an Ollama inventory ({FailureType}).", error.GetType().Name);
+            }
+        }
         if (pids[0] is not int pid || !TryGetOllamaProcess(pid, out var process))
             return State(listeners, "The configured Ollama port is occupied by an unidentified or non-Ollama process.");
         process.Dispose();
@@ -408,7 +428,7 @@ internal sealed class OllamaProcessService(
             {
                 var configured = ReadRuntimeOptions();
                 before = await InspectAsync(endpoint, inspectStore: true, token);
-                if (!before.IsResponsive)
+                if (!before.IsResponsive || before.Processes.Count != 1)
                     return PullResult(false, before.Message);
                 verifiedStore = before.VerifiedModelDirectory;
                 if (!string.IsNullOrWhiteSpace(configured.ModelDirectory) && endpoint.Port == configured.Port)

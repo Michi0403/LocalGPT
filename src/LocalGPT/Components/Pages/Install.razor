@@ -35,6 +35,7 @@
 @inject IFeaturePersistenceService FeaturePersistence
 @inject LocalGPT.Services.Localization.ILocalGptLocalizationService Localization
 @inject ILocalGptApplicationPathService ApplicationPaths
+@inject IToolchainDiscoveryService SetupDiscovery
 @inject ILocalAiRuntimeService LocalAiRuntime
 @inject IModelTrainingService ModelTraining
 @inject ILocalGptRuntimePolicyDataService TrainingRuntimePolicy
@@ -148,6 +149,43 @@
                     <DxButton data-companion="setup-guide" CssClass="localgpt-native-button" Click="OpenGuidedRuntimeSetup">@T("Install.ProviderInstall.GuidedAction", "Open guided install actions")</DxButton>
                 </div>
             </header>
+            @if (ApplicationPathLayout?.Platform == "linux")
+            {
+                <article class="provider-install-guide-card linux-install" aria-labelledby="linux-install-title">
+                    <div class="provider-install-guide-card-heading">
+                        <h3 id="linux-install-title">@T("Install.Linux.Title", "Linux and Steam Deck setup")</h3>
+                        <DxButton Click="RefreshLinuxTools" RenderStyleMode="ButtonRenderStyleMode.Outline">@T("Install.Linux.Check", "Check again")</DxButton>
+                    </div>
+                    <p>@T("Install.Linux.Guide", "On SteamOS use Desktop Mode and keep the system read-only. Check the versions of the listed files before use. Steam may use a different PATH. Restart from the same launcher after changing it.")</p>
+                    <div class="linux-tool-list" aria-live="polite">
+                        @foreach (var tool in LinuxTools)
+                        {
+                            <div @key="tool.Name"><strong>@tool.Name</strong>
+                                <span>@(tool.Location is null ? T("Install.Linux.Missing", "Not found") : tool.OnPath ? "PATH" : T("Install.Linux.Outside", "Outside PATH"))</span>
+                                <code>@tool.Location</code>
+                            </div>
+                        }
+                    </div>
+                    <p>@T("Install.Linux.Ollama", "Check the existing server and model folder first. On Steam Deck use the official Linux amd64 archive. Verify its checksum and extract into an empty folder. Keep bin and lib together under ~/.local without replacing existing files. Skip the system installer.") <a href="https://github.com/ollama/ollama/releases" target="_blank" rel="noopener noreferrer">Ollama · Linux amd64</a></p>
+                    <p>@T("Install.Linux.Training", "For LoRA, NUTS or GRAFT, probe the selected Python environment first. Start on CPU. Verify AMD compute separately and leave shared memory for the desktop.") <a href="#local-ai">@T("Install.Linux.Runtime", "Local AI")</a></p>
+                    <p>@T("Install.Linux.Build", "For development only, install the SDK required by global.json in ~/.dotnet and add it to PATH. Install PowerShell, Git and Node.js with npm. Verify the SDK and ASP.NET Core before building.")</p>
+                    <div class="top-container">
+                        <a href="https://dotnet.microsoft.com/download/dotnet/10.0" target="_blank" rel="noopener noreferrer">.NET 10</a>
+                        <a href="https://learn.microsoft.com/powershell/scripting/install/install-other-linux" target="_blank" rel="noopener noreferrer">PowerShell</a>
+                        <a href="https://nodejs.org/en/download" target="_blank" rel="noopener noreferrer">Node.js</a>
+                        <a href="https://git-scm.com/downloads/linux" target="_blank" rel="noopener noreferrer">Git</a>
+                    </div>
+                    <div class="provider-install-commands">
+                        <code>export DOTNET_ROOT="$HOME/.dotnet" &amp;&amp; export PATH="$HOME/.dotnet:$HOME/.local/bin:$PATH"</code>
+                        <code>dotnet --version &amp;&amp; dotnet --list-runtimes</code>
+                        <code>command -v pwsh || dotnet tool install --tool-path "$HOME/.local/bin" PowerShell --version 7.6.11</code>
+                        <code>pwsh --version &amp;&amp; node --version &amp;&amp; npm --version &amp;&amp; git --version</code>
+                        <code>git config --local --get user.name &amp;&amp; git config --local --get user.email</code>
+                        <code>test -s "$HOME/.config/DevExpress/DevExpress_License.txt"</code>
+                        <code>pwsh -NoProfile -File ./Build-LocalDevelopment.ps1</code>
+                    </div>
+                </article>
+            }
             <LocalGPT.Learning.PeanutSetup />
             <div class="provider-install-guide-grid">
                 <article class="provider-install-guide-card">
@@ -158,10 +196,13 @@
                         </div>
                         <a class="provider-install-link" href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">@T("Install.ProviderInstall.OpenDownload", "Official download")</a>
                     </div>
-                    <div class="provider-install-commands">
-                        <div><span>Windows PowerShell</span><code>irm https://ollama.com/install.ps1 | iex</code></div>
-                        <div><span>macOS / Linux</span><code>curl -fsSL https://ollama.com/install.sh | sh</code></div>
-                    </div>
+                    @if (ApplicationPathLayout?.Platform != "linux")
+                    {
+                        <div class="provider-install-commands">
+                            <div><span>Windows PowerShell</span><code>irm https://ollama.com/install.ps1 | iex</code></div>
+                            <div><span>macOS / Linux</span><code>curl -fsSL https://ollama.com/install.sh | sh</code></div>
+                        </div>
+                    }
                     <ol>
                         <li>@T("Install.ProviderInstall.OllamaStep1", "Install Ollama, then start it if your installer did not start the service automatically. On macOS LocalGPT also detects the CLI inside /Applications/Ollama.app, so the vendor app can be installed manually even when no shell symlink exists.") <code>ollama serve</code></li>
                         <li>@T("Install.ProviderInstall.OllamaChooseModel", "Pull a model that suits your hardware, then discover your Ollama host below.")</li>
@@ -248,7 +289,7 @@
                               CssClass="provider-action-button"
                               RenderStyle="ButtonRenderStyle.Success"
                               RenderStyleMode="ButtonRenderStyleMode.Contained"
-                              Enabled="@(!IsOllamaProcessBusy && OllamaProcessStatus.IsInstalled && (!OllamaProcessStatus.IsRunning || !OllamaProcessStatus.IsResponsive))"
+                              Enabled="@(!IsOllamaProcessBusy && OllamaProcessStatus.IsInstalled && (!OllamaProcessStatus.IsRunning || (ApplicationPathLayout?.Platform != "linux" && !OllamaProcessStatus.IsResponsive)))"
                               Click="StartOllamaAsync" />
                       <DxButton data-companion="setup-stop" Text="Stop LocalGPT-started Ollama"
                               CssClass="provider-action-button"
@@ -260,7 +301,7 @@
                               CssClass="provider-action-button"
                               RenderStyle="ButtonRenderStyle.Warning"
                               RenderStyleMode="ButtonRenderStyleMode.Contained"
-                              Enabled="@(!IsOllamaProcessBusy && OllamaProcessStatus.IsInstalled)"
+                              Enabled="@(!IsOllamaProcessBusy && OllamaProcessStatus.IsInstalled && (ApplicationPathLayout?.Platform != "linux" || !OllamaProcessStatus.IsRunning || OllamaProcessStatus.Processes.Any(listener => listener.IsManaged)))"
                               Click="RestartOllamaAsync" />
                     <DxButton data-companion="setup-detect" Text="Refresh process status"
                               CssClass="provider-action-button"

@@ -29,6 +29,50 @@ public sealed class ToolchainDiscoveryService(
     /// <inheritdoc />
     public ToolchainPlatformKind CurrentPlatform => platform.ToolchainPlatform;
 
+    /// <inheritdoc />
+    public IReadOnlyList<(string Name, string? Location, bool OnPath)> InspectLinuxTools()
+    {
+        try
+        {
+            if (CurrentPlatform != ToolchainPlatformKind.Linux)
+                return [];
+
+            var path = SplitPathDirectories().Where(Path.IsPathFullyQualified).ToArray();
+            var roots = path.Concat(LinuxUserToolDirectories()).Concat(["/usr/local/bin", "/usr/bin"])
+                .Distinct(StringComparer.Ordinal).ToArray();
+            var tools = new List<(string Name, string? Location, bool OnPath)>();
+            foreach (var name in new[] { "git", "dotnet", "pwsh", "node", "npm", "python3", "ffmpeg", "ollama" })
+            {
+                var file = roots.Select(directory => Path.Combine(directory, name)).FirstOrDefault(File.Exists);
+                tools.Add((name, file, file is not null && path.Contains(Path.GetDirectoryName(file), StringComparer.Ordinal)));
+            }
+            return tools;
+        }
+        catch (Exception error)
+        {
+            logger.LogWarning("Linux setup inspection failed ({FailureType}).", error.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <summary>Finds user tools when desktop and Steam launchers omit shell startup files.</summary>
+    /// <returns>Absolute search directories for the current Linux user, without recursive home scans.</returns>
+    private IReadOnlyList<string> LinuxUserToolDirectories()
+    {
+        try
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (CurrentPlatform != ToolchainPlatformKind.Linux || !Path.IsPathFullyQualified(home))
+                return [];
+            return [Path.Combine(home, ".local", "bin"), Path.Combine(home, ".dotnet"), Path.Combine(home, ".dotnet", "tools")];
+        }
+        catch (Exception error)
+        {
+            logger.LogError("User tool directory lookup failed ({FailureType}).", error.GetType().Name);
+            throw;
+        }
+    }
+
     /// <summary>
     /// Performs discover as part of the toolchain discovery service workflow, applying the service's runtime policy, state management, and diagnostics as required.
     /// </summary>
@@ -55,6 +99,20 @@ public sealed class ToolchainDiscoveryService(
                     AddDirectCandidates(profile, directory, "PATH", foundPaths, result, maximumCandidates);
                     if (result.Count >= maximumCandidates)
                         return Finish(result);
+                }
+            }
+
+            if (CurrentPlatform == ToolchainPlatformKind.Linux)
+            {
+                foreach (var directory in LinuxUserToolDirectories())
+                {
+                    foreach (var profile in profiles)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        AddDirectCandidates(profile, directory, "UserRoot", foundPaths, result, maximumCandidates);
+                        if (result.Count >= maximumCandidates)
+                            return Finish(result);
+                    }
                 }
             }
 

@@ -623,7 +623,7 @@ const gameConsole = (() => {
     function connectedGamepad() {
         try {
             if (!navigator.getGamepads) return null;
-            return Array.from(navigator.getGamepads()).find(Boolean) || null;
+            return globalThis.localGptControllerInput?.readGamepad?.() ?? Array.from(navigator.getGamepads()).find(Boolean) ?? null;
         } catch (error) {
             diagnostics.report('localgpt-game-console.connectedGamepad', error);
             return null;

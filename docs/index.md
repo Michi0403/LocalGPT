@@ -67,3 +67,21 @@ The conceptual pages are built together with compiler-generated XML documentatio
 The packaged PDF is rendered from the same reviewed Kawaii HTML tree as the website. It contains every maintained guide, architecture, engineering, and reference chapter together with every generated API page; a tiny source-only or fallback PDF is rejected by the release and Pages gates.
 
 [🐾 Download the Kawaii handbook](LocalGPT-9.2.0.pdf)
+
+## Steam Deck and Linux setup
+
+In Desktop Mode, run setup as the same user who will launch LocalGPT. Keep SteamOS read-only.
+Setup and the application use `$XDG_DATA_HOME/LocalGPT` or `~/.local/share/LocalGPT`.
+Check that the desktop and Steam shortcuts use the same absolute data home before starting.
+Check **Install → Runtime storage** and `runtime/path-layout.json`. The default database is `localgpt-memory.db` in the user folder. For a local Ollama installation, check `~/.local/bin/ollama` and `~/.ollama/models` before downloading anything.
+
+### Controller shortcuts
+
+Use a standard browser gamepad layout. Press and release a button to connect. If Steam Input
+emulates a mouse, switch to a gamepad layout to send gamepad buttons instead. The last active
+controller takes over when the previous one is idle. Release the controls after switching.
+
+- Press View (Select) for cursor mode. Move with the left stick or D-pad, scroll with the right stick, and press the bottom face button to click. View returns to direct control.
+- Tap Menu (Start) for the context menu. Hold Menu and point up to switch modes, left or right to move focus, or down to swap two buttons. Release Menu while pointing. Center the stick to cancel before release.
+- To swap, let go and press the first and second buttons separately. Menu cancels. To restore defaults, choose Swap, press View, release it, then press Menu. Menu and the system button stay reserved. Mappings stay in this browser for this controller model and site.
+- Touch and mouse keep working. Use **Steam + X** for text if the keyboard stays closed. Pointer input or Escape dismisses the wheel.

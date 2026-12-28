@@ -29,6 +29,9 @@ function Get-StatusValue($Status, [string[]]$Names, $Default = $null) {
     return $Default
 }
 function Assert-HtmlSite([string]$Root) {
+    # DocFX repeats navigation links on every page. Cache only exact, validated targets for this pass.
+    $linuxPaths = $PSVersionTable.PSVersion.Major -ge 6 -and $IsLinux
+    $validatedLinks = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $files = @(Get-ChildItem -LiteralPath $Root -Recurse -File -Filter '*.html')
     $apiCount = @($files | Where-Object { $_.FullName.Substring($Root.Length).Replace('\','/') -match '(^|/)api/' }).Count
     foreach ($file in $files) {
@@ -57,6 +60,19 @@ function Assert-HtmlSite([string]$Root) {
             $urlPath = ($raw -split '[?#]', 2)[0]
             if ([string]::IsNullOrEmpty($urlPath)) { continue }
             $urlPath = [Uri]::UnescapeDataString($urlPath).Replace('/', [IO.Path]::DirectorySeparatorChar)
+            if ($linuxPaths) {
+                # Avoid invoking the PowerShell filesystem provider for every generated API link.
+                $sourceDirectory = if ($urlPath.StartsWith('/')) { $Root } else { $file.DirectoryName }
+                $target = [IO.Path]::GetFullPath([IO.Path]::Combine($sourceDirectory, $urlPath.TrimStart('/')))
+                if ($validatedLinks.Contains($target)) { continue }
+                if ($target -cne $Root.TrimEnd('/') -and !$target.StartsWith($Root.TrimEnd('/') + '/', [StringComparison]::Ordinal)) {
+                    throw "Documentation path escapes artifact: $target"
+                }
+                $leaf = if ([IO.Directory]::Exists($target)) { [IO.Path]::Combine($target, 'index.html') } else { $target }
+                if (![IO.File]::Exists($leaf)) { throw "Broken local documentation link: $($file.FullName) -> $raw" }
+                [void]$validatedLinks.Add($target)
+                continue
+            }
             $target = if ($urlPath.StartsWith([string][IO.Path]::DirectorySeparatorChar)) {
                 Join-Path $Root ($urlPath.TrimStart([char[]]@([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)))
             } else { Join-Path $file.DirectoryName $urlPath }

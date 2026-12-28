@@ -1114,6 +1114,22 @@ function Find-LocalGptDocumentationBrowser {
         $candidates.Add([pscustomobject]@{ Path = $env:LOCALGPT_DOCUMENTATION_BROWSER; Name = "configured-browser" })
     }
 
+    # Prefer the print-only browser provisioned in the documentation cache on Linux.
+    if ([Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([Runtime.InteropServices.OSPlatform]::Linux)) {
+        foreach ($browserRoot in @($env:PLAYWRIGHT_BROWSERS_PATH, $playwrightBrowserRoot)) {
+            if ([string]::IsNullOrWhiteSpace($browserRoot) -or -not [IO.Path]::IsPathFullyQualified($browserRoot) -or
+                -not [IO.Directory]::Exists($browserRoot)) { continue }
+            foreach ($build in @(Get-ChildItem -LiteralPath $browserRoot -Directory -Filter 'chromium_headless_shell-*' |
+                Where-Object { $_.Name -match '^chromium_headless_shell-[0-9]+$' } |
+                Sort-Object -Property { [long]($_.Name.Split('-')[-1]) } -Descending)) {
+                $shell = [IO.Path]::Combine($build.FullName, 'chrome-headless-shell-linux64', 'chrome-headless-shell')
+                if ([IO.File]::Exists($shell)) {
+                    $candidates.Add([pscustomobject]@{ Path = $shell; Name = 'Chromium Headless Shell' })
+                }
+            }
+        }
+    }
+
     $programFilesX86 = [Environment]::GetEnvironmentVariable("ProgramFiles(x86)")
     $programW6432 = [Environment]::GetEnvironmentVariable("ProgramW6432")
     $windowsProgramRoots = [System.Collections.Generic.List[string]]::new()
@@ -1801,12 +1817,14 @@ function New-LocalGptHtmlPrintBook {
         [Parameter(Mandatory)][string]$DestinationPath,
         [ValidateRange(0, 1000000)][int]$StartIndex = 0,
         [ValidateRange(0, 1000000)][int]$MaximumPages = 0,
+        [IO.FileInfo[]]$OrderedPages,
         [switch]$SuppressFrontMatter,
         [switch]$FrontMatterOnly
     )
 
 
-    $allPages = @(Get-LocalGptPrintPageFiles -SiteRoot $SiteRoot)
+    $allPages = $OrderedPages
+    if ($null -eq $allPages) { $allPages = @(Get-LocalGptPrintPageFiles -SiteRoot $SiteRoot) }
     if ($allPages.Count -eq 0) { throw "The DocFX site did not contain printable HTML pages." }
     $pages = @(
         if ($FrontMatterOnly) { $allPages }
@@ -2572,7 +2590,10 @@ function Invoke-LocalGptChunkedBrowserPdf {
         # printing can therefore resume at the first missing chunk instead of re-rendering page 1.
         $frontMatterHtml = Join-Path $chunkRoot 'front-matter.html'
         $frontMatterPdf = Join-Path $durableChunkRoot 'front-matter.pdf'
-        $indexedPages = New-LocalGptHtmlPrintBook -SiteRoot $SiteRoot -DestinationPath $frontMatterHtml -FrontMatterOnly
+        # Reuse the same ordered DocFX inventory for the cover and every batch.
+        $orderedPages = @(Get-LocalGptPrintPageFiles -SiteRoot $SiteRoot)
+        if ($orderedPages.Count -ne $TotalPageCount) { throw "The generated page count changed before printing." }
+        $indexedPages = New-LocalGptHtmlPrintBook -OrderedPages $orderedPages -SiteRoot $SiteRoot -DestinationPath $frontMatterHtml -FrontMatterOnly
         $cachedCoverPresent = Test-Path -LiteralPath $frontMatterPdf -PathType Leaf
         if (-not $ForceRebuild -and (Test-LocalGptCompletePdf -Path $frontMatterPdf -MinimumBytes 65536)) {
             $reusedChunks++
@@ -2608,7 +2629,7 @@ function Invoke-LocalGptChunkedBrowserPdf {
             $chunkNumber++
             $htmlPath = Join-Path $chunkRoot ("chunk-{0:D3}.html" -f $chunkNumber)
             $chunkPdf = Join-Path $durableChunkRoot ("chunk-{0:D3}.pdf" -f $chunkNumber)
-            $writtenPages = New-LocalGptHtmlPrintBook -SiteRoot $SiteRoot -DestinationPath $htmlPath -StartIndex $start -MaximumPages $batchSize -SuppressFrontMatter
+            $writtenPages = New-LocalGptHtmlPrintBook -OrderedPages $orderedPages -SiteRoot $SiteRoot -DestinationPath $htmlPath -StartIndex $start -MaximumPages $batchSize -SuppressFrontMatter
             if ($writtenPages -ne $batchSize) { throw "Unexpected source-page count in PDF batch $chunkNumber." }
             $cachedChunkPresent = Test-Path -LiteralPath $chunkPdf -PathType Leaf
             if (-not $ForceRebuild -and (Test-LocalGptCompletePdf -Path $chunkPdf -MinimumBytes 65536)) {

@@ -1327,3 +1327,9 @@
 .host-test-fail {
     color: var(--bs-danger, #dc3545);
 }
+
+.linux-install { min-width: 0; overflow-wrap: anywhere; }
+.linux-tool-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; }
+.linux-tool-list > div { border-inline-start: .2rem solid currentColor; padding-inline-start: .65rem; }
+.linux-tool-list span { margin-inline-start: .6rem; }
+.linux-tool-list code, .linux-install .provider-install-commands code { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }

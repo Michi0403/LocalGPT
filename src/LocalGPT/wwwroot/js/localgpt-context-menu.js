@@ -28,7 +28,149 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
     ];
 
 
+    // Hold Menu and point, then release. Keep raw input out of the editor until the controls return to neutral.
+    function createControllerWheel(storageKey, diagnostics) {
+        let identity = '', map = [], heldAt = null, overlay, bind, quiet = true, activeIndex = -1;
+        const pressed = button => Boolean(button?.pressed || button?.value > .55);
+        const german = document.documentElement.lang?.toLowerCase().startsWith('de');
+        const words = german
+            ? ['Modus', 'Weiter', 'Tauschen', 'Zurück', 'Stick bewegen', 'Taste drücken', 'Zweite Taste', 'Menü: Abbruch']
+            : ['Mode', 'Next focus', 'Swap buttons', 'Prev focus', 'Move stick', 'First button', 'Second button', 'Menu: cancel'];
+        function dismiss() {
+            overlay?.remove();
+            overlay = undefined;
+            heldAt = bind = null;
+            quiet = true;
+        }
+        function present(choice, hint) {
+            if (!overlay) {
+                overlay = document.createElement('div');
+                overlay.className = 'controller-action-wheel';
+                overlay.setAttribute('role', 'status');
+                overlay.setAttribute('aria-live', 'polite');
+                for (const word of words.slice(0, 5)) {
+                    const label = document.createElement('span');
+                    label.textContent = word;
+                    overlay.append(label);
+                }
+                document.body.append(overlay);
+            }
+            const center = overlay.lastChild;
+            if (center.textContent !== hint) center.textContent = hint;
+            for (let i = 0; i < 4; i++) overlay.children[i].classList.toggle('selected', i === choice);
+        }
+        function read() {
+            try {
+                const pads = Array.from(navigator.getGamepads() || []).filter(pad => pad && pad.connected !== false);
+                let pad = pads.find(p => p.index === activeIndex);
+                if (!pad || (!overlay && heldAt === null && !pad.buttons.some(pressed) && !pad.axes.some(a => Math.abs(a) > .35))) {
+                    pad = pads.find(p => p.buttons.some(pressed) || p.axes.some(a => Math.abs(a) > .35)) || pad || pads[0];
+                }
+                if (!pad) {
+                    if (identity) dismiss();
+                    identity = '';
+                    return null;
+                }
+                const key = storageKey + '.buttons.' + pad.mapping + '.' + pad.id + '.' + pad.buttons.length;
+                if (identity !== key || activeIndex !== pad.index) {
+                    dismiss();
+                    identity = key;
+                    activeIndex = pad.index;
+                    map = Array.from(pad.buttons, (_, i) => i);
+                    try {
+                        const saved = JSON.parse(localStorage.getItem(key) || 'null');
+                        if (Array.isArray(saved) && saved.length === map.length && map.every(i => saved.includes(i))
+                            && saved[9] === 9 && (saved.length <= 16 || saved[16] === 16)) map = saved;
+                    } catch (error) { diagnostics.report('controller.readBindings', error); }
+                }
+                return { buttons: map.map(index => pad.buttons[index]), axes: pad.axes, raw: pad.buttons };
+            } catch (error) {
+                dismiss();
+                diagnostics.report('controller.read', error);
+                return null;
+            }
+        }
+        function moveFocus(delta) {
+            const scope = [...document.querySelectorAll('dialog[open],[aria-modal="true"]')].filter(el => el.getClientRects().length).at(-1) || document;
+            const items = [...scope.querySelectorAll('button,a[href],input,textarea,select,[tabindex],[contenteditable="true"]')]
+                .filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert],[hidden],[aria-hidden="true"],[aria-disabled="true"]')
+                    && el.getClientRects().length && getComputedStyle(el).visibility === 'visible');
+            const index = items.indexOf(document.activeElement);
+            if (items.length) items[index < 0 ? (delta > 0 ? 0 : items.length - 1) : (index + delta + items.length) % items.length].focus();
+        }
+        function tick(pad, now, toggle, context) {
+            try {
+                if (!document.hasFocus()) { dismiss(); return true; }
+                const menu = pressed(pad.raw[9]);
+                if (quiet) {
+                    quiet = pad.raw.some(pressed) || pad.axes.slice(0, 4).some(a => Math.abs(a) > .35);
+                    return true;
+                }
+                if (bind != null) {
+                    if (menu) {
+                        if (pressed(pad.raw[8]) || bind === 8) {
+                            localStorage.removeItem(identity);
+                            map = map.map((_, i) => i);
+                        }
+                        dismiss();
+                        return true;
+                    }
+                    const index = pad.raw.findIndex((b, i) => i !== 16 && pressed(b));
+                    if (index < 0) return true;
+                    if (bind < 0) {
+                        bind = index;
+                        present(-1, words[6] + ' · ' + words[7]);
+                        quiet = true;
+                    } else {
+                        const a = map.indexOf(bind), b = map.indexOf(index);
+                        const next = map.slice();
+                        [next[a], next[b]] = [next[b], next[a]];
+                        localStorage.setItem(identity, JSON.stringify(next));
+                        map = next;
+                        dismiss();
+                    }
+                    return true;
+                }
+                if (menu && heldAt === null) heldAt = now;
+                if (heldAt === null) return false;
+                if (now - heldAt < 360 && !overlay) {
+                    if (!menu) { dismiss(); context(); }
+                    return true;
+                }
+                const x = pressed(pad.buttons[14]) ? -1 : pressed(pad.buttons[15]) ? 1 : pad.axes[0] || 0;
+                const y = pressed(pad.buttons[12]) ? -1 : pressed(pad.buttons[13]) ? 1 : pad.axes[1] || 0;
+                const choice = Math.max(Math.abs(x), Math.abs(y)) < .55 ? -1
+                    : Math.abs(x) > Math.abs(y) ? (x > 0 ? 1 : 3) : (y > 0 ? 2 : 0);
+                if (menu) {
+                    present(choice, words[choice < 0 ? 4 : choice]);
+                    return true;
+                }
+                heldAt = null;
+                if (choice === 2) {
+                    bind = -1;
+                    quiet = true;
+                    present(-1, words[5] + ' · ' + words[7]);
+                } else {
+                    dismiss();
+                    if (choice === 0) toggle();
+                    if (choice === 1 || choice === 3) moveFocus(choice === 1 ? 1 : -1);
+                }
+                return true;
+            } catch (error) {
+                dismiss();
+                diagnostics.report('controller.wheel', error);
+                return true;
+            }
+        }
+        window.addEventListener('blur', dismiss);
+        window.addEventListener('gamepaddisconnected', event => { if (event.gamepad.index === activeIndex) dismiss(); });
+        document.addEventListener('pointerdown', () => { if (overlay || heldAt !== null) dismiss(); }, true);
+        document.addEventListener('keydown', event => { if (event.key === 'Escape') dismiss(); }, true);
+        return { read, tick, busy: () => quiet || heldAt !== null || Boolean(overlay) || pressed(navigator.getGamepads?.()[activeIndex]?.buttons?.[9]) || !document.hasFocus() };
+    }
+
     const controllerStorageKey = 'localgpt.controllerMode';
+    const actionWheel = createControllerWheel(controllerStorageKey, localGptDiagnostics);
     const controllerCursorId = 'localgpt-controller-cursor';
     const controllerBadgeId = 'localgpt-controller-mode-badge';
     const controllerState = {
@@ -43,7 +185,7 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
 
     function controllerGamepad() { try {
         if (typeof navigator.getGamepads !== 'function') return null;
-        return [...(navigator.getGamepads?.() || [])].find(Boolean) || null;
+        return actionWheel.read();
      } catch (__javascriptError) { localGptDiagnostics.report('js/localgpt-context-menu.js:controllerGamepad', __javascriptError); return null; }}
 
     function controllerButtonPressed(gamepad, index) { try {
@@ -166,11 +308,17 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
             updateControllerCursor();
             return;
         }
+        if (actionWheel.tick(gamepad, time,
+            () => setControllerMode(controllerState.mode === 'cursor' ? 'control' : 'cursor'),
+            () => controllerState.mode === 'cursor' ? controllerContextAction() : controllerContextForControlMode())) {
+            controllerState.buttons = gamepad.buttons.map(button => Boolean(button?.pressed || button?.value > .55));
+            scheduleController();
+            return;
+        }
         const elapsedSeconds = controllerState.lastFrameTime ? Math.min(.05, Math.max(.001, (time - controllerState.lastFrameTime) / 1000)) : 1 / 60;
         controllerState.lastFrameTime = time;
 
         if (controllerButtonEdge(gamepad, 8)) setControllerMode(controllerState.mode === 'cursor' ? 'control' : 'cursor');
-        if (controllerButtonEdge(gamepad, 9)) controllerState.mode === 'cursor' ? controllerContextAction() : controllerContextForControlMode();
 
         if (controllerState.mode === 'cursor') {
             const dpadX = controllerButtonPressed(gamepad, 14) ? -1 : controllerButtonPressed(gamepad, 15) ? 1 : 0;
@@ -204,7 +352,8 @@ var localGptDiagnostics = globalThis.localGptJavaScriptDiagnostics || {
     globalThis.localGptControllerInput = localGptDiagnostics.guardObject('localGptControllerInput', {
         getMode: () => controllerState.mode,
         setMode: mode => setControllerMode(mode),
-        shouldConsumeGameInput: () => controllerState.mode === 'control',
+        readGamepad: controllerGamepad,
+        shouldConsumeGameInput: () => !actionWheel.busy() && controllerState.mode === 'control',
         openContextAtCursor: () => controllerContextAction(),
         schedule: () => scheduleController()
     });

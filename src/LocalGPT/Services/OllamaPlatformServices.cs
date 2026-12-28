@@ -27,6 +27,10 @@ public abstract class OllamaPlatformServiceBase(ILogger<OllamaPlatformServiceBas
     /// <returns>The absolute model-store path, or <see langword="null"/> when this platform is unsupported.</returns>
     public abstract string? ResolveDefaultModelDirectory();
 
+    /// <summary>Gets an optional system service store to discover without redirecting user-owned servers to it.</summary>
+    /// <value>The service account model path when this platform separates service and desktop users.</value>
+    protected virtual string? ServiceModelDirectory => null;
+
     /// <summary>Returns platform-specific mounted storage roots that can be inspected without traversing the host filesystem recursively.</summary>
     /// <returns>Mounted roots suitable for user review.</returns>
     public virtual IReadOnlyList<string> ResolveMountedStorageRoots()
@@ -61,6 +65,7 @@ public abstract class OllamaPlatformServiceBase(ILogger<OllamaPlatformServiceBas
             var inheritedDirectory = Environment.GetEnvironmentVariable("OLLAMA_MODELS");
             AddCandidate(candidates, defaultDirectory);
             AddCandidate(candidates, inheritedDirectory);
+            AddCandidate(candidates, ServiceModelDirectory);
 
             if (!string.IsNullOrWhiteSpace(defaultDirectory))
             {
@@ -418,17 +423,22 @@ public sealed class LinuxOllamaPlatformService(ILogger<LinuxOllamaPlatformServic
     /// Resolves default model directory as part of the linux Ollama platform service workflow, applying the service's runtime policy, state management, and diagnostics as required.
     /// </summary>
     /// <inheritdoc />
-    public override string? ResolveDefaultModelDirectory() {
-    try
+    public override string? ResolveDefaultModelDirectory()
     {
-        return "/usr/share/ollama/.ollama/models";
+        try
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            return string.IsNullOrWhiteSpace(home) ? null : Path.Combine(home, ".ollama", "models");
+        }
+        catch (Exception exception)
+        {
+            diagnosticLogger.LogError("LinuxOllamaPlatformService.ResolveDefaultModelDirectory failed ({FailureType}).", exception.GetType().Name);
+            throw;
+        }
     }
-    catch (Exception exception)
-    {
-        diagnosticLogger.LogError("LinuxOllamaPlatformService.ResolveDefaultModelDirectory failed ({FailureType}).", exception.GetType().Name);
-        throw;
-    }
-}
+
+    /// <inheritdoc />
+    protected override string ServiceModelDirectory => "/usr/share/ollama/.ollama/models";
 
     /// <summary>Returns common Linux user/removable mount roots without traversing the host root filesystem.</summary>
     /// <returns>Ready mounted storage directories visible below common mount parents.</returns>

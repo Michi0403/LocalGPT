@@ -622,17 +622,7 @@ namespace LocalGPT
             }
             else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
             {
-                var xdgDataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
-                if (!string.IsNullOrWhiteSpace(xdgDataHome))
-                    return Path.GetFullPath(xdgDataHome);
-    
-                var linuxLocal = Environment.GetFolderPath(
-                    Environment.SpecialFolder.LocalApplicationData,
-                    Environment.SpecialFolderOption.DoNotVerify);
-                if (!string.IsNullOrWhiteSpace(linuxLocal))
-                    return Path.GetFullPath(linuxLocal);
-                if (!string.IsNullOrWhiteSpace(userProfile))
-                    return Path.GetFullPath(Path.Combine(userProfile, ".local", "share"));
+                return LocalGPTUserFolders.ResolveLocalApplicationData();
             }
     
             var configured = Environment.GetFolderPath(

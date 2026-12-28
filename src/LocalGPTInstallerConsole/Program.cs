@@ -43,7 +43,7 @@ internal static class Program
     {
         try
         {
-            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var localAppData = global::LocalGPT.LocalGPTUserFolders.ResolveLocalApplicationData();
             if (!string.IsNullOrWhiteSpace(localAppData))
             {
                 var root = Path.Combine(localAppData, "LocalGPT");
@@ -76,7 +76,7 @@ internal static class Program
             return false;
 
         var processPath = Environment.ProcessPath;
-        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var localAppData = global::LocalGPT.LocalGPTUserFolders.ResolveLocalApplicationData();
         if (string.IsNullOrWhiteSpace(processPath) || !File.Exists(processPath) || string.IsNullOrWhiteSpace(localAppData))
             return false;
 
@@ -289,6 +289,7 @@ internal static class Program
 
             ColorConsoleLoggerConfiguration colorLoggerProviderOptions = new ColorConsoleLoggerConfiguration() { EventId = 0 };
             ColorConsoleLoggerProvider colorLoggerProvider = new ColorConsoleLoggerProvider(colorLoggerProviderOptions);
+            global::LocalGPT.LocalGPTUserFolders.PrepareLinuxProfile();
             var setupLogPath = ResolveSetupLogPath();
             SetupFileLoggerProvider setupFileLoggerProvider = new SetupFileLoggerProvider(setupLogPath);
 
@@ -386,7 +387,7 @@ internal static class Program
                 }
                 if (options.RepairHyperlight && !options.InstallLocalGptWin)
                 {
-                    var appDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    var appDirectory = Path.Combine(global::LocalGPT.LocalGPTUserFolders.ResolveLocalApplicationData(),
                         "LocalGPT", GetReleaseRuntimeFolderName());
                     await ConfigureHyperlightAsync(appDirectory, options, logger).ConfigureAwait(false);
                 }
@@ -572,7 +573,7 @@ internal static class Program
                 return fromPath;
 
             var candidates = new List<string>();
-            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var localAppData = global::LocalGPT.LocalGPTUserFolders.ResolveLocalApplicationData();
             if (!string.IsNullOrWhiteSpace(localAppData))
                 candidates.Add(Path.Combine(localAppData, "Programs", "Ollama", exeName));
 
@@ -725,13 +726,14 @@ internal static class Program
                 throw new InvalidDataException($"LocalGPT application release {releaseVersion} does not match setup release {setupReleaseVersion}.");
 
             var setupBuildVersion = ReadSetupBuildVersion(setupZipPath, setupRoot);
-            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var localAppData = global::LocalGPT.LocalGPTUserFolders.ResolveLocalApplicationData();
             if (string.IsNullOrWhiteSpace(localAppData))
                 throw new InvalidOperationException("LOCALAPPDATA could not be resolved.");
             var targetPath = Path.Combine(localAppData, "LocalGPT");
             releases.CheckInstalledVersion(targetPath, runtimeRoot);
             if (options.ForceDelete)
                 DeleteIfExists(targetPath, logger);
+            global::LocalGPT.LocalGPTUserFolders.PrepareLinuxProfile();
             Directory.CreateDirectory(targetPath);
 
             // PublisherStudio identifies the runtime by its exact installed executable, never a
@@ -798,9 +800,7 @@ internal static class Program
 
     private static async Task ConfigureHyperlightAsync(string appDirectory, CliOptions options, ILogger logger)
     {
-        var userData = OperatingSystem.IsLinux() ? Environment.GetEnvironmentVariable("XDG_DATA_HOME") : null;
-        if (string.IsNullOrWhiteSpace(userData))
-            userData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify);
+        var userData = global::LocalGPT.LocalGPTUserFolders.ResolveLocalApplicationData();
         if (string.IsNullOrWhiteSpace(userData))
             throw new InvalidOperationException("Setup could not resolve the Hyperlight per-user application data folder.");
         var bundle = new HyperlightRuntimeBundle(appDirectory, Path.Combine(userData, "LocalGPT", "hyperlight-packages"),
@@ -1842,7 +1842,7 @@ internal static class Program
     {
         try
         {
-            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var localAppData = global::LocalGPT.LocalGPTUserFolders.ResolveLocalApplicationData();
 
             if (string.IsNullOrWhiteSpace(localAppData))
                 throw new InvalidOperationException("LOCALAPPDATA could not be resolved.");

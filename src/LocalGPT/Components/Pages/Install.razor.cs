@@ -98,6 +98,23 @@ namespace LocalGPT.Components.Pages
     /// <summary>Gets the detected per-user/runtime path layout shown on the setup page.</summary>
     /// <value>The application path layout value exposed by <see cref="Install"/>.</value>
     private LocalGptApplicationPathLayout? ApplicationPathLayout { get; set; }
+
+    /// <summary>File candidates visible to this launch, separate from the saved toolchain inventory.</summary>
+    private IReadOnlyList<(string Name, string? Location, bool OnPath)> LinuxTools = [];
+
+    /// <summary>Refreshes Linux setup evidence without changing drafts or invoking external commands.</summary>
+    private void RefreshLinuxTools()
+    {
+        try
+        {
+            LinuxTools = SetupDiscovery.InspectLinuxTools();
+        }
+        catch (Exception error)
+        {
+            LinuxTools = [];
+            Logger.LogWarning("Setup inspection unavailable ({FailureType}).", error.GetType().Name);
+        }
+    }
     /// <summary>
     /// Stores the internal install section user selected state used by <see cref="Install"/> while executing its surrounding workflow.
     /// </summary>
@@ -455,6 +472,8 @@ namespace LocalGPT.Components.Pages
         try
         {
             ApplicationPathLayout = ApplicationPaths.GetLayout();
+            if (ApplicationPathLayout.Platform == "linux")
+                RefreshLinuxTools();
             var current = Opts.CurrentValue.AICore ?? new AICoreOptions();
             // Provider settings are edited transactionally. Never alias IOptionsMonitor.CurrentValue into the UI;
             // otherwise typing a new endpoint mutates the live registry before Save and can replace another host.
