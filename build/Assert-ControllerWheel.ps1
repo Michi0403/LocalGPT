@@ -8,6 +8,9 @@ $failures = [System.Collections.Generic.List[string]]::new()
 foreach ($required in @(
     'function createControllerWheel(',
     'function createPadActions(',
+    'function pulse(point, badge',
+    "document.addEventListener('pointerdown', pointerFeedback, { capture: true, passive: true })",
+    'if (host.cursor() && !activeDialog()) host.snap(el);',
     'const padCommands = createPadActions(',
     'const claimed = padCommands.consume(gamepad, time, false)',
     'physical: map, mapping: pad.mapping',

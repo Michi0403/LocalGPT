@@ -1281,3 +1281,27 @@ html body .install-workbench button:is([data-pad-actions], [data-pad-open]) {
 html body .install-workbench button:is([data-pad-actions], [data-pad-open]):is(:hover, :focus) {
     background: #104c77 !important; color: white !important;
 }
+
+/* Short-lived input feedback stays outside the authored page and never takes a hit. */
+.pad-press-paw {
+    position: fixed !important; pointer-events: none !important; user-select: none;
+    z-index: 2147483646; width: 36px; height: 36px; margin: -18px 0 0 -18px;
+    background: url('../images/paw-cursor.svg') center / contain no-repeat;
+    filter: drop-shadow(0 1px 2px #122746a6); animation: pad-press 420ms ease-out both;
+}
+.pad-press-paw[data-badge]::after {
+    content: attr(data-badge); position: absolute; left: 31px; top: 5px;
+    padding: 2px 6px; border: 1px solid #fff; border-radius: 6px;
+    font: 700 14px/1.2 system-ui; background: #10283e; color: white;
+}
+@keyframes pad-press {
+    0% { opacity: .8; transform: scale(.68) rotate(-12deg); }
+    28% { opacity: 1; transform: scale(1.08); }
+    65% { opacity: 1; transform: scale(1); }
+    100% { opacity: 0; transform: translateY(-5px) scale(.93); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .pad-press-paw { animation: pad-still 320ms step-end both; }
+}
+@keyframes pad-still { from { opacity: 1; } to { opacity: 0; } }
+@media print { .pad-press-paw { display: none !important; } }

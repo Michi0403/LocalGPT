@@ -5,6 +5,7 @@
 - **Partial** — Prepare per-user installation and guided Linux setup on SteamOS. Native acceptance is pending.
 
 - Shared the Linux user folder resolver between setup and the application. New profile directories are private.
+- In cursor mode the D-pad jumps between controls and the left stick points freely. A brief paw shows pointer presses and mapped controller buttons, with a still version for reduced motion.
 - Added contextual controller actions, directional focus, mapped button prompts, a touch and keyboard wheel and six localized label sets. The controller PowerShell guard checks the shell and routing contract.
 - Include installed local media models alongside provider coverage, list Linux package tools and check listener ownership before saving Ollama restart settings.
 - Added a Menu wheel for focus, mode changes and per-controller button swaps. Run `pwsh -File build/Assert-ControllerWheel.ps1` for source checks. Physical input tests remain open.
