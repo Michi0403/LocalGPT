@@ -49,8 +49,18 @@ function Assert-HtmlSite([string]$Root) {
             $scriptSource = [regex]::Match($script.Value, '(?i)\bsrc\s*=\s*"(?<src>[^"]+)"')
             if (-not $scriptSource.Success) { throw "Mermaid module declaration has no theme script source: $($file.FullName)" }
             $sourcePath = ($scriptSource.Groups['src'].Value -split '[?#]', 2)[0]
-            $scriptPath = Assert-ContainedPath $Root (Join-Path $file.DirectoryName $sourcePath)
             $modulePath = [System.Net.WebUtility]::HtmlDecode($script.Groups['module'].Value)
+            if ($linuxPaths) {
+                $prefix = $Root.TrimEnd('/') + '/'
+                $scriptPath = [IO.Path]::GetFullPath([IO.Path]::Combine($file.DirectoryName, $sourcePath))
+                $moduleTarget = [IO.Path]::GetFullPath([IO.Path]::Combine([IO.Path]::GetDirectoryName($scriptPath), $modulePath))
+                if (!$scriptPath.StartsWith($prefix, [StringComparison]::Ordinal) -or
+                    !$moduleTarget.StartsWith($prefix, [StringComparison]::Ordinal) -or ![IO.File]::Exists($moduleTarget)) {
+                    throw "Broken generated Mermaid module: $($file.FullName) -> $modulePath"
+                }
+                continue
+            }
+            $scriptPath = Assert-ContainedPath $Root (Join-Path $file.DirectoryName $sourcePath)
             $moduleTarget = Assert-ContainedPath $Root (Join-Path (Split-Path -Parent $scriptPath) $modulePath)
             if (-not (Test-Path -LiteralPath $moduleTarget -PathType Leaf)) { throw "Broken generated Mermaid module: $($file.FullName) -> $modulePath" }
         }
