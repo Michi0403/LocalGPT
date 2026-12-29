@@ -110,6 +110,19 @@ function Assert-Documentation([string]$Root, [string]$Version, [bool]$OnlyHtml) 
         foreach ($token in $item.Tokens) { if (-not $body.Contains($token)) { throw "Documentation theme contract missing '$token' in $($item.File)" } }
     }
     $status = Read-Json (Join-Path $Root 'documentation-status.json')
+    $publicPaths = @([string](Get-StatusValue $status @('documentationCacheRoot') ''))
+    $manifestPath = Join-Path $Root 'manifest.json'
+    if (Test-Path -LiteralPath $manifestPath -PathType Leaf) {
+        $manifestText = [IO.File]::ReadAllText($manifestPath)
+        $fields = [regex]::Matches($manifestText, '"source_base_path"\s*:\s*("(?:[^"\\]|\\.)*")')
+        if ($fields.Count -ne 1) { throw "Expected one DocFX source_base_path. Found $($fields.Count)." }
+        $publicPaths += ($fields[0].Groups[1].Value | ConvertFrom-Json)
+    }
+    foreach ($value in $publicPaths) {
+        if ($value -match '^(?:[/\\]|[a-z][a-z0-9+.-]*:)|(?:^|[/\\])\.\.(?:[/\\]|$)') {
+            throw 'The handbook contains a host-specific or escaping metadata path.'
+        }
+    }
     $actualVersion = [string](Get-StatusValue $status @('version','Version') '')
     if ([string]::IsNullOrWhiteSpace($actualVersion)) { throw 'Documentation status does not declare a version.' }
     if ($Version -and $actualVersion -ne $Version) { throw "Documentation version $actualVersion does not match $Version" }
@@ -226,7 +239,7 @@ try {
     $meta = [ordered]@{
         deploymentSource = $(if ($Archive) { 'tracked Kawaii documentation snapshot' } else { 'explicit documentation directory (HTML-only Pages snapshot)' })
         version = [string](Get-StatusValue $status @('version','Version') '')
-        artifact = [IO.Path]::GetFullPath($Output)
+        artifact = '.'
         pagesPdfPublished = [bool]$Archive -and [bool](Get-StatusValue $status @('pdfAvailable','PdfAvailable') $false)
         localLinksValid = $true
         htmlAccessibilityValid = $true

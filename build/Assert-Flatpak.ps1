@@ -36,12 +36,36 @@ foreach ($tree in $release,$native) {
     $matchesFound = @($tree.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -ceq 'IncludeFlatpak' })
     if ($matchesFound.Count -ne 1 -or $matchesFound[0].DefaultValue) { throw "Expected one opt-in switch, found $($matchesFound.Count)." }
 }
-foreach ($name in 'Resolve-ReleaseProfile','Get-RequiredRuntimeArtifactNames','Get-RuntimeResumeKey') {
+foreach ($name in 'Get-HostDefaultRuntimes','Resolve-ReleaseProfile','Get-RequiredRuntimeArtifactNames','Get-RuntimeResumeKey') {
     $functions = @($release.FindAll({param($item)
         $item -is [Management.Automation.Language.FunctionDefinitionAst] -and $item.Name -ceq $name
     },$false))
     if ($functions.Count -ne 1) { throw "Expected one $name. Found $($functions.Count)." }
     . ([scriptblock]::Create($functions[0].Extent.Text))
+}
+$skipSwitch = @($release.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -ceq 'SkipLinux' })
+if ($skipSwitch.Count -ne 1 -or $skipSwitch[0].DefaultValue) { throw "Expected one opt-in SkipLinux switch, found $($skipSwitch.Count)." }
+$windows = @('win-x64','win-x86','win-arm64')
+$mac = @('osx-x64','osx-arm64')
+$linux = @('linux-x64','linux-arm64')
+foreach ($family in 'macOS','Windows','Linux') {
+    $normalTargets = @(Get-HostDefaultRuntimes -HostFamily $family)
+    $expectedTargets = switch ($family) {
+        'macOS' { $mac + $linux + $windows }
+        'Windows' { $windows }
+        'Linux' { $linux }
+    }
+    if (($normalTargets -join '|') -cne ($expectedTargets -join '|')) { throw "Wrong default targets on $family." }
+    if ($family -eq 'Linux') {
+        $rejected = $false
+        try { Get-HostDefaultRuntimes -HostFamily $family -WithoutLinux }
+        catch { if ($_.Exception.Message -notlike 'A Linux host requires*') { throw }; $rejected = $true }
+        if (!$rejected) { throw 'Linux must not build an empty target list.' }
+    } else {
+        $splitTargets = @(Get-HostDefaultRuntimes -HostFamily $family -WithoutLinux)
+        $expectedSplit = @($normalTargets | Where-Object { $_ -notin $linux })
+        if (($splitTargets -join '|') -cne ($expectedSplit -join '|')) { throw "Wrong delegated targets on $family." }
+    }
 }
 $script:releaseSourceFingerprint = 'metadata-check'
 $wireIdentity = @{ Sha256 = 'a' * 64 }

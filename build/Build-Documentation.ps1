@@ -3399,6 +3399,21 @@ Use the grouped API navigation to browse namespaces, types, properties, methods,
     # published. Keep the source PDF untouched and keep the Pages validator strict.
     [void](Remove-LocalGptStaleGeneratedDocumentationPdfs -Root $siteRoot -ExpectedPdfName $pdfName)
 
+    # This file ships in both the installers and Pages. Normalize fresh and cached DocFX output.
+    $siteManifest = Join-Path $siteRoot 'manifest.json'
+    if ($docfxBuildSucceeded -and (Test-Path -LiteralPath $siteManifest -PathType Leaf)) {
+        $manifestText = [IO.File]::ReadAllText($siteManifest)
+        $basePathField = [regex]'(?m)^([ \t]*"source_base_path"\s*:\s*)"(?:[^"\\]|\\.)*"'
+        $fieldCount = $basePathField.Matches($manifestText).Count
+        if ($fieldCount -ne 1) { throw "Expected one DocFX source_base_path. Found $fieldCount." }
+        $relativeDocs = (Get-LocalGptRelativePath -Root $RepositoryRoot -Path $docsRoot).Replace('\','/')
+        if ([IO.Path]::IsPathRooted($relativeDocs)) { throw 'Documentation source must belong to this checkout.' }
+        $portableManifest = $basePathField.Replace($manifestText, ('$1"' + $relativeDocs + '"'))
+        [IO.File]::WriteAllText($siteManifest, $portableManifest, [Text.UTF8Encoding]::new($false))
+    }
+    $publicCacheRoot = Get-LocalGptRelativePath -Root $RepositoryRoot -Path $documentationToolCacheRoot
+    if ([IO.Path]::IsPathRooted($publicCacheRoot)) { $publicCacheRoot = '' }
+
     if ($docfxBuildSucceeded -and $htmlPreflightValidated -and -not $documentationHtmlCacheReused) {
         $cacheManifest = [ordered]@{
             schemaVersion = 2
@@ -3829,7 +3844,7 @@ foreach ($publishRoot in $publishRoots) {
         browserJavaScriptHeapMb = $browserJavaScriptHeapMb
         documentationNodeHeapMb = $documentationNodeHeapMb
         docfxBuildMaxParallelism = $docfxBuildMaxParallelism
-        documentationCacheRoot = $documentationToolCacheRoot
+        documentationCacheRoot = $publicCacheRoot.Replace('\','/')
         pdfSizeLimitEnforced = $false
         completeApiReference = $documentationMode -eq "docfx" -and $apiYamlCount -gt 1 -and $apiHtmlCount -gt 1 -and $unresolvedAssemblyReferences.Count -eq 0
         unresolvedAssemblyReferenceCount = $unresolvedAssemblyReferences.Count

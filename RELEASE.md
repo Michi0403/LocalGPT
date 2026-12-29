@@ -22,6 +22,10 @@ The default LocalGPT release packs the protocol once and uses the same NuGet for
 
 ### Linux x64 and ARM64 builds and Mac handoff
 
+The default Mac build includes macOS, Windows and Linux. When a native Linux builder is responsible for both Linux architectures, run `./Build-Release.ps1 -Runtime all -SkipLinux` on the Mac. This produces the two Mac and three Windows targets, including their webserver packages. On Windows the same switch leaves the Windows targets and skips WSL. Use separate output roots for different target sets. The switch rejects explicit runtime selections and required Linux steps.
+
+Transfer the Mac bundle's 1-Wire package and its verified SHA-256 to the Deck. Supply both `-WireProtocolPackagePath` and `-WireProtocolPackageSha256` to the Linux command below. Verify both inventories before merging downloads. Keep each builder's checksum manifest separate until reconciling the final file list.
+
 Run on the Deck from the same reviewed main commit as the Mac, after the local development build. Keep the existing Mac signing and notarization workflow on macOS. Use an empty release root for a new revision.
 
 ```powershell
