@@ -13,6 +13,19 @@ $release = Get-ScriptTree 'Build-Release.ps1'
 $native = Get-ScriptTree 'build/NativeReleasePackaging.ps1'
 # On Unix a dot-prefixed staging folder is hidden, including when addressed by its literal path.
 $bundle = Get-ScriptTree 'build/flatpak/Build-Flatpak.ps1'
+$runtimeChecks = @($bundle.FindAll({param($item)
+    $item -is [Management.Automation.Language.FunctionDefinitionAst] -and $item.Name -ceq 'Assert-FlatpakRuntime'
+}, $false))
+if ($runtimeChecks.Count -ne 1) { throw "Expected one runtime guard, found $($runtimeChecks.Count)." }
+. ([scriptblock]::Create($runtimeChecks[0].Extent.Text))
+$arm = 'org.freedesktop.Platform/aarch64/25.08'
+Assert-FlatpakRuntime -Lines @('[Application]',"runtime=$arm") -Expected $arm
+foreach ($invalid in @('name=app'),@("runtime=$arm","runtime=$arm"),@('runtime=org.freedesktop.Platform/x86_64/25.08')) {
+    $rejected = $false
+    try { Assert-FlatpakRuntime -Lines $invalid -Expected $arm }
+    catch { if ($_.Exception.Message -notlike 'Expected one Flatpak runtime*') { throw }; $rejected = $true }
+    if (!$rejected) { throw 'Accepted missing, duplicate or wrong-architecture Flatpak runtime.' }
+}
 $payloadLookups = @($bundle.FindAll({param($item)
     $item -is [Management.Automation.Language.CommandAst] -and $item.GetCommandName() -eq 'Get-Item' -and
     $item.CommandElements.Extent.Text -ccontains '$WorkingPayload'
@@ -34,11 +47,20 @@ $script:releaseSourceFingerprint = 'metadata-check'
 $Configuration = 'Release'
 $WireProtocolVersion = $ReleasePackagingVersion = 'metadata-check'
 $IncludeWindowsWrapper = $UseBundledWireProtocolPackage = $UseContainerPackaging = $ProvisionNativePackagingTools = $false
-$IncludeFlatpak = $RequireOptionalNativePackages = $false
+$IncludeArchPackage = $IncludeFlatpak = $RequireOptionalNativePackages = $false
 $defaultKey = Get-RuntimeResumeKey
 foreach ($rid in 'linux-x64','linux-arm64','win-x64','osx-arm64') {
-    $IncludeFlatpak = $RequireOptionalNativePackages = $false
+    $IncludeArchPackage = $IncludeFlatpak = $RequireOptionalNativePackages = $false
     $normal = @(Get-RequiredRuntimeArtifactNames $rid '1.2.3')
+    $IncludeArchPackage = $true
+    if ((Get-RuntimeResumeKey) -ceq $defaultKey) { throw 'Arch packages must invalidate cached builds.' }
+    $withArch = @(Get-RequiredRuntimeArtifactNames $rid '1.2.3')
+    $archNames = @($withArch | Where-Object { $_ -clike '*.pkg.tar.zst' })
+    if ($rid.StartsWith('linux-')) {
+        $arch = if ($rid -eq 'linux-x64') { 'x86_64' } else { 'aarch64' }
+        if ($archNames.Count -ne 1 -or $archNames[0] -cne "localgpt-1.2.3-1-$arch.pkg.tar.zst") { throw "Invalid Arch package list for $rid." }
+    } elseif ($archNames.Count) { throw "Unexpected Arch package for $rid." }
+    $IncludeArchPackage = $false
     $IncludeFlatpak = $true
     if ((Get-RuntimeResumeKey) -ceq $defaultKey) { throw 'Flatpak must invalidate cached runtime builds.' }
     $extra = @(Get-RequiredRuntimeArtifactNames $rid '1.2.3')
@@ -64,4 +86,12 @@ $debAssignments = @($native.FindAll({param($item)
 if ($debAssignments.Count -ne 1) { throw "Expected one Debian argument list, found $($debAssignments.Count)." }
 $helperFlags = [regex]::Matches($debAssignments[0].Right.Extent.Text, "'--executable',\s*'install-dependencies\.sh'").Count
 if ($helperFlags -ne 1) { throw "Expected one executable DEB dependency helper, found $helperFlags." }
-Write-Host 'Verified release declarations, optional package names, DEB helper and resume keys.'
+$debRepack = @($native.FindAll({param($item)
+    $item -is [Management.Automation.Language.CommandAst] -and $item.GetCommandName() -ceq 'New-NativeDeb'
+}, $true))
+if ($debRepack.Count -ne 1) { throw "Expected one native Debian repack, found $($debRepack.Count)." }
+$testCalls = @($release.FindAll({param($item)
+    $item -is [Management.Automation.Language.CommandAst] -and $item.GetCommandName() -ceq 'Test-LinuxReleasePackages'
+}, $true))
+if ($testCalls.Count -ne 2) { throw "Expected new and resumed Linux package checks, found $($testCalls.Count)." }
+Write-Host 'Verified release declarations, optional package names, native DEB repack, install checks and resume keys.'

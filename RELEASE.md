@@ -4,13 +4,36 @@
 
 Prepare per-user installation and guided Linux setup on SteamOS. See the [native Linux Flatpak recipe](build/flatpak/README.md) for the opt-in packaging checks.
 
-### Linux x64 build and Mac handoff
+### Linux x64 and ARM64 builds and Mac handoff
 
 Run on the Deck from the same reviewed main commit as the Mac, after the local development build. Keep the existing Mac signing and notarization workflow on macOS. Use an empty release root for a new revision.
 
 ```powershell
 pwsh -NoProfile -File ./Build-Release.ps1 -Runtime linux-x64 -IncludeFlatpak -RequireOptionalNativePackages -ReleaseOutputRoot ./artifacts/release
 ```
+
+Every new DEB needs native `dpkg-deb` to repack the validated payload. Install `dpkg` in the Linux builder or use Homebrew `dpkg` on macOS. On Windows prefer the WSL Linux builder. The shared 1.1.3 tool supplies the metadata and launcher checks. Its intermediate PAX archive is unsuitable for installation.
+
+For both architectures in one version folder, install the two Freedesktop runtimes as described in the [Flatpak recipe](build/flatpak/README.md). Run this command on x86_64 Linux with a fresh output root.
+
+```powershell
+pwsh -NoProfile -File ./Build-Release.ps1 -Runtime all -IncludeFlatpak -RequireOptionalNativePackages -ArchPackage Require -LinuxPackageTests Require -ReleaseOutputRoot ./artifacts/release/linux
+```
+
+Use `-Runtime linux-arm64` to build only that target. Use separate output roots for separate invocations. Verify the manifest in `artifacts/release/linux/9.2.0` for the combined run. Inspect each architecture separately before handoff.
+
+On Linux, `-ArchPackage Auto` adds pacman archives on a non-root builder with makepkg, fakeroot, bsdtar, pacman and zstd. Install Arch's base-devel group in the development distribution. Runtime dependencies are resolved on the target. Review makepkg's standard `.BUILDINFO` for builder paths and package inventory before publication. Keep the SteamOS base unchanged.
+
+For repeatable install checks cache the official images using rootless Podman on the host. Refresh deliberately before releases. The script uses `distrobox-host-exec` for host Podman when available. Ensure release paths are shared at the same absolute location.
+
+```sh
+podman pull docker.io/library/debian:trixie-slim
+podman pull docker.io/library/ubuntu:24.04
+podman pull registry.fedoraproject.org/fedora:44
+podman pull docker.io/library/archlinux:latest
+```
+
+On fresh and resumed Linux bundles, `-LinuxPackageTests Auto` checks available formats and reports missing prerequisites. Use `Require` for all four distributions. Use `Off` on either setting to opt out. Each disposable container receives one read-only package. Native checks download dependencies from the distribution, install, compare the launcher binary with the ZIP, check runtime linkage and uninstall. Cross-target checks run offline and verify package metadata and the ZIP's ELF header. Test native installation and application startup separately on a matching CPU. The checks never launch the apps or mount a profile. Rerun a single target with `pwsh -NoProfile -File ./build/Test-LinuxPackages.ps1 -VersionDirectory ./artifacts/release/linux/9.2.0 -Runtime linux-x64`.
 
 The strict build requires the application ZIP, setup ZIP, tar.gz, DEB, RPM, AppImage and Flatpak. Check `sha256sum --check SHA256SUMS.txt` inside `artifacts/release/9.2.0`. Record the commit, runtime and version alongside the checksums. Compare the release tag with that commit and review the existing GitHub asset names and digests before proposing missing Linux files. Preserve Mac signatures and shared files. Reconcile checksums with the release owner. A build does not authorize an upload or replacement.
 
@@ -26,7 +49,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Cannot read the selected release.' }
 ./build/Compare-LinuxRelease.ps1 -Product LocalGPT -VersionDirectory $bundle -ExpectedTag TAG -GitHubReleaseJson ($inventory -join [Environment]::NewLine)
 ```
 
-For PublisherStudio use `-Product PublisherStudio` and its version folder. The check verifies the entire local manifest, then reports Linux assets only. Missing files need review. A conflict, missing digest or missing file on an immutable release blocks the comparison. Verify the tag commit separately. Do not send signed or shared assets twice.
+For PublisherStudio use `-Product PublisherStudio` and its version folder. Pass `-Runtime linux-arm64` for the second architecture. The check verifies the entire local manifest, then reports Linux assets only. Missing files need review. A conflict, missing digest or missing file on an immutable release blocks the comparison. Verify the tag commit separately. Do not send signed or shared assets twice.
 
 ## LocalGPT 9.1.9 · Bashful Beluga
 

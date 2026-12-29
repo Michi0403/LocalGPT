@@ -4,14 +4,23 @@
 
 ## Verify the builder
 
-Use PowerShell 7 on the target Linux architecture. The build reuses the installed Freedesktop Platform 25.08 for both the build base and runtime because the payload is already compiled. The normal .NET, documentation, package and licensing prerequisites still apply.
+Use PowerShell 7 on Linux. The build reuses the installed Freedesktop Platform 25.08 for both the build base and runtime because the payload is already compiled. The normal .NET, documentation, package and licensing prerequisites still apply.
 
 ```powershell
 pwsh -NoProfile -File ./build/Assert-Flatpak.ps1
 pwsh -NoProfile -File ./build/flatpak/Build-Flatpak.ps1 -Rid linux-x64 -CheckHost
 ```
 
-For an approved final build from verified main, add `-Runtime linux-x64 -IncludeFlatpak` to `Build-Release.ps1`. Use `linux-arm64` on an arm64 Linux builder. The flag requires exactly one native Linux target. A missing runtime or wrong machine fails before the build. RPM and AppImage have separate tool requirements. Request both with `-RequireOptionalNativePackages`. The usual builds without those switches retain their default package lists.
+For an approved final build from verified main, add `-Runtime linux-x64 -IncludeFlatpak` to `Build-Release.ps1`. Use `-Runtime all` on x86_64 Linux to include both architectures in one version folder. A native builder can package its own architecture. An x86_64 Linux host can also package `linux-arm64` without executing ARM code. The preflight requires the exact target runtime. RPM and AppImage have separate tool requirements. Request both with `-RequireOptionalNativePackages`. Flatpak remains opt-in. The [release notes](../../RELEASE.md) cover Arch and distribution install tests.
+
+For ARM64, install the matching runtime and check the builder first.
+
+```sh
+flatpak install --arch=aarch64 --no-related flathub org.freedesktop.Platform//25.08
+pwsh -NoProfile -File ./build/flatpak/Build-Flatpak.ps1 -Rid linux-arm64 -CheckHost
+```
+
+On SteamOS use a development Distrobox with the repository and output visible at the same absolute paths on both sides. Use the box's RPM, AppImage and AppStream tools. Expose host Flatpak as a command named `flatpak` via `distrobox-host-exec` and check its runtime list first. This shares the host installation and does not emulate another CPU. Test installation and launch on hardware matching the target.
 
 The native packager finishes Flatpak last, consuming its existing temporary payload. It checks the ELF architecture and executable bit, adds the launcher, desktop file, AppStream metadata, icon, license and notices, and exports branch `stable`. It refuses to overwrite a loose Flatpak. Release checksums and runtime resumption include the selected package. Keep the prior verified artifacts.
 

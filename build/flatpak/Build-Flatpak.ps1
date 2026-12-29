@@ -58,15 +58,29 @@ if (![Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([Runtime.Interop
     throw 'Flatpak packaging needs a native Linux builder.'
 }
 $tool = (Get-Command flatpak -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
-$native = & $tool --default-arch
-if ($LASTEXITCODE -ne 0 -or $native -cne $architecture) { throw "Use the native $architecture Linux builder for $Rid." }
+$hostArch = @(& $tool --default-arch)
+if ($LASTEXITCODE -ne 0 -or $hostArch.Count -ne 1 -or
+    ($hostArch[0] -cne $architecture -and !($hostArch[0] -ceq 'x86_64' -and $architecture -ceq 'aarch64'))) {
+    throw "Unsupported Linux builder for $Rid."
+}
 function Invoke-Flatpak([string[]]$Arguments) {
     & $tool @Arguments | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "flatpak $($Arguments[0]) failed with code $LASTEXITCODE." }
 }
-$runtimePath = & $tool info "--arch=$architecture" --show-location "$platform//$branch"
-if ($LASTEXITCODE -ne 0 -or !$runtimePath) { throw "Install the $platform//$branch runtime for $architecture first." }
-if ($CheckHost) { Write-Host "$id uses $platform//$branch on $native."; return }
+# Cross-packaging uses a prepublished payload. No target code executes on the build host.
+$expectedRuntime = "$platform/$architecture/$branch"
+$runtimeRef = @(& $tool info "--arch=$architecture" --show-ref "$platform//$branch")
+if ($LASTEXITCODE -ne 0 -or $runtimeRef.Count -ne 1 -or $runtimeRef[0] -cne "runtime/$expectedRuntime") {
+    throw "Install the $platform//$branch runtime for $architecture first."
+}
+if ($CheckHost) { Write-Host "$id targets $expectedRuntime on $($hostArch[0])."; return }
+
+function Assert-FlatpakRuntime([string[]]$Lines,[string]$Expected) {
+    $values = @($Lines | Where-Object { $_ -cmatch '^runtime=' })
+    if ($values.Count -ne 1 -or $values[0] -cne "runtime=$Expected") {
+        throw "Expected one Flatpak runtime $Expected, found $($values.Count) runtime entries."
+    }
+}
 
 # Consume only the temporary working payload created by NativeReleasePackaging after all other formats.
 $output = Split-Path -Parent $Destination
@@ -97,6 +111,7 @@ New-Item -ItemType Directory -Path $work | Out-Null
 try {
     # No compiler runs in the sandbox. The installed Platform can serve as both build base and runtime.
     Invoke-Flatpak @('build-init',"--arch=$architecture",$tree,$id,$platform,$platform,$branch)
+    Assert-FlatpakRuntime -Lines (Get-Content -LiteralPath (Join-Path $tree 'metadata')) -Expected $expectedRuntime
     $files = Join-Path $tree 'files'
     $licenses = Join-Path $files "share/licenses/$id"
     foreach ($path in 'bin','lib','share/applications','share/metainfo','share/icons/hicolor/scalable/apps',"share/licenses/$id") {

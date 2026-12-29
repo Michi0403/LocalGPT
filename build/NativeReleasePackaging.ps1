@@ -18,6 +18,7 @@ param(
     [ValidateSet('dmg','pkg')][string]$FinalizeMacArtifact,
     [string]$MacIconSource = '',
     [string]$DmgBackgroundPath = '',
+    [switch]$IncludeArchPackage,
     [switch]$IncludeFlatpak
 )
 $ErrorActionPreference = 'Stop'
@@ -1957,6 +1958,61 @@ exec "$HERE/__EXECUTABLE__" "$@"
         return $false
     } finally { Remove-Item -LiteralPath $appDir -Recurse -Force -ErrorAction SilentlyContinue }
 }
+function New-NativeDeb([string]$Source,[string]$Destination,[string]$Architecture,[string[]]$ToolArguments) {
+    $dpkg = Resolve-HomebrewFormulaExecutable 'dpkg-deb' 'dpkg'
+    if (!$dpkg -and $isMacHost -and $ProvisionHomebrewTools) {
+        $brew = Get-ExternalCommandPath 'brew'
+        if ($brew) {
+            & $brew install dpkg | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw 'Homebrew could not provision dpkg.' }
+            $dpkg = Resolve-HomebrewFormulaExecutable 'dpkg-deb' 'dpkg'
+        }
+    }
+    if (!$dpkg) { throw 'Native DEB repack requires dpkg-deb. Install dpkg in the Linux builder, use Homebrew dpkg on macOS, or delegate Linux packaging to WSL.' }
+    $name = $ProductName.ToLowerInvariant()
+    $app = if ($name -eq 'localgpt') { 'LocalGPT' } else { 'PublisherStudio.Web' }
+    if ($name -cnotin @('localgpt','publisherstudio') -or $ExecutableName -cne $app -or
+        (Split-Path -Leaf $Source) -cnotmatch '^\.payload-[a-f0-9]{32}$' -or
+        (Split-Path -Parent $Source) -cne (Split-Path -Parent $Destination) -or
+        (Test-Path -LiteralPath $Destination) -or (Get-Item -LiteralPath $Source -Force).LinkType -or
+        @(Get-ChildItem -LiteralPath $Source -Force -Recurse -Attributes ReparsePoint).Count) {
+        throw 'Expected a fresh DEB destination and a regular disposable Linux payload.'
+    }
+    $work = Join-Path (Split-Path -Parent $Destination) ('deb-repack-' + [guid]::NewGuid().ToString('N'))
+    $tree = Join-Path $work 'root'
+    $appRoot = Join-Path $tree "opt/$name"
+    $managed = Join-Path $work 'managed.deb'
+    $complete = Join-Path $work 'native.deb'
+    New-Item -ItemType Directory -Path $work | Out-Null
+    try {
+        # The 1.1.3 tool verifies the launch contract but emits PAX headers that dpkg cannot install.
+        # Read only its control fields. Reuse the published files without extracting an archive.
+        Invoke-PackagingTool ($ToolArguments + @('--output',$managed))
+        $control = @(& $dpkg --field $managed)
+        if ($LASTEXITCODE -ne 0 -or "Package: $name" -cnotin $control -or "Version: $Version" -cnotin $control -or
+            "Architecture: $Architecture" -cnotin $control) { throw 'Unexpected managed Debian control fields.' }
+        foreach ($folder in 'DEBIAN','usr/bin','opt') {
+            New-Item -ItemType Directory -Path (Join-Path $tree $folder) -Force | Out-Null
+        }
+        Write-Utf8NoBom (Join-Path $tree 'DEBIAN/control') (($control -join "`n") + "`n")
+        $launcher = Join-Path $tree "usr/bin/$name"
+        Write-Utf8NoBom $launcher ("#!/bin/sh`nexec /opt/$name/$app " + '"$@"' + "`n")
+        Set-UnixExecutable $launcher
+        Set-UnixExecutable (Join-Path $Source $app)
+        Set-UnixExecutable (Join-Path $Source 'install-dependencies.sh')
+        [IO.Directory]::Move($Source,$appRoot)
+        try {
+            & $dpkg --root-owner-group -Zgzip -z6 --build $tree $complete | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw "Native DEB repack failed for $Rid." }
+        } finally { [IO.Directory]::Move($appRoot,$Source) }
+        $identity = @(& $dpkg --field $complete Package Version Architecture)
+        if ($LASTEXITCODE -ne 0 -or $identity.Count -ne 3 -or "Package: $name" -cnotin $identity -or
+            "Version: $Version" -cnotin $identity -or "Architecture: $Architecture" -cnotin $identity) {
+            throw 'Unexpected native Debian package identity.'
+        }
+        [IO.File]::Move($complete,$Destination)
+    } finally { Remove-Item -LiteralPath $work -Recurse -Force }
+}
 function New-Rpm([string]$Source,[string]$Destination,[string]$Architecture) {
     $rpmbuild = $null
     if ($isLinuxHost -or $isMacHost) { $rpmbuild = Resolve-RpmBuildPath }
@@ -1976,6 +2032,16 @@ function New-Rpm([string]$Source,[string]$Destination,[string]$Architecture) {
         return $false
     }
 
+    # Only the optional CoreCLR tracepoint provider needs the legacy LTTng ABI.
+    $rpmDependencies = @'
+# Preserve the exact published .NET apphost and native libraries, including cross-builds.
+%undefine __brp_strip
+%undefine __brp_strip_comment_note
+%undefine __brp_strip_static_archive
+%global __requires_exclude_from ^/opt/localgpt/libcoreclrtraceptprovider[.]so$
+Suggests: liblttng-ust.so.0()(64bit)
+Requires: glibc, libgcc, libstdc++, ca-certificates, openssl-libs, libicu, tzdata, krb5-libs
+'@
     $rpmTarget = "$Architecture-unknown-linux"
     try {
         if ($engine) {
@@ -1994,7 +2060,8 @@ Name: $($ProductName.ToLowerInvariant())
 Version: $Version
 Release: 1
 Summary: $ProductName
-License: Open Source
+License: Apache-2.0
+$rpmDependencies
 BuildArch: $Architecture
 %description
 $ProductName
@@ -2028,13 +2095,17 @@ cp /root/rpmbuild/RPMS/*/*.rpm /out/package.rpm
             Copy-Item -Path (Join-Path $Source '*') -Destination $payload -Recurse -Force
             $lower = $ProductName.ToLowerInvariant()
             $spec = Join-Path $top 'SPECS/package.spec'
+            # On cross-builds BuildArch reruns RPM's native compatibility check despite --target.
+            $crossBuild = $isLinuxHost -and -not (Test-TargetMatchesHostArchitecture $Rid)
+            $buildArch = if ($crossBuild) { '' } else { "BuildArch: $Architecture" }
             $specText = @"
 Name: $lower
 Version: $Version
 Release: 1
 Summary: $ProductName
-License: Open Source
-BuildArch: $Architecture
+License: Apache-2.0
+$rpmDependencies
+$buildArch
 %description
 $ProductName
 %install
@@ -2053,6 +2124,9 @@ if test -f %{buildroot}/opt/$lower/hyperlight/bin/hluk; then chmod 0755 %{buildr
             if ($LASTEXITCODE -ne 0) { throw 'rpmbuild failed.' }
             $rpm = Get-ChildItem (Join-Path $top 'RPMS') -Filter '*.rpm' -File -Recurse | Select-Object -First 1
             if (-not $rpm) { throw 'rpmbuild produced no RPM.' }
+            if ($crossBuild -and !$rpm.Name.EndsWith(".$Architecture.rpm",[StringComparison]::Ordinal)) {
+                throw "Unexpected RPM architecture for $Rid."
+            }
             Copy-Item -LiteralPath $rpm.FullName -Destination $Destination -Force
             return $true
         } finally { Remove-Item -LiteralPath $top -Recurse -Force -ErrorAction SilentlyContinue }
@@ -2186,14 +2260,23 @@ elseif ($Rid.StartsWith('linux-')) {
         Add-Artifact $artifacts $tar
         $debArch = if ($Rid.EndsWith('arm64')) { 'arm64' } else { 'amd64' }
         $deb = Join-Path $OutputDirectory "$base.deb"
-        $debArgs = @('deb','--source',$workingPayload,'--output',$deb,'--package',$ProductName.ToLowerInvariant(),'--version',$Version,'--architecture',$debArch,'--executable',$ExecutableName,'--executable','install-dependencies.sh','--description',"$ProductName $Mode")
-        if ($DependencyPolicy -eq 'PublisherStudio') { $debArgs += @('--dependency','ffmpeg') }
-        Invoke-PackagingTool ($debArgs + $guestExecutableArguments); Add-Artifact $artifacts $deb
+        $debArgs = @('deb','--source',$workingPayload,'--package',$ProductName.ToLowerInvariant(),'--version',$Version,'--architecture',$debArch,'--executable',$ExecutableName,'--executable','install-dependencies.sh','--description',"$ProductName $Mode")
+        foreach ($dep in 'ca-certificates','libc6','libgcc-s1','libstdc++6','libgssapi-krb5-2','tzdata',
+            'libssl3t64 | libssl3','libicu78 | libicu76 | libicu74 | libicu72 | libicu70') {
+            $debArgs += @('--dependency',$dep)
+        }
+        if ($DependencyPolicy -eq 'PublisherStudio') { $debArgs += @('--dependency','ffmpeg','--dependency','libfontconfig1') }
+        New-NativeDeb $workingPayload $deb $debArch ($debArgs + $guestExecutableArguments)
+        Add-Artifact $artifacts $deb
         $rpm = Join-Path $OutputDirectory "$base.rpm"
         $rpmArch = if ($Rid.EndsWith('arm64')) { 'aarch64' } else { 'x86_64' }
         if (New-Rpm $workingPayload $rpm $rpmArch) { Add-Artifact $artifacts $rpm }
         $appImage = Join-Path $OutputDirectory "$base.AppImage"
         if (New-AppImage $workingPayload $appImage) { Add-Artifact $artifacts $appImage }
+        if ($IncludeArchPackage) {
+            $archPath = & (Join-Path $PSScriptRoot 'Build-ArchPackage.ps1') -Product $ProductName -Version $Version -Architecture $rpmArch -Payload $workingPayload -OutputDirectory $OutputDirectory
+            Add-Artifact $artifacts $archPath
+        }
         if ($IncludeFlatpak) {
             # Run last. Flatpak takes ownership of the disposable payload after every other format.
             $flatpakPath = Join-Path $OutputDirectory "$base.flatpak"

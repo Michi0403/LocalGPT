@@ -57,6 +57,9 @@ if ($hashes.Count -ne ($files.Count - 1) -or -not $hashes.ContainsKey('SOURCE-SH
 $arch = $Runtime.Substring(6)
 $zip = if ($Product -eq 'LocalGPT') { "linux$arch.zip" } else { "lin$arch.zip" }
 $assets = @($zip, "setup$zip") + @('tar.gz', 'deb', 'rpm', 'AppImage', 'flatpak' | ForEach-Object { "$Product-$version-$Runtime-full.$_" })
+$pkgArch = if ($Runtime -eq 'linux-x64') { 'x86_64' } else { 'aarch64' }
+$archPackage = "$($Product.ToLowerInvariant())-$version-1-$pkgArch.pkg.tar.zst"
+if ($hashes.ContainsKey($archPackage)) { $assets += $archPackage }
 if ($Product -eq 'LocalGPT') {
     $assets += "LocalGPT-WebServer-$version-$Runtime.zip"
     $hyperlight = @($hashes.Keys | Where-Object { $_ -clike "LocalGPT.Hyperlight.$Runtime.*.nupkg" })
