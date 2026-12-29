@@ -2,6 +2,7 @@
 
 **In development.**
 
+- Publish all release targets with the same 1-Wire NuGet, verify the DLL and installer archives, and share the checked package with PublisherStudio and other build hosts.
 - Build Linux x64 and ARM64 packages together on x64, including optional Flatpaks and native Arch pacman packages. Check Debian, Ubuntu, Fedora and Arch installs with rootless Podman on matching hardware.
 - Repack DEBs with native dpkg-deb to avoid unsupported PAX headers while retaining LocalGPT.ReleasePackaging 1.1.3.
 - Declare runtime dependencies for clean installs. Preserve .NET binaries during RPM packaging and keep legacy tracing optional.

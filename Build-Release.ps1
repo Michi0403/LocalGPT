@@ -4,7 +4,7 @@ param(
     [string]$Runtime = "all",
     [ValidateSet("Release", "Debug")]
     [string]$Configuration = "Release",
-    [string]$WireProtocolVersion = "2.1.1",
+    [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$WireProtocolVersion = "2.1.1",
     [string]$WireProtocolPackageUrl = "",
     [switch]$UseBundledWireProtocolPackage,
     [switch]$IncludeWindowsWrapper,
@@ -31,7 +31,9 @@ param(
     [ValidateSet('None', 'Update', 'UpdateWithSudo')][string]$DotNetWorkloads = 'None',
     [ValidateSet('Auto','Require','Off')][string]$LinuxPackageTests = 'Auto',
     [ValidateSet('Auto','Require','Off')][string]$ArchPackage = 'Auto',
-    [switch]$IncludeFlatpak
+    [switch]$IncludeFlatpak,
+    [string]$WireProtocolPackagePath = "",
+    [string]$WireProtocolPackageSha256 = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -335,7 +337,6 @@ function Initialize-ReleaseArtifactSourceIdentity {
 $script:runtimeResumeDirectory = Join-Path $artifacts ".runtime-resume-$appVersion"
 $script:releaseSourceFingerprint = Get-ReleaseSourceFingerprint -RepositoryRoot $root `
     -PreparedHyperlightRoot ([string]$env:LOCALGPT_HYPERLIGHT_PREPARED_BUNDLES) -HyperlightPackageVersion $suppliedHyperlightPackageVersion
-Initialize-ReleaseArtifactSourceIdentity -Version $appVersion
 
 
 function Prepare-LocalGptDocumentation {
@@ -748,26 +749,43 @@ function Complete-ReleaseBundle {
 
 function Ensure-WireProtocolPackage {
     New-Item -ItemType Directory -Path $packageDirectory -Force | Out-Null
-
+    if (($WireProtocolPackagePath -and $WireProtocolPackageUrl) -or
+        ($UseBundledWireProtocolPackage -and ($WireProtocolPackagePath -or $WireProtocolPackageUrl))) {
+        throw 'Select only one 1-Wire package file, download or bundled package.'
+    }
     if ($UseBundledWireProtocolPackage) {
-        if (-not (Test-Path $wirePackage)) {
-            throw "The bundled RID-neutral LocalGPT 1-Wire package is missing: $wirePackage"
+        $null = Get-WirePackageIdentity $wirePackage $WireProtocolVersion $WireProtocolPackageSha256
+        return
+    }
+
+    $source = $WireProtocolPackagePath
+    $download = $null
+    try {
+        if ($WireProtocolPackageUrl) {
+            $download = "$wirePackage.$([guid]::NewGuid().ToString('N')).download"
+            try { Invoke-WebRequest -Uri $WireProtocolPackageUrl -OutFile $download -UseBasicParsing }
+            catch { throw "Cannot download $wirePackageName. Supply the verified LocalGPT package file." }
+            $source = $download
         }
-        return
+        if (!$source -and !$ForceRebuildArtifacts) {
+            # A resumed release owns the original bytes, even after a later Debug pack.
+            $marker = Join-Path $artifacts "LocalGPT-$appVersion-SOURCE-SHA256.txt"
+            if ((Test-Path -LiteralPath $marker -PathType Leaf) -and
+                (Get-Content -LiteralPath $marker -Raw -Encoding UTF8).Trim() -eq $script:releaseSourceFingerprint) {
+                foreach ($prior in $wireResumePackage,(Join-Path $previousBundle $wirePackageName)) {
+                    if (Test-Path -LiteralPath $prior -PathType Leaf) { $source = $prior; break }
+                }
+            }
+        }
+        if ($source) {
+            $identity = Get-WirePackageIdentity $source $WireProtocolVersion $WireProtocolPackageSha256
+            Copy-WirePackage $identity $wirePackage
+            return
+        }
+    } finally {
+        if ($download -and (Test-Path -LiteralPath $download)) { Remove-Item -LiteralPath $download -Force }
     }
-
-    if (-not [string]::IsNullOrWhiteSpace($WireProtocolPackageUrl)) {
-        Write-Host "Downloading LocalGPT.WireProtocolVersion $WireProtocolVersion..." -ForegroundColor Cyan
-        $temporary = "$wirePackage.download"
-        Remove-Item $temporary -Force -ErrorAction SilentlyContinue
-        Invoke-WebRequest -Uri $WireProtocolPackageUrl -OutFile $temporary -UseBasicParsing
-        if (-not (Test-Path $temporary)) { throw "The protocol package download did not create a file." }
-        Move-Item $temporary $wirePackage -Force
-        return
-    }
-
     Write-Host "Packing the RID-neutral LocalGPT 1-Wire protocol once..." -ForegroundColor Cyan
-    Remove-Item $wirePackage -Force -ErrorAction SilentlyContinue
     Invoke-DotNet -Arguments @(
         "pack", $wireProject,
         "-c", $Configuration,
@@ -779,10 +797,14 @@ function Ensure-WireProtocolPackage {
         "-p:RuntimeIdentifier=",
         "-p:RuntimeIdentifiers="
     ) -FailureMessage "LocalGPT 1-Wire package creation failed."
+}
 
-    if (-not (Test-Path $wirePackage)) {
-        throw "The expected protocol package was not produced: $wirePackage"
-    }
+function Save-WireReleaseHandoff {
+    if ($SkipReleaseBundle) { return }
+    $handoff = Join-Path $packageDirectory 'release'
+    New-Item -ItemType Directory -Path $handoff -Force | Out-Null
+    Copy-WirePackage $wireIdentity (Join-Path $handoff $wirePackageName)
+    Write-Host "LocalGPT 1-Wire release handoff: $handoff ($($wireIdentity.Sha256))"
 }
 
 
@@ -791,6 +813,16 @@ function Install-ReleaseBrowserCompiler {
 
     & (Join-Path $root 'build/Provision-BrowserCompilerToolchain.ps1') -OutputDirectory $PayloadDirectory `
         -SdkPackageDirectory $browserCompilerSdk -ClangPackageDirectory $browserCompilerClang -RefreshBuildOutput
+}
+
+function Get-WireProperties {
+    return @(
+        "-p:UseLocalWireProtocolProject=false",
+        "-p:RestoreForceEvaluate=true",
+        "-p:LocalGptWireProtocolVersion=$WireProtocolVersion",
+        "-p:LocalGptWireProtocolPackageDirectory=$packageDirectory",
+        "-p:RestoreAdditionalProjectSources=$packageDirectory"
+    )
 }
 
 function Publish-UnixRuntime {
@@ -824,10 +856,11 @@ function Publish-UnixRuntime {
         Remove-Item -LiteralPath $publishFolder -Recurse -Force -ErrorAction SilentlyContinue
         New-Item -ItemType Directory -Path $publishFolder -Force | Out-Null
         Write-Host "Publishing LocalGPT $Rid $mode application payload (no setup console)..." -ForegroundColor Cyan
-        Invoke-DotNet -Arguments @(
+        $wireProperties = Get-WireProperties
+        Invoke-DotNet -Arguments (@(
             'restore', $appProject, '-r', $Rid, '--disable-parallel', '--force-evaluate'
-        ) -FailureMessage "LocalGPT application restore failed for $Rid $mode."
-        Invoke-DotNet -Arguments @(
+        ) + $wireProperties) -FailureMessage "LocalGPT application restore failed for $Rid $mode."
+        Invoke-DotNet -Arguments (@(
             'publish', $appProject, '-c', $Configuration, '-r', $Rid, '--no-restore', '-o', $publishFolder,
             '--self-contained', $selfContained,
             "-p:Version=$appVersion",
@@ -836,10 +869,11 @@ function Publish-UnixRuntime {
             '-p:EnableLocalGptBrowserCompilerProvisioning=false',
             '-p:SeedLocalGptGitHubPagesSnapshotOnBuild=false',
             '-p:RequireLocalGptDocumentationPdf=false'
-        ) -FailureMessage "LocalGPT application publish failed for $Rid $mode."
+        ) + $wireProperties) -FailureMessage "LocalGPT application publish failed for $Rid $mode."
         $appExecutable = 'LocalGPT'
         & (Join-Path $root 'build/Assert-LocalGptReleaseRuntime.ps1') -PublishDirectory $publishFolder
         if (-not (Test-Path -LiteralPath (Join-Path $publishFolder $appExecutable) -PathType Leaf)) { throw "Published LocalGPT apphost is missing for $Rid $mode." }
+        Assert-WirePayload $wireIdentity $publishFolder
         $publishedAssemblyPath = Join-Path $publishFolder 'LocalGPT.dll'
         if (-not (Test-Path -LiteralPath $publishedAssemblyPath -PathType Leaf)) { throw "Published LocalGPT managed assembly is missing for $Rid $mode." }
         $publishedAssemblyVersion = [Reflection.AssemblyName]::GetAssemblyName($publishedAssemblyPath).Version
@@ -857,7 +891,7 @@ function Publish-UnixRuntime {
         Copy-LocalGptRuntimeDocumentation -SourceRoot $script:documentationCacheRoot -DestinationRoot (Join-Path $publishFolder 'wwwroot/help-docs') -Version $appVersion
         Assert-LocalGptDocumentationPayload -DocumentationRoot (Join-Path $publishFolder 'wwwroot/help-docs') -Version $appVersion
         $protocolDirectory = Join-Path $publishFolder 'protocol'; New-Item -ItemType Directory -Path $protocolDirectory -Force | Out-Null
-        Copy-Item -LiteralPath $wirePackage -Destination (Join-Path $protocolDirectory $wirePackageName) -Force
+        Copy-WirePackage $wireIdentity (Join-Path $protocolDirectory $wirePackageName)
 
         # PublisherStudio releases a portable application/setup ZIP pair for each RID
         # in addition to native Mac/Linux distributions. Keep the existing native
@@ -879,6 +913,9 @@ function Publish-UnixRuntime {
         [IO.File]::WriteAllText((Join-Path $setupPublishFolder 'RELEASE-VERSION.txt'), "$appVersion`n", $utf8NoBom)
         [IO.File]::WriteAllText((Join-Path $setupPublishFolder 'SETUP-VERSION.txt'), "$setupVersion`n", $utf8NoBom)
         [IO.File]::WriteAllText((Join-Path $setupPublishFolder 'SOURCE-SHA256.txt'), "$($script:releaseSourceFingerprint)`n", $utf8NoBom)
+        $setupProtocol = Join-Path $setupPublishFolder 'protocol'
+        New-Item -ItemType Directory -Path $setupProtocol -Force | Out-Null
+        Copy-WirePackage $wireIdentity (Join-Path $setupProtocol $wirePackageName)
         Assert-ThirdPartyNoticeInPayload -PayloadDirectory $setupPublishFolder
         $unixAppExecutables = @('LocalGPT')
         if (Test-Path -LiteralPath (Join-Path $publishFolder 'hyperlight/bin/hluk') -PathType Leaf) {
@@ -923,7 +960,8 @@ function Publish-Runtime {
     $buildDocumentation = "false"
     $requireDocumentationPdf = "false"
     Write-Host "Publishing LocalGPT application through profile $($profile.AppProfile)..." -ForegroundColor Cyan
-    Invoke-DotNet -Arguments @(
+    $wireProperties = Get-WireProperties
+    Invoke-DotNet -Arguments (@(
         "publish", $appProject,
         "-c", $Configuration,
         "-p:Version=$appVersion",
@@ -934,7 +972,7 @@ function Publish-Runtime {
         "-p:EnableLocalGptBrowserCompilerProvisioning=false",
         "-p:SeedLocalGptGitHubPagesSnapshotOnBuild=false",
         "-p:RequireLocalGptDocumentationPdf=$requireDocumentationPdf"
-    ) -FailureMessage "LocalGPT application publish failed for $Rid."
+    ) + $wireProperties) -FailureMessage "LocalGPT application publish failed for $Rid."
 
     & (Join-Path $root 'build/Assert-LocalGptReleaseRuntime.ps1') -PublishDirectory $appFolder
     $setupPublishProperties = @(
@@ -962,6 +1000,7 @@ function Publish-Runtime {
 
     # The setup tool has its own independent assembly version, but both shipped
     # products must carry the same authoritative LocalGPT release identity.
+    Assert-WirePayload $wireIdentity $appFolder
     $publishedAssemblyPath = Join-Path $appFolder 'LocalGPT.dll'
     if (-not (Test-Path -LiteralPath $publishedAssemblyPath -PathType Leaf)) {
         throw "Published LocalGPT managed assembly is missing for ${Rid}: $publishedAssemblyPath"
@@ -1006,9 +1045,12 @@ function Publish-Runtime {
         }
     }
  
+    $protocolAppDirectory = Join-Path $appFolder "protocol"
+    New-Item -ItemType Directory -Path $protocolAppDirectory -Force | Out-Null
+    Copy-WirePackage $wireIdentity (Join-Path $protocolAppDirectory $wirePackageName)
     $protocolSetupDirectory = Join-Path $setupFolder "protocol"
     New-Item -ItemType Directory -Path $protocolSetupDirectory -Force | Out-Null
-    Copy-Item $wirePackage (Join-Path $protocolSetupDirectory $wirePackageName) -Force
+    Copy-WirePackage $wireIdentity (Join-Path $protocolSetupDirectory $wirePackageName)
 
     if ($IncludeWindowsWrapper -and $profile.WrapperProfile) {
         if ($releaseHost -ne 'Windows') {
@@ -1071,7 +1113,7 @@ function Get-RequiredRuntimeArtifactNames([string]$Rid, [string]$Version) {
 }
 
 function Get-RuntimeResumeKey {
-    return "$script:releaseSourceFingerprint|$Configuration|$IncludeWindowsWrapper|$UseContainerPackaging|$ProvisionNativePackagingTools|$RequireOptionalNativePackages|$IncludeFlatpak|$IncludeArchPackage"
+    return "$script:releaseSourceFingerprint|$Configuration|$IncludeWindowsWrapper|$UseContainerPackaging|$ProvisionNativePackagingTools|$RequireOptionalNativePackages|$IncludeFlatpak|$IncludeArchPackage|$($wireIdentity.Sha256)"
 }
 
 function Get-ResumableRuntimeFiles([string]$Rid) {
@@ -1266,12 +1308,35 @@ if (-not $SkipReleaseBundle) {
         )
     }
 }
+# Resolve 1-Wire before consulting completed bundles, notarization or runtime resume state.
+. (Join-Path $root 'build/WireProtocolPackage.Common.ps1')
+$previousBundle = Join-Path $artifacts $appVersion
+$wireResumePackage = Join-Path $script:runtimeResumeDirectory $wirePackageName
+Ensure-WireProtocolPackage
+$wireIdentity = Get-WirePackageIdentity $wirePackage $WireProtocolVersion $WireProtocolPackageSha256
+Write-Host "1-Wire $WireProtocolVersion package SHA-256 $($wireIdentity.Sha256)"
+$wireArchives = @(foreach ($target in @($runtimes) + @($wslLinuxRuntimes)) {
+    (Resolve-ReleaseProfile $target).AppAsset
+})
+# The loose output folder is shared by multiple app versions. Only the matching version owns this pin.
+foreach ($priorWire in $wireResumePackage,(Join-Path $previousBundle $wireIdentity.Name)) {
+    if ((Test-Path -LiteralPath $priorWire -PathType Leaf) -and
+        (Get-FileHash -LiteralPath $priorWire -Algorithm SHA256).Hash -ne $wireIdentity.Sha256) {
+        throw "1-Wire package changed for $appVersion. Choose a fresh -ReleaseOutputRoot to preserve existing artifacts."
+    }
+}
+Initialize-ReleaseArtifactSourceIdentity -Version $appVersion
+New-Item -ItemType Directory -Path $script:runtimeResumeDirectory -Force | Out-Null
+Copy-WirePackage $wireIdentity $wireResumePackage
+Sync-WireRestoreCache $wireIdentity $buildStorage.NuGetPackages
 if (-not $ForceRebuildArtifacts -and -not $SkipReleaseBundle -and (Test-ExistingReleaseBundleComplete -Version $appVersion -RequiredArtifacts $requiredReleaseArtifacts -RequiredSupportArtifacts $hyperlightSupportNames)) {
     foreach ($rid in @($runtimes) + @($wslLinuxRuntimes)) {
         $archiveName = (Resolve-ReleaseProfile -Rid $rid).AppAsset
         & (Join-Path $root 'build/Assert-LocalGptReleaseRuntime.ps1') -Archive (Join-Path (Join-Path $artifacts $appVersion) $archiveName)
     }
+    Assert-WireBundle $wireIdentity $previousBundle $wireArchives
     Test-LinuxReleasePackages
+    Save-WireReleaseHandoff
     Write-Host "Release $appVersion already contains all requested packages, and its SHA-256 checksums match: $(Join-Path $artifacts $appVersion)" -ForegroundColor Green
     return
 }
@@ -1302,7 +1367,6 @@ if ($hyperlightPackageRids.Count -gt 0) {
 
 New-Item -ItemType Directory -Path $artifacts -Force | Out-Null
 Remove-Item -LiteralPath $documentationCacheRoot -Recurse -Force -ErrorAction SilentlyContinue
-Ensure-WireProtocolPackage
 
 # Documentation PDF assembly now also uses the shared release-packaging tool, so prepare it on every host.
 $releasePackagingToolOutput = @(& (Join-Path $root 'build/Ensure-ReleasePackagingPackage.ps1') -Configuration $Configuration -Version $releasePackagingVersion)
@@ -1311,11 +1375,11 @@ $releasePackagingTool = [string]$releasePackagingToolOutput[0]
 if (-not (Test-Path -LiteralPath $releasePackagingTool -PathType Leaf)) { throw "Prepared release-packaging tool is missing: $releasePackagingTool" }
 if (-not (Test-Path -LiteralPath $releasePackagingPackage -PathType Leaf)) { throw "Release-packaging package preparation did not produce $releasePackagingPackage" }
 
-Copy-Item $wirePackage (Join-Path $artifacts $wirePackageName) -Force
+Copy-WirePackage $wireIdentity (Join-Path $artifacts $wirePackageName)
 Copy-Item $releasePackagingPackage (Join-Path $artifacts $releasePackagingPackageName) -Force
 if ($sharedWirePackageDirectory) {
     New-Item -ItemType Directory -Path $sharedWirePackageDirectory -Force | Out-Null
-    Copy-Item $wirePackage (Join-Path $sharedWirePackageDirectory $wirePackageName) -Force
+    Copy-WirePackage $wireIdentity (Join-Path $sharedWirePackageDirectory $wirePackageName)
     Copy-Item $releasePackagingPackage (Join-Path $sharedWirePackageDirectory $releasePackagingPackageName) -Force
     Write-Host "Updated shared LocalGPT protocol/release-packaging package cache: $sharedWirePackageDirectory" -ForegroundColor Green
 }
@@ -1360,6 +1424,7 @@ try {
             -OutputDirectory $artifacts `
             -PreparedDocumentationRoot $documentationCacheRoot `
             -Version $appVersion `
+            -WireProtocolVersion $WireProtocolVersion -WireProtocolPackageSha256 $wireIdentity.Sha256 `
             -Runtimes $wslLinuxRuntimes `
             -Configuration $Configuration `
             -Distribution $wslResolvedDistribution `
@@ -1430,7 +1495,9 @@ finally {
 }
 
 $releaseBundle = if ($SkipReleaseBundle) { $artifacts } else { Join-Path $artifacts $appVersion }
+Assert-WireBundle $wireIdentity $releaseBundle $wireArchives
 Test-LinuxReleasePackages
+Save-WireReleaseHandoff
 Write-Host "Release output: $releaseBundle" -ForegroundColor Green
 Write-Host "Protocol package cache: $(Join-Path $artifacts $wirePackageName)" -ForegroundColor Green
 Write-Host "Release-packaging package cache: $(Join-Path $artifacts $releasePackagingPackageName)" -ForegroundColor Green

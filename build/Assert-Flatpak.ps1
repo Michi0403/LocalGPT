@@ -44,11 +44,15 @@ foreach ($name in 'Resolve-ReleaseProfile','Get-RequiredRuntimeArtifactNames','G
     . ([scriptblock]::Create($functions[0].Extent.Text))
 }
 $script:releaseSourceFingerprint = 'metadata-check'
+$wireIdentity = @{ Sha256 = 'a' * 64 }
 $Configuration = 'Release'
 $WireProtocolVersion = $ReleasePackagingVersion = 'metadata-check'
 $IncludeWindowsWrapper = $UseBundledWireProtocolPackage = $UseContainerPackaging = $ProvisionNativePackagingTools = $false
 $IncludeArchPackage = $IncludeFlatpak = $RequireOptionalNativePackages = $false
 $defaultKey = Get-RuntimeResumeKey
+$wireIdentity.Sha256 = 'b' * 64
+if ((Get-RuntimeResumeKey) -ceq $defaultKey) { throw 'A different 1-Wire build must invalidate the runtime cache.' }
+$wireIdentity.Sha256 = 'a' * 64
 foreach ($rid in 'linux-x64','linux-arm64','win-x64','osx-arm64') {
     $IncludeArchPackage = $IncludeFlatpak = $RequireOptionalNativePackages = $false
     $normal = @(Get-RequiredRuntimeArtifactNames $rid '1.2.3')

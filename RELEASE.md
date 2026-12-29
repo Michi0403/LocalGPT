@@ -4,6 +4,22 @@
 
 Prepare per-user installation and guided Linux setup on SteamOS. See the [native Linux Flatpak recipe](build/flatpak/README.md) for the opt-in packaging checks.
 
+### Shared 1-Wire release package
+
+Build LocalGPT first. A successful release writes the checked `LocalGPT.WireProtocolVersion.2.1.1.nupkg` to the version folder and to `packages/release` in the LocalGPT checkout. This handoff survives development builds. PublisherStudio finds it through `-LocalGptRepository`, `LOCALGPT_REPOSITORY` or the sibling LocalGPT checkout.
+
+For coordinated Windows, macOS and Linux builds, transfer that file once and read its SHA-256 from the trusted LocalGPT `SHA256SUMS.txt`. Add both arguments to each host's release command. PowerShell example for a fresh output root on a receiving host
+
+```powershell
+$wire = Read-Host 'Path to the LocalGPT 1-Wire NuGet package'
+$pin = Read-Host 'SHA-256 from the LocalGPT release manifest'
+./Build-Release.ps1 -Runtime all -ReleaseOutputRoot ./artifacts/release/coordinated -WireProtocolPackagePath $wire -WireProtocolPackageSha256 $pin
+```
+
+WSL receives the parent package and digest automatically. Each release verifies NuGet's restored archive and the published DLL, checks the portable app and setup ZIPs where produced, and binds build resumption to those bytes. Choose a new release root for a different package. Run `pwsh -NoProfile -File ./build/Assert-WireProtocolPackage.ps1` for offline regression checks.
+
+The default LocalGPT release packs the protocol once and uses the same NuGet for every runtime. The GitHub verification workflow passes the Linux package and digest to the Windows and macOS jobs.
+
 ### Linux x64 and ARM64 builds and Mac handoff
 
 Run on the Deck from the same reviewed main commit as the Mac, after the local development build. Keep the existing Mac signing and notarization workflow on macOS. Use an empty release root for a new revision.
@@ -49,7 +65,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Cannot read the selected release.' }
 ./build/Compare-LinuxRelease.ps1 -Product LocalGPT -VersionDirectory $bundle -ExpectedTag TAG -GitHubReleaseJson ($inventory -join [Environment]::NewLine)
 ```
 
-For PublisherStudio use `-Product PublisherStudio` and its version folder. Pass `-Runtime linux-arm64` for the second architecture. The check verifies the entire local manifest, then reports Linux assets only. Missing files need review. A conflict, missing digest or missing file on an immutable release blocks the comparison. Verify the tag commit separately. Do not send signed or shared assets twice.
+For PublisherStudio use `-Product PublisherStudio` and its version folder. Pass `-Runtime linux-arm64` for the second architecture. The check verifies the entire local manifest, then reports Linux assets and the shared 1-Wire package. Pass `-WireProtocolPackageSha256 $pin` to check both products against the coordinator’s package before comparing remote assets. Missing files need review. A conflict, missing digest or missing file on an immutable release blocks the comparison. Verify the tag commit separately. Do not send signed or shared assets twice.
 
 ## LocalGPT 9.1.9 · Bashful Beluga
 

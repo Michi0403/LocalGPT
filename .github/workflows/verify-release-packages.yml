@@ -29,6 +29,7 @@ jobs:
     timeout-minutes: 45
     outputs:
       version: ${{ steps.version.outputs.version }}
+      wire-sha256: ${{ steps.wire.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -50,6 +51,19 @@ jobs:
           $release = Join-Path $env:RUNNER_TEMP 'release-candidate'
           & ./Build-Release.ps1 -Runtime linux-x64 -AllowMissingDevExpressLicense -WslLinux Off -ReleaseOutputRoot $release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Pin the 1-Wire package for all release runners
+        id: wire
+        shell: pwsh
+        run: |
+          $package = @(Get-ChildItem ./packages/release/LocalGPT.WireProtocolVersion.*.nupkg -File)
+          if ($package.Count -ne 1) { throw "Expected one 1-Wire handoff, found $($package.Count)." }
+          "sha256=$((Get-FileHash -LiteralPath $package[0].FullName -Algorithm SHA256).Hash)" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v7
+        with:
+          name: verified-wire-package
+          path: packages/release/LocalGPT.WireProtocolVersion.*.nupkg
+          if-no-files-found: error
+          retention-days: 1
       - name: Verify the two-product website and deployment rollback
         shell: bash
         run: |
@@ -125,6 +139,10 @@ jobs:
         with:
           name: verified-release-documentation
           path: ${{ runner.temp }}/localgpt-docs
+      - uses: actions/download-artifact@v8
+        with:
+          name: verified-wire-package
+          path: packages
       - name: Verify learning package locks and example versions
         run: dotnet run --project tests/LearningExchange/LearningExchange.csproj --configuration Release -p:UseSharedCompilation=false
       - name: Check the Training studio EF Core exercise with bundled SQLite
@@ -133,11 +151,12 @@ jobs:
         shell: powershell
         env:
           RELEASE_VERSION: ${{ needs.release-docs.outputs.version }}
+          WIRE_SHA256: ${{ needs.release-docs.outputs.wire-sha256 }}
         run: |
           $ErrorActionPreference = 'Stop'
           $release = Join-Path $env:RUNNER_TEMP 'release-candidate'
           $docs = Join-Path $env:RUNNER_TEMP 'localgpt-docs'
-          & ./Build-Release.ps1 -Runtime win-x64 -AllowMissingDevExpressLicense -WslLinux Off -ReleaseOutputRoot $release -PreparedDocumentationRoot $docs
+          & ./Build-Release.ps1 -Runtime win-x64 -AllowMissingDevExpressLicense -WslLinux Off -ReleaseOutputRoot $release -PreparedDocumentationRoot $docs -UseBundledWireProtocolPackage -WireProtocolPackageSha256 $env:WIRE_SHA256
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $bundle = Join-Path $release $env:RELEASE_VERSION
           foreach ($file in 'winx64.zip','setupwinx64.zip','LocalGPTInstallerConsole.exe','SHA256SUMS.txt') {
@@ -170,6 +189,10 @@ jobs:
         with:
           name: verified-release-documentation
           path: ${{ runner.temp }}/localgpt-docs
+      - uses: actions/download-artifact@v8
+        with:
+          name: verified-wire-package
+          path: packages
       - name: Verify learning package locks and example versions
         run: dotnet run --project tests/LearningExchange/LearningExchange.csproj --configuration Release -p:UseSharedCompilation=false
       - name: Check the Training studio EF Core exercise with bundled SQLite
@@ -178,13 +201,14 @@ jobs:
         shell: pwsh
         env:
           RELEASE_VERSION: ${{ needs.release-docs.outputs.version }}
+          WIRE_SHA256: ${{ needs.release-docs.outputs.wire-sha256 }}
         run: |
           if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'Arm64') {
               throw 'This verification requires an Apple Silicon runner.'
           }
           $release = Join-Path $env:RUNNER_TEMP 'release-candidate'
           $docs = Join-Path $env:RUNNER_TEMP 'localgpt-docs'
-          & ./Build-Release.ps1 -Runtime osx-arm64 -AllowMissingDevExpressLicense -AllowUnsignedMacPackages -WslLinux Off -ReleaseOutputRoot $release -PreparedDocumentationRoot $docs
+          & ./Build-Release.ps1 -Runtime osx-arm64 -AllowMissingDevExpressLicense -AllowUnsignedMacPackages -WslLinux Off -ReleaseOutputRoot $release -PreparedDocumentationRoot $docs -UseBundledWireProtocolPackage -WireProtocolPackageSha256 $env:WIRE_SHA256
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $version = $env:RELEASE_VERSION
           $bundle = Join-Path $release $version

@@ -8,6 +8,8 @@ docs_root=''
 version=''
 configuration='Release'
 runtime='all'
+wire_version=''
+wire_sha256=''
 release_packaging_package=''
 use_container_packaging=0
 require_optional_native_packages=0
@@ -22,6 +24,8 @@ while (($#)); do
     --version) version="$2"; shift 2 ;;
     --configuration) configuration="$2"; shift 2 ;;
     --runtime) runtime="$2"; shift 2 ;;
+    --wire-version) wire_version="$2"; shift 2 ;;
+    --wire-sha256) wire_sha256="$2"; shift 2 ;;
     --release-packaging-package) release_packaging_package="$2"; shift 2 ;;
     --use-container-packaging) use_container_packaging=1; shift ;;
     --require-optional-native-packages) require_optional_native_packages=1; shift ;;
@@ -30,7 +34,7 @@ while (($#)); do
   esac
 done
 
-for value_name in product source_root output_root docs_root version; do
+for value_name in product source_root output_root docs_root version wire_version wire_sha256; do
   if [[ -z "${!value_name}" ]]; then
     printf 'Missing required WSL release helper value: %s\n' "$value_name" >&2
     exit 2
@@ -107,6 +111,9 @@ build_args=(
   -Runtime "$runtime"
   -Configuration "$configuration"
   -WslChildBuild
+  -UseBundledWireProtocolPackage
+  -WireProtocolVersion "$wire_version"
+  -WireProtocolPackageSha256 "$wire_sha256"
   -SkipReleaseBundle
   -PreparedDocumentationRoot "$docs"
 )

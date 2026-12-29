@@ -10,6 +10,8 @@ Version folder containing SHA256SUMS.txt and SOURCE-SHA256.txt.
 LocalGPT or PublisherStudio.
 .PARAMETER Runtime
 The Linux package set to check, default linux-x64.
+.PARAMETER WireProtocolPackageSha256
+Optional SHA-256 from the coordinating LocalGPT release, also for PublisherStudio.
 .PARAMETER GitHubReleaseJson
 Optional JSON from gh release view with tagName, isDraft, isImmutable and assets.
 .PARAMETER ExpectedTag
@@ -21,7 +23,8 @@ param(
     [Parameter(Mandatory)][ValidateSet('LocalGPT','PublisherStudio')][string]$Product,
     [ValidateSet('linux-x64','linux-arm64')][string]$Runtime = 'linux-x64',
     [Parameter(Mandatory, ParameterSetName='Compare')][string]$GitHubReleaseJson,
-    [Parameter(Mandatory, ParameterSetName='Compare')][string]$ExpectedTag
+    [Parameter(Mandatory, ParameterSetName='Compare')][string]$ExpectedTag,
+    [ValidatePattern('^[0-9a-fA-F]{64}$')][string]$WireProtocolPackageSha256
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -56,7 +59,14 @@ if ($hashes.Count -ne ($files.Count - 1) -or -not $hashes.ContainsKey('SOURCE-SH
 }
 $arch = $Runtime.Substring(6)
 $zip = if ($Product -eq 'LocalGPT') { "linux$arch.zip" } else { "lin$arch.zip" }
-$assets = @($zip, "setup$zip") + @('tar.gz', 'deb', 'rpm', 'AppImage', 'flatpak' | ForEach-Object { "$Product-$version-$Runtime-full.$_" })
+. (Join-Path $PSScriptRoot 'WireProtocolPackage.Common.ps1')
+$wire = @($hashes.Keys | Where-Object { $_ -like 'LocalGPT.WireProtocolVersion.*.nupkg' })
+if ($wire.Count -ne 1 -or $wire[0] -cnotmatch '^LocalGPT\.WireProtocolVersion\.([0-9]+\.[0-9]+\.[0-9]+)\.nupkg$') {
+    throw "Expected one versioned LocalGPT 1-Wire package, found $($wire.Count)."
+}
+$wireIdentity = Get-WirePackageIdentity $files[$wire[0]].FullName $Matches[1] $WireProtocolPackageSha256
+Assert-WireBundle $wireIdentity $root.FullName @($zip)
+$assets = @($wire[0], $zip, "setup$zip") + @('tar.gz', 'deb', 'rpm', 'AppImage', 'flatpak' | ForEach-Object { "$Product-$version-$Runtime-full.$_" })
 $pkgArch = if ($Runtime -eq 'linux-x64') { 'x86_64' } else { 'aarch64' }
 $archPackage = "$($Product.ToLowerInvariant())-$version-1-$pkgArch.pkg.tar.zst"
 if ($hashes.ContainsKey($archPackage)) { $assets += $archPackage }
