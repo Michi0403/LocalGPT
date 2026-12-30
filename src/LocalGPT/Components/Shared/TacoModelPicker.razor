@@ -53,7 +53,7 @@
             <DxListBox Data="@Models" TextFieldName="@nameof(BrowserHelperModel.DownloadLabel)"
                        ValueFieldName="@nameof(BrowserHelperModel.FileName)" @bind-Value="selectedFile"
                        ShowSearchBox="true" @bind-SearchText="searchText" CssClass="taco-model-choices"
-                       SearchBoxNullText="@Label("FitSearch", "Search mobile, 4B, 8B, Taco CPU or a quantization")" />
+                       SearchBoxNullText="@Label("FitSearch", "Search mobile, browser, CPU, 4B, 8B or a quantization")" />
         </Template>
     </DxFormLayoutItem>
     <DxFormLayoutItem ColSpanXs="12">
@@ -73,11 +73,11 @@
                     </div>
                     @if (Selected.BrowserCandidate)
                     {
-                        <span>@Label("BrowserCpu", "Taco uses CPU WebAssembly only. It does not use a GPU or NPU. Mobile browser memory limits vary.")</span>
+                        <span>@Label("BrowserCpu", "This browser helper runs the model on your device’s CPU using WebAssembly. GPU and NPU acceleration are unavailable here. Mobile browser memory limits vary.")</span>
                     }
                     else
                     {
-                        <span>@Label("NativeStorage", "Above Taco’s 384 MiB limit. Choose Save GGUF to disk and open it in a compatible app such as llama.cpp.")</span>
+                        <span>@Label("NativeStorage", "Above the browser helper’s 384 MiB limit. Choose Save GGUF to disk and open it in a compatible app such as llama.cpp.")</span>
                         <span>@Label("NativeBackends", BrowserHelperModelCatalog.NativeAcceleration)</span>
                     }
                     <details>

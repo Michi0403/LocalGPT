@@ -264,7 +264,7 @@ class PeanutGuide extends HTMLElement {
                 return;
             }
             const stored=inventory.catalog.get(entry.value)===Number(meta.bytes);
-            get('[data-fit]').textContent=[meta.use,meta.memory,stored?'Saved in this browser · verified again on load':
+            get('[data-fit]').textContent=[meta.use,'Browser · CPU (WebAssembly)',meta.memory,stored?'Saved in this browser · verified again on load':
                 inventory.available?'Optional local language model':'Browser storage unavailable · save manually and use Open GGUF'].join(' · ');
             get('[data-upstream]').href=meta.url+'?download=true';
             source.options[0].disabled=meta.mirror!=='yes';
@@ -364,7 +364,7 @@ class PeanutGuide extends HTMLElement {
                         return;
                     }
                     pending='';
-                    runtime.textContent=entry.value+' · CPU WebAssembly ready';
+                    runtime.textContent=entry.value+' ready · Browser · CPU (WebAssembly)';
                     loadedEntry={name:entry.value,action:file?'peanut':'load-catalog',file:file ?? entry.value,
                         bytes:request.bytes,sha256:request.sha256};
                     excluded.delete(entry.dataset.sha);
@@ -436,7 +436,7 @@ class PeanutGuide extends HTMLElement {
                 }
                 const result=await councilRound({members:team,question,previous,signal:current.signal,
                     onStart(member,index,total) {
-                        runtime.textContent=(index+1)+'/'+total+' · '+member.name+(index?' · reviewing…':' · answering…');
+                        runtime.textContent=(index+1)+'/'+total+' · '+member.name+' · CPU (WebAssembly)'+(index?' · reviewing…':' · answering…');
                         waiting(true);
                     },
                     ask(member,handoff,index) {

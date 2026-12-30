@@ -16,7 +16,7 @@ internal sealed record BrowserHelperModel(string Name, string Use, string Reposi
     // Planning guidance for short text on the client. The host may be a different device.
     private const long GiB = 1L << 30;
     public string DeviceFit => BrowserCandidate
-        ? "Mobile or desktop · Taco CPU"
+        ? "Mobile or desktop · Browser · CPU (WebAssembly)"
         : Bytes switch
         {
             <= GiB => "Mobile or desktop · Native app",
@@ -30,7 +30,7 @@ internal sealed record BrowserHelperModel(string Name, string Use, string Reposi
 
 internal static class BrowserHelperModelCatalog
 {
-    public const string MemoryNote = "For short text on CPU, allow the file size plus 1 GiB in Taco or 2 GiB in a native app, rounded up. Longer contexts and device limits can require more headroom.";
+    public const string MemoryNote = "For short text on CPU, allow the file size plus 1 GiB in the browser or 2 GiB in a native app, rounded up. Longer contexts and device limits can require more headroom.";
     public const string NativeAcceleration = "A compatible CPU build needs no GPU or NPU. Optional acceleration depends on the device and app build — NVIDIA CUDA, Apple Metal, AMD HIP (ROCm) or Vulkan.";
     public const string NpuNote = "NPU support is unverified. Even a small model needs an app that supports your exact NPU, model and quantization. It may require converted weights.";
     public const string BackendGuide = "https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md";

@@ -151,9 +151,9 @@ Open **Saved in this browser** to switch between downloads. In Taco, select a sm
 
 ### Choose for the device running the model
 
-On a phone, start with **SmolLM2 135M**. **Taco CPU** uses WebAssembly and accepts files up to 384 MiB. It uses neither GPU nor NPU acceleration. For a larger **Native app** entry, choose **Save GGUF to disk** and open the file in a compatible mobile or desktop app.
+On a phone, start with **SmolLM2 135M**. Taco is the assistant. **Browser · CPU (WebAssembly)** means that the browser runs the model on your device’s CPU. This helper accepts files up to 384 MiB and does not use GPU or NPU acceleration. For a larger **Native app** entry, choose **Save GGUF to disk** and open the file in a compatible mobile or desktop app.
 
-**4B** and **8B** describe parameter counts. The file size tells you how much to download. The free RAM estimate for short text on CPU rounds the file size up to whole GiB and adds 1 GiB for Taco or 2 GiB for a native app. For example, plan for about 5 GiB free for Qwen3 4B Q4_K_M or 7 GiB for Qwen3 8B Q4_K_M. Allow extra room for longer contexts. Mobile apps and browsers can have lower limits than the device. On unified memory systems, CPU and GPU share one pool.
+**4B** and **8B** describe parameter counts. The file size tells you how much to download. The free RAM estimate for short text on CPU rounds the file size up to whole GiB and adds 1 GiB for the browser helper or 2 GiB for a native app. For example, plan for about 5 GiB free for Qwen3 4B Q4_K_M or 7 GiB for Qwen3 8B Q4_K_M. Allow extra room for longer contexts. Mobile apps and browsers can have lower limits than the device. On unified memory systems, CPU and GPU share one pool.
 
 A compatible native CPU build can run without a GPU. Check the [llama.cpp build guide](https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md) for optional NVIDIA CUDA, Apple Metal, AMD HIP (ROCm) and Vulkan support. Before relying on a small NPU, check your exact device, app, model and quantization. These GGUFs have no verified NPU path.
 

@@ -111,6 +111,9 @@ foreach ($name in @('LocalGPT','PublisherStudio')) {
         $route = if ($publisher) { '/publisherstudio' } else { '/' }
         $html = (Invoke-WebRequest -UseBasicParsing -Uri ($hostUrl+$route) -MaximumRedirection 0 -TimeoutSec 40).Content
         if (!$html.Contains("$name $version")) { throw "Live $name page is behind $tag." }
+        if (!$publisher -and !([System.Net.WebUtility]::HtmlDecode($html).Contains("Browser $([char]183) CPU (WebAssembly)"))) {
+            throw 'Check the hardware label in the live browser model catalog.'
+        }
         $gallery = (Invoke-WebRequest -UseBasicParsing -Uri ($hostUrl+$route.TrimEnd('/')+'/features') -MaximumRedirection 0 -TimeoutSec 40).Content
         if (!$html.Contains("Website $siteVersion") -or !$gallery.Contains("$name $version") -or !$gallery.Contains("My LocalGPTs $siteVersion")) {
             throw "Check versions on the $name homepage and feature gallery."

@@ -300,16 +300,16 @@ self.onmessage = async ({ data }) => {
             await check(data.file);
             await verify(data.file, data.bytes, data.sha256);
             await load(data.file, false);
-            postMessage({ status:'Peanut is ready · CPU WebAssembly', loaded });
+            postMessage({ status:'Peanut is ready · Browser · CPU (WebAssembly)', loaded });
         } else if (data.action === 'local') {
             const saved = await load(data.file, data.remember);
-            postMessage({ status: `Model ready · CPU WebAssembly.${saved.message ?? ''}`, loaded, modelName:data.file.name, savedKey:saved.key, profile:saved.key?.slice(0,64) ?? data.file.name + ':' + data.file.size });
+            postMessage({ status: `Model ready · Browser · CPU (WebAssembly).${saved.message ?? ''}`, loaded, modelName:data.file.name, savedKey:saved.key, profile:saved.key?.slice(0,64) ?? data.file.name + ':' + data.file.size });
         } else if (data.action === 'saved') {
             const { directory, key } = await importedCopy(data.key ?? savedKey);
             const file = await (await directory.getFileHandle(key)).getFile();
             if (key !== slot) await verify(file, file.size, key.slice(0, 64));
             await load(file, false);
-            postMessage({ status: 'Saved model ready · CPU WebAssembly.', loaded, profile:key.slice(0,64), modelName:key === slot ? 'Saved Taco model' : key.slice(66) });
+            postMessage({ status: 'Saved model ready · Browser · CPU (WebAssembly).', loaded, profile:key.slice(0,64), modelName:key === slot ? 'Saved Taco model' : key.slice(66) });
         } else if (data.action === 'forget') {
             const { directory, key } = await importedCopy(data.key ?? savedKey);
             await directory.removeEntry(key);
@@ -323,7 +323,7 @@ self.onmessage = async ({ data }) => {
         } else if (data.action === 'load-catalog') {
             if (data.bytes > maxBytes) throw new Error('This GGUF exceeds Taco’s browser limit. Choose Save GGUF to disk for a compatible native app.');
             await load(await savedCatalogFile(data), false);
-            postMessage({ status: `${data.file} ready · CPU WebAssembly.`, loaded, modelName:data.file, profile:data.sha256 });
+            postMessage({ status: `${data.file} ready · Browser · CPU (WebAssembly).`, loaded, modelName:data.file, profile:data.sha256 });
         } else if (data.action === 'export') {
             const exportFile = await savedCatalogFile(data);
             postMessage({ status: 'Verified GGUF ready for download.', loaded, exportFile });
@@ -336,7 +336,7 @@ self.onmessage = async ({ data }) => {
                 usage.reason === 'decode' ? 'Generation stopped. The context may be full. Try a larger window or a shorter question.' :
                 limited ? 'Section limit reached. Choose Continue reply for more.' :
                 usage.reason === 'length' ? 'Reply token limit reached.' :
-                'Model finished · CPU WebAssembly.';
+                'Model finished · Browser · CPU (WebAssembly).';
             postMessage({status, response, limited, loaded, usage});
         }
     } catch (error) {

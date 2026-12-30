@@ -80,8 +80,8 @@ async function checkPicker(page, origin, extra) {
     const choices = taco.locator('.taco-model-choices');
     const search = choices.locator('input:not([type=hidden])');
     const fit = selected(first).locator('[data-taco-fit]');
-    assert.match(await fit.innerText(), /Mobile or desktop · Taco CPU/);
-    assert.match(await fit.innerText(), /CPU WebAssembly only/);
+    assert.match(await fit.innerText(), /Mobile or desktop · Browser · CPU \(WebAssembly\)/);
+    assert.match(await fit.innerText(), /CPU using WebAssembly.*GPU and NPU acceleration are unavailable here/);
     assert.match(await fit.innerText(), /2 GiB free RAM/);
     for (const [model, device, memory] of [
         ['0.6B', 'Mobile or desktop', 3],
@@ -105,7 +105,7 @@ async function checkPicker(page, origin, extra) {
         assert.equal(await native.locator('[data-taco-load-catalog], [data-taco-mirror]').count(), 0);
     }
     assert.deepEqual(delivered, [first]);
-    console.log('Taco CPU and native 0.6B, 4B and 8B device guidance passed.');
+    console.log('Browser CPU and native 0.6B, 4B and 8B device guidance passed.');
     await search.fill('Q2_K');
     await choices.getByText(/SmolLM2 135M Instruct · Q4_K_M/).waitFor({ state: 'hidden' });
     // Exercise pointer hit testing instead of forcing a click through the companion.
