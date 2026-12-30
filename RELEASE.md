@@ -1,6 +1,12 @@
-# LocalGPT 9.2.0 · Diffident Dunnart
+# LocalGPT 9.2.1 · Timorous Tamarin
 
-**In development.** [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.2.0.md)
+**In development.** [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.2.1.md)
+
+Separate optional Hyperlight toolchains from the app and make third-party terms visible during setup.
+
+## LocalGPT 9.2.0 · Diffident Dunnart
+
+[Published release](https://github.com/Michi0403/LocalGPT/releases/tag/v9.2.0) · [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.2.0.md)
 
 Prepare per-user installation and guided Linux setup on SteamOS. See the [native Linux Flatpak recipe](build/flatpak/README.md) for the opt-in packaging checks.
 
