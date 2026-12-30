@@ -1,6 +1,12 @@
-# LocalGPT 9.2.1 · Timorous Tamarin
+# LocalGPT 9.2.2 · Bashful Bilby
 
-**In development.** [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.2.1.md)
+**In development.** [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.2.2.md)
+
+Guide model selection inside each provider tab and carry supported reasoning settings into Chat, benchmarks and Council presets.
+
+## LocalGPT 9.2.1 · Timorous Tamarin
+
+**Signed build in verification.** [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.2.1.md)
 
 Separate optional Hyperlight toolchains from the app and make third-party terms visible during setup.
 
