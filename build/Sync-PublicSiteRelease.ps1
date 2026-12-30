@@ -43,6 +43,15 @@ foreach ($name in @('LocalGPT','PublisherStudio')) {
             }
         }
     }
+    if (!$publisher -and [version]$version -ge [version]'9.2.1') {
+        if (@($release.assets | Where-Object { $_.name -like 'LocalGPT.Hyperlight.*.nupkg' }).Count -gt 0) {
+            throw 'Unexpected Hyperlight guest packages in the application release.'
+        }
+        if ($Update -and [version]$old -lt [version]'9.2.1') {
+            # Retire the separate guest archives only on the first guest-free catalog promotion.
+            $catalog.downloads = @($catalog.downloads | Where-Object { $_.name -notlike 'LocalGPT.Hyperlight.*.nupkg' })
+        }
+    }
     foreach ($entry in $catalog.downloads) {
         $assetName = $entry.name.Replace("-$old-", "-$version-")
         $asset = @($release.assets | Where-Object name -CEQ $assetName)

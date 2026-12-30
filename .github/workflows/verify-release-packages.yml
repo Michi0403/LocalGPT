@@ -212,8 +212,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $version = $env:RELEASE_VERSION
           $bundle = Join-Path $release $version
-          $packageVersion = (Get-Content -LiteralPath (Join-Path $bundle 'PACKAGE-VERSION.txt') -Raw).Trim()
-          foreach ($file in "LocalGPT-$version-osx-arm64-full.dmg","LocalGPT-$version-osx-arm64-full.pkg","LocalGPT.Hyperlight.osx-arm64.$packageVersion.nupkg",'SHA256SUMS.txt') {
+          if (@(Get-ChildItem -LiteralPath $bundle -Filter 'LocalGPT.Hyperlight.*.nupkg').Count) { throw 'Unexpected guest redistribution.' }
+          foreach ($file in "LocalGPT-$version-osx-arm64-full.dmg","LocalGPT-$version-osx-arm64-full.pkg","THIRD-PARTY-NOTICES.txt",'SHA256SUMS.txt') {
               if (-not (Test-Path -LiteralPath (Join-Path $bundle $file) -PathType Leaf)) { throw "Missing $file" }
           }
           Push-Location $bundle

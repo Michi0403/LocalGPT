@@ -61,6 +61,7 @@
     <Compile Include="../LocalGPT.Public/CouncilSnapshot.cs" Link="Learning/CouncilSnapshot.cs" />
     <EmbeddedResource Include="../../public-results/council-results.json" LogicalName="LocalGPT.Nuts.CouncilResults.json" />
     <Compile Include="../Shared/Learning/TrainingModelGuidance.cs" Link="Learning/TrainingModelGuidance.cs" />
+    <EmbeddedResource Include="../../build/HyperlightRuntimePackages/inputs.json" LogicalName="LocalGPT.Hyperlight.inputs.json" />
     <Compile Include="../Shared/Hyperlight/*.cs" Link="Hyperlight/%(Filename)%(Extension)" />
     <ProjectReference Include="..\LocalGPT.PluginContracts\LocalGPT.PluginContracts.csproj" />
   </ItemGroup>
@@ -1439,12 +1440,12 @@
   </PropertyGroup>
   <Target Name="ProvisionLocalGptHyperlightGuestsForBuild" AfterTargets="Build"
           Condition="'$(DesignTimeBuild)' != 'true' and '$(EnableLocalGptHyperlightGuestProvisioning)' == 'true'">
-    <Exec Command="&quot;$(RepositoryPowerShell)&quot; $(RepositoryPowerShellArguments) -File &quot;$(HyperlightGuestProvisionScript)&quot; -OutputDirectory &quot;$(TargetDir).&quot; -TargetRuntimeIdentifier &quot;$(RuntimeIdentifier)&quot; -Mode Developer"
+    <Exec Command="&quot;$(RepositoryPowerShell)&quot; $(RepositoryPowerShellArguments) -File &quot;$(HyperlightGuestProvisionScript)&quot; -LauncherOnly -OutputDirectory &quot;$(TargetDir).&quot; -TargetRuntimeIdentifier &quot;$(RuntimeIdentifier)&quot; -Mode Developer"
           WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="High" StandardErrorImportance="High" />
   </Target>
   <Target Name="ProvisionLocalGptHyperlightGuestsForPublish" AfterTargets="Publish"
           Condition="'$(DesignTimeBuild)' != 'true' and '$(EnableLocalGptHyperlightGuestProvisioning)' == 'true'">
-    <Exec Command="&quot;$(RepositoryPowerShell)&quot; $(RepositoryPowerShellArguments) -File &quot;$(HyperlightGuestProvisionScript)&quot; -OutputDirectory &quot;$(PublishDir).&quot; -TargetRuntimeIdentifier &quot;$(RuntimeIdentifier)&quot; -Mode Release"
+    <Exec Command="&quot;$(RepositoryPowerShell)&quot; $(RepositoryPowerShellArguments) -File &quot;$(HyperlightGuestProvisionScript)&quot; -LauncherOnly -OutputDirectory &quot;$(PublishDir).&quot; -TargetRuntimeIdentifier &quot;$(RuntimeIdentifier)&quot; -Mode Release"
           WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" StandardOutputImportance="High" StandardErrorImportance="High" />
   </Target>
   <PropertyGroup>

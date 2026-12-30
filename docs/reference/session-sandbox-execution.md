@@ -10,9 +10,7 @@ Stored receipts (run/session/project/conversation identifiers, source origin and
 
 ## Runtime installation and platform behavior
 
-Install the maintained Hyperlight Unikraft `hluk` CLI using its official installation guidance. The CLI must be on PATH, or set `LOCALGPT_HLUK_PATH` to an **absolute path to the installed executable**. Hyperlight requires an accessible native hypervisor backend: KVM on Linux, Windows Hypervisor Platform on Windows, and Apple Hypervisor.framework on Apple Silicon macOS. The CLI may pull its Python or .NET JIT runtime image to its own cache on first use; that is **host-side image provisioning**, not guest network permission. Pre-provision the image when working offline. Platform restrictions and installation failures are displayed as failed runs without launching language tools on the host. In particular, this change is not a claim of feature parity or verified runtime availability on Intel macOS.
-
-The provider uses `hluk run --runtime python submitted.py` or `hluk run --runtime dotnet-jit submitted.cs`. It does not pass `--net`, `--mount`, `--port`, or host functions. Only the temporary submitted source file is passed to the CLI. Ambient LocalGPT API tokens and application secrets are not forwarded to the child environment. **No runtime execution is attempted without the selected isolation provider.** Permissions can later be expanded through an explicit, reviewed capability policy; they are not inferred from a model's instructions.
+Open [Install → Toolchains](hyperlight-runtime-packages.md#install-and-test-hyperlight) for optional guests. The provider passes the verified image to `hluk run --initrd` without enabling network access, host mounts or host functions. Missing guests prevent sandbox execution. Snippets never fall back to the host shell.
 
 ## Validation
 

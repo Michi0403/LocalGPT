@@ -28,6 +28,10 @@
       "layers": {
         "amd64": "sha256:a80df0ce71d875349999c5b01009bd0415bc376cc86a8a7bf83ce1cd0099b49c",
         "arm64": "sha256:e1c34922bc8833867ba59db8e61e9e81ea6079dce5b62ce41818577deef3c396"
+      },
+      "images": {
+        "amd64": "e2098f351a26577c4c9e3ba771c265419881e72ef4fb370746a2acd241642816",
+        "arm64": "9c8cd2d65b29f5f167f0cd0164e85960f800720c4cd0f8d971a222abf251ca02"
       }
     },
     "dotnet-jit": {
@@ -35,6 +39,10 @@
       "layers": {
         "amd64": "sha256:5f165d7887efade143bb2cb00c117841eaa51449d84a7aa0f3ca9e2d130cdc53",
         "arm64": "sha256:8ac2019480dcf7e57cd78d686dbe2c79a2e12795ba8e82d687f166faf1379fa6"
+      },
+      "images": {
+        "amd64": "f4d30c395c56d0195b7658722730c60e84a98b8bbfeb22fff68c315547fac9aa",
+        "arm64": "e4d0f0af7fbe8a5bd45ecddb66c0702be9e8541bf73afbf0b0e16e06da4f3d6f"
       }
     },
     "powershell": {
@@ -42,6 +50,10 @@
       "layers": {
         "amd64": "sha256:caab66319252cbe7bba5d0f209dd27628ed5c25600f1e703b7c4ce501c2b29e7",
         "arm64": "sha256:b6a39e97b524ef624e91ad3c6c0d54b2910cb3fa8046781cba367940adf860c9"
+      },
+      "images": {
+        "amd64": "5b0b2261e7de969119d42e71ea50e7c3145ea36bbc3a572da0b04b4722c6880e",
+        "arm64": "2a5f23775b7a74d829c0e5ea1a0c8754fe86d0cf5cb3c8afb9251273d91313d6"
       }
     },
     "node": {
@@ -49,6 +61,10 @@
       "layers": {
         "amd64": "sha256:4ee7acbf92ded8532d40030ea0a040897eda8fe7c8e0c8bcfec043d9ccd33cf3",
         "arm64": "sha256:8d3e3325904b2d49c9429f9bcd648d3cc7e191ff92d222e69654d5ef26d07c52"
+      },
+      "images": {
+        "amd64": "3bdb41d4b3d3d4011955a5b348fb8a0e1d24836fdcfdc5e81b66a8ce6d4ce16b",
+        "arm64": "ff7c0edcaa5feb13f3694ebeb946f60f7a0c626a23d58f9dd3ab67a58f893d42"
       }
     },
     "quickjs": {
@@ -56,6 +72,10 @@
       "layers": {
         "amd64": "sha256:744bb00058493d92a3bedaf2e5bb958bca4a6db7334e056d66d5378337245202",
         "arm64": "sha256:72203acf36571a27f40fb18bb52ee1449875b128194405a69a943f674d7dc4b3"
+      },
+      "images": {
+        "amd64": "2ad3beadb6bd4d2bcb22b624983267d25796fb4f637aed3429cb531847c3f8d8",
+        "arm64": "83e10c8024ec9dfcb5f72b6536a7328699ab89e3c11d82212ed86cba169d14e1"
       }
     },
     "php": {
@@ -63,6 +83,10 @@
       "layers": {
         "amd64": "sha256:f949dab6971cf0c15b407885f8d272b07a7eeef8eeb2c67a1ab4a516ede5ebca",
         "arm64": "sha256:01bb49228b53084fddec38dd554d49bdc2d142baac488b0f226cd54973169ff3"
+      },
+      "images": {
+        "amd64": "e97afe90d427ae89e1242603b61961bcf95e2d7f7dfee2bf5688465004ac8136",
+        "arm64": "0ea31ba951c7b20cc0608cb1d05e25eddf9f69801d568b6d303390b7c95d9293"
       }
     },
     "java": {
@@ -70,6 +94,10 @@
       "layers": {
         "amd64": "sha256:d76d5cf03ec567328f9f4417a6c204d13f77082a9e5111c3e785eef23b51c7c2",
         "arm64": "sha256:994d178f31406b13e8ac42cd5f11d764d11d4b4732a0da23f69df42f380180ec"
+      },
+      "images": {
+        "amd64": "1386421cbc810d7565f3b2cea037628a3a72ea0161a17bdd90710511389f7d59",
+        "arm64": "e4d09f5da934d6b00774740fb9132f820b6105eb4bd5f9e68d36c0c05a4e2958"
       }
     },
     "bash": {
@@ -77,6 +105,10 @@
       "layers": {
         "amd64": "sha256:c376bf9654b53970ecb1e1739be05034250704299f3b8f1aca04c499b1204e51",
         "arm64": "sha256:2f4b85ef8ec7f67af23e47204e969cb6dd7f21b518bd35f9f75583fd3868d1f9"
+      },
+      "images": {
+        "amd64": "4355a5347c27c629967aa3828321ad1ecefb18e17caface7d1026c4889a60627",
+        "arm64": "3d2367c8f0164a60cc3ce1c4e6cd4251d10772a355c816207e32584d1e50b6d8"
       }
     }
   },

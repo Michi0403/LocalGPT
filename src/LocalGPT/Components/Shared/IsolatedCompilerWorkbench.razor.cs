@@ -56,6 +56,7 @@ public partial class IsolatedCompilerWorkbench : IDisposable
 
     private readonly CancellationTokenSource repairLifetime = new();
     private bool repairingHyperlight;
+    private string guestProgress = string.Empty;
     private bool isDisposed;
     /// <summary>Temporary identifier for an unsaved Chat execution session.</summary>
     private readonly Guid scratchSandboxSessionId = Guid.NewGuid();
@@ -247,27 +248,37 @@ public partial class IsolatedCompilerWorkbench : IDisposable
         }
     }
 
+    /// <summary>Show registry progress in the active Toolchains panel, then refresh guest readiness.</summary>
     private async Task RestoreHyperlightAsync()
     {
-        if (repairingHyperlight)
+        if (!EnableHyperlightRepair || repairingHyperlight)
             return;
 
         repairingHyperlight = true;
-        sandboxFeedback = "Checking the Hyperlight installation. Missing or damaged files will be downloaded.";
+        guestProgress = "Checking the installed guests…";
         try
         {
             using var client = HttpClients.CreateClient("LocalGPTHyperlight");
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(repairLifetime.Token);
             timeout.CancelAfter(TimeSpan.FromMinutes(15));
-            await Task.Run(() => Hyperlight.RestoreAsync(client, packagePath: null, timeout.Token), timeout.Token);
-            sandboxFeedback = "Hyperlight files are verified. Select Test Hyperlight to confirm guest execution on this host.";
+            var progress = new Progress<string>(guest =>
+            {
+                if (isDisposed || !repairingHyperlight) return;
+                guestProgress = $"Downloading and checking {guest}…";
+                StateHasChanged();
+            });
+            await Task.Run(() => Hyperlight.RestoreAsync(client, null, Logger, timeout.Token, progress), timeout.Token);
+            guestProgress = "Hyperlight files are verified. Select Test Hyperlight to confirm guest execution on this host.";
         }
         catch (OperationCanceledException) when (isDisposed) { }
-        catch (Exception exception) when (exception is HttpRequestException or IOException or
-            InvalidDataException or UnauthorizedAccessException or OperationCanceledException)
+        catch (OperationCanceledException)
         {
-            sandboxFeedback = "Hyperlight repair could not finish. Check your connection and free disk space, then retry. Setup can also use a downloaded package.";
-            Logger.LogWarning(exception, "Hyperlight package repair did not complete.");
+            guestProgress = "Download timed out. Check your connection and try again.";
+        }
+        catch (Exception exception)
+        {
+            guestProgress = "Could not verify the guest files. Check access to ghcr.io and free space, then retry. If the launcher is damaged, reinstall LocalGPT.";
+            Logger.LogWarning("Hyperlight guest download did not complete ({FailureType}).", exception.GetType().Name);
         }
         finally
         {

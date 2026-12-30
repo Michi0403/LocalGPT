@@ -304,7 +304,7 @@ namespace LocalGPT
                 builder.Services.AddSingleton(provider => new LocalGPT.Hyperlight.HyperlightRuntimeBundle(
                     AppContext.BaseDirectory, LocalGptApplicationDataPaths.ResolveUserPath("hyperlight-packages"),
                     provider.GetRequiredService<IPlatformRuntimeService>().GetNativeExecutableName("hluk")));
-                builder.Services.AddHttpClient("LocalGPTHyperlight");
+                builder.Services.AddHttpClient("LocalGPTHyperlight").RemoveAllLoggers();
                 // Session-owned Hyperlight execution. No host execution fallback or browser-owned task.
                 builder.Services.AddSingleton<ISessionSandboxExecutionProvider, HyperlightUnikraftSessionSandboxProvider>();
                 builder.Services.AddSingleton<SessionSandboxExecutionService>();

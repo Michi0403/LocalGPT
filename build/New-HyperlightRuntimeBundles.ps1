@@ -2,7 +2,8 @@
 param(
     [Parameter(Mandatory)][string]$OutputDirectory,
     [Parameter(Mandatory)][string]$CacheDirectory,
-    [string[]]$RuntimeIdentifier
+    [string[]]$RuntimeIdentifier,
+    [switch]$LauncherOnly
 )
 
 Set-StrictMode -Version Latest
@@ -79,7 +80,13 @@ try {
     foreach ($rid in $RuntimeIdentifier) {
         $architecture = if ($rid.EndsWith('-arm64')) { 'arm64' } else { 'amd64' }
         $images = Join-Path $work "images/$architecture"
-        if (!$guestReceipts.ContainsKey($architecture)) {
+        if ($LauncherOnly) {
+            # No OCI layers are fetched or staged for application builds.
+            $guestReceipts[$architecture] = [ordered]@{}
+            foreach ($entry in $inputs.guests.PSObject.Properties) {
+                $guestReceipts[$architecture][$entry.Name] = $entry.Value.images.$architecture
+            }
+        } elseif (!$guestReceipts.ContainsKey($architecture)) {
             $guestReceipts[$architecture] = [ordered]@{}
             $null = [IO.Directory]::CreateDirectory($images)
             foreach ($entry in $inputs.guests.PSObject.Properties) {
@@ -127,7 +134,7 @@ try {
             if ($LASTEXITCODE -ne 0) { throw 'Could not sign the arm64 macOS Hyperlight launcher.' }
         }
         foreach ($guest in $inputs.guests.PSObject.Properties.Name) {
-            Copy-Item -LiteralPath (Join-Path $images "$guest.cpio") -Destination $runtimes
+            if (!$LauncherOnly) { Copy-Item -LiteralPath (Join-Path $images "$guest.cpio") -Destination $runtimes }
         }
         Copy-Item -LiteralPath $wabt -Destination (Join-Path $bundle 'hyperlight/wabt') -Recurse
         $licenses = Join-Path $bundle 'hyperlight/licenses'
@@ -140,7 +147,7 @@ try {
             Images = $guestReceipts[$architecture]
         }
         $receipt | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $runtimes 'manifest.json') -Encoding UTF8
-        & (Join-Path $PSScriptRoot 'Provision-HyperlightGuestRuntimes.ps1') -OutputDirectory $bundle -Mode Release -TargetRuntimeIdentifier $rid -VerifyOnly
+        & (Join-Path $PSScriptRoot 'Provision-HyperlightGuestRuntimes.ps1') -OutputDirectory $bundle -Mode Release -TargetRuntimeIdentifier $rid -VerifyOnly -LauncherOnly:$LauncherOnly
     }
     [IO.Directory]::Move($bundleRoot, $output)
 } finally {

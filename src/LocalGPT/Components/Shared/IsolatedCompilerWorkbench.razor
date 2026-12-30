@@ -45,10 +45,20 @@
             </div>
             @if (Hyperlight.Supported)
             {
+                @if (EnableHyperlightRepair)
+                {
+                    <p class="memory-status">
+                        Optional download · Eight guests from GitHub Container Registry (about 240 MiB).
+                        Allow 1 GiB of free space. These tools have
+                        <a href="https://github.com/Michi0403/LocalGPT/blob/main/THIRD-PARTY-NOTICES.md#hyperlight-toolchains" target="_blank" rel="noopener noreferrer">separate licenses</a>.
+                        You can use chat without them.
+                    </p>
+                    <div role="status" aria-live="polite">@guestProgress</div>
+                }
                 <div class="session-sandbox-buttons">
                     @if (EnableHyperlightRepair)
                     {
-                        <DxButton Text="Install or repair Hyperlight" Enabled="@(!repairingHyperlight)" Click="RestoreHyperlightAsync" />
+                        <DxButton Text="Download or repair Hyperlight guests" Enabled="@(!repairingHyperlight)" Click="RestoreHyperlightAsync" />
                     }
                     else
                     {

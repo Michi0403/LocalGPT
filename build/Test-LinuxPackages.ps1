@@ -121,7 +121,13 @@ test -x "$dir/$app"
 printf '%s  %s\n' "$apphash" "$dir/$app" | sha256sum -c -
 test -x "$dir/install-dependencies.sh"
 test -f "$dir/$app.runtimeconfig.json"
-if [ "$name" = localgpt ]; then test -x "$dir/hyperlight/bin/hluk"; else ffmpeg -version > /dev/null; fi
+if [ "$name" = localgpt ]; then
+    test -x "$dir/hyperlight/bin/hluk"
+    test -s "$dir/THIRD-PARTY-NOTICES.txt"
+    test -z "$(find "$dir" -name '*.cpio' -print -quit)"
+else
+    test -s "$dir/THIRD-PARTY-NOTICES.md"
+fi
 for bin in "$dir/$app" "$dir/libcoreclr.so" "$dir/libhostfxr.so" "$dir/libhostpolicy.so"; do
     ldd "$bin" > /tmp/linked
     if grep 'not found' /tmp/linked; then exit 1; fi

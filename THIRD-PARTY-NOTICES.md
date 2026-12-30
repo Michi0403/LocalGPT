@@ -13,7 +13,7 @@ See `docs/architecture/frontend-and-themes.md`.
 - .NET / ASP.NET Core / Blazor / SignalR / Entity Framework Core / Microsoft.Extensions.AI / System.CodeDom — Microsoft terms applicable to each package and runtime.
 - Azure.AI.OpenAI and Microsoft.Extensions.AI.OpenAI — package licenses plus the configured service/provider terms.
 - OllamaSharp — MIT license; Ollama runtime and individual model weights are separately governed.
-- Markdig — BSD-2-Clause license.
+- Markdig 1.4.0 — BSD-2-Clause. See `third_party/Markdig/LICENSE.txt`.
 - MessagePack for C# and SignalR MessagePack protocol support — MIT and applicable Microsoft package licenses.
 - SQLitePCLRaw / bundled SQLite native library — upstream package licenses and SQLite public-domain dedication apply as distributed.
 - DocFX — MIT-licensed documentation build tool restored through the repository-local .NET tool manifest. It is used to generate HTML/API documentation and a versioned PDF; it is not part of LocalGPT's runtime authority model.
@@ -52,3 +52,11 @@ identifies the tool's project-owned code as Apache-2.0 and includes PDFsharp's
 original MIT license as a separate NuGet archive entry.
 These are distribution safeguards, not certification of all commercial runtime
 or transitive asset obligations; review changed dependencies before each release.
+
+## Hyperlight toolchains
+
+The application includes the Hyperlight Unikraft v0.19.1 launcher on supported platforms and WABT 1.0.39 for WebAssembly compilation. The original Apache 2.0 texts are in `third_party/Hyperlight-Unikraft/LICENSE.txt` and `third_party/WABT/LICENSE.txt`. The Apple silicon launcher is signed with the hypervisor entitlement.
+
+The optional guest downloads come from https://github.com/hyperlight-dev/hyperlight-unikraft/tree/v0.19.1/drivers through GitHub Container Registry. They include third-party programs with separate terms. Examples include BusyBox 1.36.1 (GPLv2), glibc (LGPL) and Temurin (GPLv2 with the Classpath Exception for applicable files). See https://busybox.net/license.html and the respective driver definitions. Check component licenses, corresponding source, patches, build scripts and configuration before redistributing any guest image. A download link to a project alone does not provide the corresponding source for a particular binary.
+
+Older releases included guest images. We’re sorry our notices missed those components. The change to optional downloads applies from 9.2.1 onward. Previous bundles still require a separate source and license review.

@@ -10,3 +10,8 @@ https://github.com/Michi0403/LocalGPT/releases/latest
 
 User guide
 https://michi0403.github.io/LocalGPT/
+
+Third-party licenses
+Review the License screen before installing. The app also includes
+THIRD-PARTY-NOTICES.txt.
+Hyperlight guests are optional. To download them, open Install > Toolchains in LocalGPT.

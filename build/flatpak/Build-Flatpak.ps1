@@ -98,7 +98,7 @@ if ($header.Count -ne 20 -or ($header[0..5] -join ',') -cne '127,69,76,70,2,1' -
     $header[18] -ne $machine -or $header[19] -ne 0 -or
     !([IO.File]::GetUnixFileMode($binary) -band [IO.UnixFileMode]::UserExecute)) { throw "Invalid $Rid executable." }
 # Validate the actual Full payload after native packaging has set its Unix modes.
-& (Join-Path $root 'build/Provision-HyperlightGuestRuntimes.ps1') -OutputDirectory $WorkingPayload -TargetRuntimeIdentifier $Rid -Mode Release -VerifyOnly
+& (Join-Path $root 'build/Provision-HyperlightGuestRuntimes.ps1') -LauncherOnly -OutputDirectory $WorkingPayload -TargetRuntimeIdentifier $Rid -Mode Release -VerifyOnly
 $driver = Join-Path $WorkingPayload 'hyperlight/bin/hluk'
 if (!([IO.File]::GetUnixFileMode($driver) -band [IO.UnixFileMode]::UserExecute)) {
     throw "The $Rid Hyperlight launcher is not executable."

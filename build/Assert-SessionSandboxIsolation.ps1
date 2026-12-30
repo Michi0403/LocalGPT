@@ -26,6 +26,15 @@ Assert-SourceContains $provider 'start\.ArgumentList\.Add\("--scratch-mb"\)' 'bo
 Assert-SourceContains $provider 'hyperlight-powershell' 'PowerShell as isolated guest, not host fallback'
 Assert-SourceContains $provider 'bundle\.ResolveGuest' 'guest and bundled executable integrity checked before execution'
 $runtimeBundle = 'src/Shared/Hyperlight/HyperlightRuntimeBundle.cs'
+$pull = 'src/Shared/Hyperlight/HyperlightGuestDownload.cs'
+Assert-SourceContains $pull 'https://ghcr.io/v2/.+?/blobs/' 'direct public registry download'
+Assert-SourceContains $pull 'CopyVerifiedAsync\(input, archive.+digest' 'layer verified before decompression'
+Assert-SourceContains $pull 'CopyVerifiedAsync\(image, output.+expected' 'uncompressed image digest verified'
+Assert-SourceContains $pull 'Name: "initrd.cpio".+TarEntryType.RegularFile' 'only regular guest data can be extracted'
+Assert-SourceContains 'src/LocalGPTInstallerConsole/Program.cs' 'if \(options.RepairHyperlight\)\s+await ConfigureHyperlightAsync\(installedAppRoot' 'normal setup never pulls guests'
+Assert-SourceContains 'build/Provision-HyperlightGuestRuntimes.ps1' 'Guest images cannot ship' 'no stale guests in publishing outputs'
+$releaseSource = [IO.File]::ReadAllText((Join-Path $root 'Build-Release.ps1'))
+if ($releaseSource.Contains('Resolve-HyperlightReleasePackageFiles.ps1')) { throw 'Build-Release.ps1 must not redistribute guest archives.' }
 Assert-SourceContains $runtimeBundle 'VerifyFile\(bundle, image' 'guest image integrity checked before launch'
 Assert-SourceContains $runtimeBundle 'VerifyLauncher\(bundle, manifest\.RootElement\)' 'bundled or repaired launcher integrity checked before launch'
 Assert-SourceContains $runtimeBundle 'bundle\.ManifestSha256[\s\S]+?Matches\(SHA256\.HashData\(bytes\), expected\)' 'repaired manifest authenticated at use'
@@ -48,12 +57,12 @@ if (-not [regex]::IsMatch($windowsSource, 'GetNativeExecutableName\(string baseN
 if (-not [regex]::IsMatch($unixSource, 'GetNativeExecutableName\(string baseName\)\s*\{\s*try\s*\{\s*return baseName;')) {
     throw 'Session sandbox platform contract: UnixPlatformRuntimeService must resolve hluk without a Windows extension.'
 }
-Assert-SourceContains 'src/LocalGPT/LocalGPT.csproj' 'ProvisionLocalGptHyperlightGuestsForBuild' 'first build provisions guests'
-Assert-SourceContains 'src/LocalGPT/LocalGPT.csproj' 'ProvisionLocalGptHyperlightGuestsForPublish' 'native publish requires bundled guests'
+Assert-SourceContains 'src/LocalGPT/LocalGPT.csproj' 'ProvisionLocalGptHyperlightGuestsForBuild[^<]+<Exec [^\r\n]*-LauncherOnly' 'developer build stages the launcher without guests'
+Assert-SourceContains 'src/LocalGPT/LocalGPT.csproj' 'ProvisionLocalGptHyperlightGuestsForPublish[^<]+<Exec [^\r\n]*-LauncherOnly' 'publish stages the launcher without guests'
 Assert-SourceContains 'build/New-HyperlightRuntimeBundles.ps1' 'Get-PinnedBuildDownload[^\r\n]+\$driver\.sha256' 'pinned upstream executable SHA256 verification'
-Assert-SourceContains 'build/Provision-HyperlightGuestRuntimes.ps1' "runtimeIds = @\('python', 'dotnet-jit', 'powershell', 'node', 'quickjs', 'php', 'java', 'bash'\)" 'all eight bundled guest images'
-Assert-SourceContains 'Build-Release.ps1' 'Provision-HyperlightGuestRuntimes.ps1[^\r\n]+\$publishFolder[^\r\n]+-VerifyOnly' 'Unix release rejects an incomplete Hyperlight payload'
-Assert-SourceContains 'Build-Release.ps1' 'Provision-HyperlightGuestRuntimes.ps1[^\r\n]+\$appFolder[^\r\n]+-VerifyOnly' 'Windows release rejects an incomplete Hyperlight payload'
+Assert-SourceContains 'build/Provision-HyperlightGuestRuntimes.ps1' "runtimeIds = @\('python', 'dotnet-jit', 'powershell', 'node', 'quickjs', 'php', 'java', 'bash'\)" 'all eight optional guest images'
+Assert-SourceContains 'Build-Release.ps1' 'Provision-HyperlightGuestRuntimes.ps1[^\r\n]+-LauncherOnly[^\r\n]+\$publishFolder[^\r\n]+-VerifyOnly' 'Unix release rejects an incomplete Hyperlight payload'
+Assert-SourceContains 'Build-Release.ps1' 'Provision-HyperlightGuestRuntimes.ps1[^\r\n]+-LauncherOnly[^\r\n]+\$appFolder[^\r\n]+-VerifyOnly' 'Windows release rejects an incomplete Hyperlight payload'
 Assert-SourceContains 'Build-Release.ps1' '\$unixAppExecutables \+= ''hyperlight/bin/hluk''[\s\S]+?-UnixExecutableRelativePaths \$unixAppExecutables' 'portable Unix ZIP preserves the bundled guest launcher executable bit'
 Assert-SourceContains 'build/NativeReleasePackaging.ps1' "--executable','Contents/Resources/app/hyperlight/bin/hluk'" 'macOS TAR preserves the guest launcher executable bit'
 Assert-SourceContains 'build/NativeReleasePackaging.ps1' "--executable','hyperlight/bin/hluk'" 'Linux TAR and DEB preserve the guest launcher executable bit'

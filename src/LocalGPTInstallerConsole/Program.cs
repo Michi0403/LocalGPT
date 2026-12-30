@@ -213,6 +213,24 @@ internal static class Program
     /// <returns>The int produced by the operation.</returns>
     public static async Task<int> Main(string[] args)
     {
+        // The standalone installer can show its notices before setup, elevation or any download.
+        if (args is ["--licenses"])
+        {
+            try
+            {
+                using var notices = typeof(Program).Assembly.GetManifestResourceStream("LocalGPT.ThirdPartyNotices.txt")
+                    ?? throw new InvalidDataException("Missing embedded notices.");
+                using var reader = new StreamReader(notices);
+                Console.WriteLine(await reader.ReadToEndAsync().ConfigureAwait(false));
+                return 0;
+            }
+            catch (Exception failure)
+            {
+                Console.Error.WriteLine($"Unable to read third-party notices ({failure.GetType().Name}).");
+                return 1;
+            }
+        }
+        Console.WriteLine("Third-party licenses are in THIRD-PARTY-NOTICES.txt. Run Setup with --licenses to read them.");
         var launchedByDoubleClick = args.Length == 0 && Environment.UserInteractive;
 
         typeof(Program).Assembly.ToConsoleProductIdentity().WriteStartupHeader();
@@ -389,6 +407,13 @@ internal static class Program
                 {
                     var appDirectory = Path.Combine(global::LocalGPT.LocalGPTUserFolders.ResolveLocalApplicationData(),
                         "LocalGPT", GetReleaseRuntimeFolderName());
+                    if (!File.Exists(Path.Combine(appDirectory, "hyperlight", "runtimes", "manifest.json")))
+                    {
+                        if (OperatingSystem.IsMacOS())
+                            appDirectory = "/Applications/LocalGPT.app/Contents/Resources/app";
+                        else if (OperatingSystem.IsLinux())
+                            appDirectory = "/opt/localgpt";
+                    }
                     await ConfigureHyperlightAsync(appDirectory, options, logger).ConfigureAwait(false);
                 }
                 if (options.EnableHyperlight)
@@ -785,7 +810,10 @@ internal static class Program
 
             logger.LogInformation("Verified LocalGPT {Version} installed under {ApplicationDirectory}, setup {SetupVersion} under {SetupDirectory}.",
                 releaseVersion, installedAppRoot, setupBuildVersion, installedSetupRoot);
-            await ConfigureHyperlightAsync(installedAppRoot, options, logger).ConfigureAwait(false);
+            if (options.RepairHyperlight)
+                await ConfigureHyperlightAsync(installedAppRoot, options, logger).ConfigureAwait(false);
+            else
+                logger.LogInformation("Hyperlight guests are optional. Open Install > Toolchains to download them.");
         }
         catch (OperationCanceledException)
         {
@@ -806,30 +834,21 @@ internal static class Program
         var bundle = new HyperlightRuntimeBundle(appDirectory, Path.Combine(userData, "LocalGPT", "hyperlight-packages"),
             OperatingSystem.IsWindows() ? "hluk.exe" : "hluk");
         if (!bundle.Supported)
-        {
-            if (options.RepairHyperlight)
-                throw new PlatformNotSupportedException(bundle.UnsupportedMessage);
-            logger.LogInformation("{HyperlightStatus}", bundle.UnsupportedMessage);
-            return;
-        }
+            throw new PlatformNotSupportedException(bundle.UnsupportedMessage);
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(SetupOperatorConsole.CancellationToken);
         timeout.CancelAfter(TimeSpan.FromMinutes(15));
         try
         {
-            if (options.RepairHyperlight || !bundle.TryVerifyAll(timeout.Token))
-            {
-                logger.LogInformation("Restoring the verified Hyperlight package {PackageName}.", bundle.PackageName);
-                using var client = new HttpClient();
-                await bundle.RestoreAsync(client, options.HyperlightPackagePath, timeout.Token).ConfigureAwait(false);
-            }
+            logger.LogInformation("Checking Hyperlight guest runtimes. See THIRD-PARTY-NOTICES.txt for upstream terms.");
+            using var client = new HttpClient();
+            await bundle.RestoreAsync(client, options.HyperlightPackagePath, logger, timeout.Token).ConfigureAwait(false);
             logger.LogInformation("Verified the Hyperlight launcher, all eight guest images and the WASI compiler.");
         }
-        catch (Exception exception) when (!options.RepairHyperlight && !SetupOperatorConsole.CancellationToken.IsCancellationRequested &&
-            exception is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException or OperationCanceledException)
+        catch (Exception failure) when (failure is not OperationCanceledException)
         {
-            logger.LogWarning(exception, "Hyperlight needs repair. Run Setup with --repair-hyperlight or use Install or repair Hyperlight in LocalGPT.");
-            return;
+            logger.LogWarning("Hyperlight setup did not finish ({FailureType}). Retry from Install > Toolchains.", failure.GetType().Name);
+            throw;
         }
 
         if (new HyperlightHost().GetBlocker() is { } blocker)
@@ -3361,7 +3380,8 @@ Options:
   --range <Slim|RTX3060|Full> Model set for explicit --pull-models only. Default: Slim.
   --install-localgpt         Install/update the latest platform-matched LocalGPT application and setup release.
   --update-localgpt          Alias for --install-localgpt; preserves installed user data.
-  --repair-hyperlight        Restore the verified Hyperlight package for this host.
+  --licenses                 Show third-party notices and exit without installing.
+  --repair-hyperlight        Download verified optional guest images from ghcr.io.
   --hyperlight-package <path> Restore from the pinned public Hyperlight .nupkg without downloading it.
   --enable-hyperlight        Enable Windows Hypervisor Platform with administrator approval. No automatic reboot.
   --all                      Run the combined setup without downloading models; select models in /install.

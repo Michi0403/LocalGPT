@@ -899,7 +899,7 @@ function Publish-UnixRuntime {
         [IO.File]::WriteAllText((Join-Path $publishFolder 'RELEASE-VERSION.txt'), "$appVersion`n", $utf8NoBom)
         [IO.File]::WriteAllText((Join-Path $publishFolder 'SOURCE-SHA256.txt'), "$($script:releaseSourceFingerprint)`n", $utf8NoBom)
         Write-Host "Stamped $Rid runtime payload with version $appVersion and source fingerprint $($script:releaseSourceFingerprint)." -ForegroundColor DarkCyan
-        & (Join-Path $root 'build/Provision-HyperlightGuestRuntimes.ps1') -OutputDirectory $publishFolder -TargetRuntimeIdentifier $Rid -Mode Release -VerifyOnly
+        & (Join-Path $root 'build/Provision-HyperlightGuestRuntimes.ps1') -LauncherOnly -OutputDirectory $publishFolder -TargetRuntimeIdentifier $Rid -Mode Release -VerifyOnly
         Install-ReleaseBrowserCompiler -PayloadDirectory $publishFolder
         Assert-ThirdPartyNoticeInPayload -PayloadDirectory $publishFolder
         Copy-LocalGptRuntimeDocumentation -SourceRoot $script:documentationCacheRoot -DestinationRoot (Join-Path $publishFolder 'wwwroot/help-docs') -Version $appVersion
@@ -1098,7 +1098,7 @@ function Publish-Runtime {
     # not in a nested directory that the installer will never launch.
     $appRootFolderName = $profile.AppProfile
     $setupRootFolderName = "setup$($profile.SetupProfile)"
-    & (Join-Path $root 'build/Provision-HyperlightGuestRuntimes.ps1') -OutputDirectory $appFolder -TargetRuntimeIdentifier $Rid -Mode Release -VerifyOnly
+    & (Join-Path $root 'build/Provision-HyperlightGuestRuntimes.ps1') -LauncherOnly -OutputDirectory $appFolder -TargetRuntimeIdentifier $Rid -Mode Release -VerifyOnly
     New-PortableReleaseArchive -SourceDirectory $appFolder -DestinationPath $appZip -RootFolderName $appRootFolderName -ExpectedReleaseVersion $appVersion -WriteUnixPermissions:(!$Rid.StartsWith("win-")) -UnixExecutableRelativePaths @($appExecutable)
     New-PortableReleaseArchive -SourceDirectory $setupFolder -DestinationPath $setupZip -RootFolderName $setupRootFolderName -ExpectedReleaseVersion $appVersion -WriteUnixPermissions:(!$Rid.StartsWith("win-")) -UnixExecutableRelativePaths @($setupExecutable)
     $script:releaseZipPaths.Add($appZip)
@@ -1303,24 +1303,11 @@ if (-not $SkipReleaseBundle) {
     $communityRuntimes = @((@($runtimes) + @($wslLinuxRuntimes)) | Select-Object -Unique)
     foreach ($rid in $communityRuntimes) { $requiredReleaseArtifacts += "LocalGPT-WebServer-$appVersion-$rid.zip" }
 }
-$hyperlightPackageRids = @()
-$hyperlightSupportNames = @()
-$hyperlightPackageVersion = ''
-if (-not $SkipReleaseBundle) {
-    $hyperlightInputs = Get-Content -LiteralPath (Join-Path $root 'build/HyperlightRuntimePackages/inputs.json') -Raw | ConvertFrom-Json
-    $suppliedRids = @()
-    $hyperlightPackageVersion = $hyperlightInputs.protocolVersion.TrimStart('v')
-    if ($restoredToolchains) {
-        $hyperlightPackageVersion = $suppliedHyperlightPackageVersion
-        $suppliedRids = @(Get-ChildItem -LiteralPath (Join-Path $restoredToolchains 'hyperlight-bundles') -Directory | ForEach-Object Name)
-    }
-    $selectedRids = @($runtimes) + @($wslLinuxRuntimes) + @($suppliedRids | Where-Object { !$SkipLinux -or $_ -notlike 'linux-*' })
-    $hyperlightPackageRids = @($hyperlightInputs.drivers.PSObject.Properties.Name | Where-Object { $_ -cin $selectedRids })
-    if ($hyperlightPackageRids.Count -gt 0) {
-        $hyperlightSupportNames = @('PACKAGE-VERSION.txt', 'inputs.json') + @(
-            $hyperlightPackageRids | ForEach-Object { "LocalGPT.Hyperlight.$_.$hyperlightPackageVersion.nupkg" }
-        )
-    }
+# Only the small launcher and WABT ship with the application. Do not republish guest packages.
+$versionFolder = Join-Path $artifacts $appVersion
+if (Test-Path -LiteralPath $versionFolder -PathType Container) {
+    $guests = @(Get-ChildItem -LiteralPath $versionFolder -File -Force -Filter 'LocalGPT.Hyperlight.*.nupkg')
+    if ($guests.Count -gt 0) { throw "Guest packages cannot be carried forward into this release. Review $($guests[0].Name)." }
 }
 # Resolve 1-Wire before consulting completed bundles, notarization or runtime resume state.
 . (Join-Path $root 'build/WireProtocolPackage.Common.ps1')
@@ -1350,7 +1337,7 @@ Initialize-ReleaseArtifactSourceIdentity -Version $appVersion
 New-Item -ItemType Directory -Path $script:runtimeResumeDirectory -Force | Out-Null
 Copy-WirePackage $wireIdentity $wireResumePackage
 Sync-WireRestoreCache $wireIdentity $buildStorage.NuGetPackages
-if (-not $ForceRebuildArtifacts -and -not $SkipReleaseBundle -and (Test-ExistingReleaseBundleComplete -Version $appVersion -RequiredArtifacts $requiredReleaseArtifacts -RequiredSupportArtifacts $hyperlightSupportNames)) {
+if (-not $ForceRebuildArtifacts -and -not $SkipReleaseBundle -and (Test-ExistingReleaseBundleComplete -Version $appVersion -RequiredArtifacts $requiredReleaseArtifacts)) {
     foreach ($rid in @($runtimes) + @($wslLinuxRuntimes)) {
         $archiveName = (Resolve-ReleaseProfile -Rid $rid).AppAsset
         & (Join-Path $root 'build/Assert-LocalGptReleaseRuntime.ps1') -Archive (Join-Path (Join-Path $artifacts $appVersion) $archiveName)
@@ -1379,15 +1366,6 @@ $deferMacNotarization = $releaseHost -eq 'macOS' -and @($runtimes | Where-Object
     (-not $AllowUnsignedMacPackages)
 & (Join-Path $root 'build/Initialize-MacReleaseTrust.ps1') -ProductName 'LocalGPT' -SelectedRuntimes @($runtimes) -AllowUnsignedMacPackages:$AllowUnsignedMacPackages
 $requiresNativePackaging = @($runtimes | Where-Object { -not $_.StartsWith('win-') }).Count -gt 0
-
-$hyperlightReleaseFiles = @()
-if ($hyperlightPackageRids.Count -gt 0) {
-    Write-Host "[Build stage: preflight] Preparing public Hyperlight NuGets for $($hyperlightPackageRids -join ', ')." -ForegroundColor Cyan
-    $hyperlightReleaseFiles = @(& (Join-Path $root 'build/Resolve-HyperlightReleasePackageFiles.ps1') `
-        -RuntimeIdentifier $hyperlightPackageRids -PackageVersion $hyperlightPackageVersion `
-        -ResumeDirectory $script:runtimeResumeDirectory -DownloadCache (Join-Path $env:LOCALGPT_HYPERLIGHT_BUILD_CACHE 'downloads') `
-        -ArtifactDirectory $ToolchainArtifactsDirectory)
-}
 
 New-Item -ItemType Directory -Path $artifacts -Force | Out-Null
 Remove-Item -LiteralPath $documentationCacheRoot -Recurse -Force -ErrorAction SilentlyContinue
@@ -1500,9 +1478,7 @@ try {
             -ReleasePackagingPackagePath $releasePackagingPackage `
             -SetupIconPath (Join-Path $root "src/LocalGPT/wwwroot/favicon.ico") `
             -RequireWindowsX64Setup $requireWinX64Setup `
-            -RequiredArtifacts $requiredReleaseArtifacts `
-            -ReleaseSupportPaths $hyperlightReleaseFiles `
-            -RequiredSupportArtifacts $hyperlightSupportNames
+            -RequiredArtifacts $requiredReleaseArtifacts
     }
     else {
         Write-Host 'Skipping the upload-ready version bundle because this is a delegated Linux release child.' -ForegroundColor DarkCyan

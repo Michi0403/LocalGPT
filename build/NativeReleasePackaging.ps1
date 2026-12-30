@@ -1684,10 +1684,11 @@ function New-MacPkg([string]$AppPath,[string]$Destination,[ValidateSet('arm64','
         $repositoryRoot = Split-Path -Parent $PSScriptRoot
         $readmeSource = Join-Path $PSScriptRoot 'macpkg/README.txt'
         $licenseSource = Join-Path $repositoryRoot 'LICENSE.MD'
+        $noticesSource = Join-Path $repositoryRoot 'THIRD-PARTY-NOTICES.txt'
         $backgroundSource = if ([string]::IsNullOrWhiteSpace($DmgBackgroundPath)) {
             Join-Path $PSScriptRoot 'assets/LocalGPT-dmg-background.png'
         } else { $DmgBackgroundPath }
-        foreach ($resourceSource in @($readmeSource, $licenseSource, $backgroundSource)) {
+        foreach ($resourceSource in @($readmeSource, $licenseSource, $noticesSource, $backgroundSource)) {
             if (-not (Test-Path -LiteralPath $resourceSource -PathType Leaf) -or
                 (Get-Item -LiteralPath $resourceSource).Length -eq 0) {
                 throw "Missing or empty macOS Installer resource: $resourceSource"
@@ -1696,7 +1697,7 @@ function New-MacPkg([string]$AppPath,[string]$Destination,[ValidateSet('arm64','
         $hardwareName = if ($HostArchitecture -eq 'arm64') { 'Apple silicon' } else { 'Intel' }
         $distributionTitle = "$ProductName $Version ($hardwareName)"
         Write-Utf8NoBom (Join-Path $pkgResources 'README.txt') ("$distributionTitle`n`n" + [IO.File]::ReadAllText($readmeSource))
-        Write-Utf8NoBom (Join-Path $pkgResources 'LICENSE.txt') ([IO.File]::ReadAllText($licenseSource))
+        Write-Utf8NoBom (Join-Path $pkgResources 'LICENSE.txt') (([IO.File]::ReadAllText($licenseSource)) + [Environment]::NewLine + [Environment]::NewLine + ([IO.File]::ReadAllText($noticesSource)))
         Copy-Item -LiteralPath $backgroundSource -Destination (Join-Path $pkgResources 'background.png') -Force
         Assert-MacPackageResources -ResourcesDirectory $pkgResources
 

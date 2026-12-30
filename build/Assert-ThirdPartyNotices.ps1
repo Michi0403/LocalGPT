@@ -12,6 +12,10 @@ if (-not (Test-Path -LiteralPath $notice -PathType Leaf)) { throw "Third-party r
 $contents = [IO.File]::ReadAllText($notice).Replace("`r`n", "`n")
 $requiredSources = @(
     'THIRD-PARTY-NOTICES.md',
+    'third_party/Markdig/LICENSE.txt',
+    'third_party/Hyperlight-Unikraft/LICENSE.txt',
+    'third_party/WABT/LICENSE.txt',
+
     'third_party/PDFsharp/LICENSE',
     'third_party/PDFsharp/SOURCE-NOTICE.md',
     'src/LocalGPT/wwwroot/css/open.iconic/ICON-LICENSE.txt',

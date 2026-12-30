@@ -2,6 +2,7 @@ param(
     [Parameter(Mandatory)][string]$OutputDirectory,
     [string]$TargetRuntimeIdentifier = '',
     [ValidateSet('Developer','Release')][string]$Mode = 'Developer',
+    [switch]$LauncherOnly,
     [switch]$VerifyOnly
 )
 Set-StrictMode -Version Latest
@@ -31,6 +32,10 @@ function Assert-PackageComplete([string]$Root) {
         $binary = Join-Path $Root ('hyperlight/bin/' + $executableName)
         if (-not (Test-Path -LiteralPath $binary -PathType Leaf) -or (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash -ne $metadata.BinarySha256) { return $false }
         foreach ($id in $runtimeIds) {
+            $architecture = if ($effectiveTarget.EndsWith('-arm64')) { 'arm64' } else { 'amd64' }
+            $pin = $inputs.guests.$id.images.$architecture
+            if ($pin -notmatch '^[a-f0-9]{64}$' -or $metadata.Images.$id -ne $pin) { return $false }
+            if ($LauncherOnly) { continue }
             $image = Join-Path $Root ('hyperlight/runtimes/' + $id + '.cpio')
             if (-not (Test-Path -LiteralPath $image -PathType Leaf)) { return $false }
             if ((Get-FileHash -LiteralPath $image -Algorithm SHA256).Hash -ne $metadata.Images.$id) { return $false }
@@ -49,6 +54,11 @@ $hostRid = Get-HostRuntimeIdentifier
 $effectiveTarget = if ([string]::IsNullOrWhiteSpace($TargetRuntimeIdentifier)) { $hostRid } else { $TargetRuntimeIdentifier.Trim() }
 $executableName = if ($effectiveTarget.StartsWith('win-', [StringComparison]::Ordinal)) { 'hluk.exe' } else { 'hluk' }
 $unsupported = @('win-x86', 'osx-x64')
+if ($LauncherOnly -and $Mode -eq 'Release' -and (Test-Path -LiteralPath $OutputDirectory -PathType Container)) {
+    $guests = @(Get-ChildItem -LiteralPath $OutputDirectory -Recurse -File -Force |
+        Where-Object { $_.Name -like '*.cpio' -or $_.Name -like 'LocalGPT.Hyperlight.*.nupkg' })
+    if ($guests.Count -gt 0) { throw "Guest images cannot ship in the application. Review $($guests[0].FullName)." }
+}
 if ($effectiveTarget -in $unsupported) {
     Write-Warning "Hyperlight Unikraft $version has no supported $effectiveTarget guest host. LocalGPT remains buildable, but sandbox execution is unavailable for this RID; no native execution fallback."
     return
@@ -69,15 +79,15 @@ function Set-OutputExecutableMode {
 
 if (Assert-PackageComplete $root) {
     if (-not $VerifyOnly) { Set-OutputExecutableMode }
-    Write-Host "Verified all $($runtimeIds.Count) Hyperlight $version guests and WABT for $effectiveTarget in $root."
+    Write-Host "Verified Hyperlight $version and WABT for $effectiveTarget (launcher only: $LauncherOnly)."
     return
 }
 if ($VerifyOnly) {
-    throw "Incomplete or invalid Hyperlight $version bundle for $effectiveTarget in $root. Expected hluk, all $($runtimeIds.Count) guest images, the target-specific SHA-256 manifest, and WABT."
+    throw "Incomplete or invalid Hyperlight $version bundle for $effectiveTarget in $root. Check hluk, the target-specific SHA-256 receipt and WABT (launcher only: $LauncherOnly)."
 }
 function Copy-HyperlightBundle {
     $relativePaths = @("hyperlight/bin/$executableName", 'hyperlight/wabt/wabt.js', 'hyperlight/wabt/LICENSE', $license)
-    $relativePaths += @($runtimeIds | ForEach-Object { "hyperlight/runtimes/$_.cpio" })
+    if (!$LauncherOnly) { $relativePaths += @($runtimeIds | ForEach-Object { "hyperlight/runtimes/$_.cpio" }) }
     $relativePaths += 'hyperlight/runtimes/manifest.json'
     foreach ($relative in $relativePaths) {
         $destination = Join-Path $root $relative
@@ -98,7 +108,8 @@ if (!$prepared -or !(Test-Path -LiteralPath $prepared -PathType Container)) {
         else { Join-Path $PSScriptRoot '../artifacts/.build-storage/hyperlight-build-cache' }
     $cacheBase = [IO.Path]::GetFullPath($cacheBase)
     $catalogHash = (Get-FileHash -LiteralPath $catalog -Algorithm SHA256).Hash
-    $bundleRoot = Join-Path $cacheBase "bundles/$catalogHash/$effectiveTarget"
+    $kind = if ($LauncherOnly) { "launchers" } else { "bundles" }
+    $bundleRoot = Join-Path $cacheBase "$kind/$catalogHash/$effectiveTarget"
     $prepared = Join-Path $bundleRoot $effectiveTarget
     $mutex = [Threading.Mutex]::new($false, "LocalGPT.Hyperlight.$catalogHash.$effectiveTarget")
     $locked = $false
@@ -109,7 +120,7 @@ if (!$prepared -or !(Test-Path -LiteralPath $prepared -PathType Container)) {
         if (!(Assert-PackageComplete $prepared)) {
             if (Test-Path -LiteralPath $bundleRoot) { Remove-Item -LiteralPath $bundleRoot -Recurse -Force }
             & (Join-Path $PSScriptRoot 'New-HyperlightRuntimeBundles.ps1') -OutputDirectory $bundleRoot `
-                -CacheDirectory (Join-Path $cacheBase 'downloads') -RuntimeIdentifier $effectiveTarget
+                -CacheDirectory (Join-Path $cacheBase 'downloads') -RuntimeIdentifier $effectiveTarget -LauncherOnly:$LauncherOnly
         }
         if (!(Assert-PackageComplete $prepared)) { throw "The downloaded Hyperlight bundle failed verification for $effectiveTarget." }
         Copy-HyperlightBundle

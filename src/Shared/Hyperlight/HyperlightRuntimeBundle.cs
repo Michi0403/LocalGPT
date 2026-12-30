@@ -9,6 +9,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace LocalGPT.Hyperlight;
 
@@ -22,7 +23,7 @@ public sealed class HyperlightRuntimeBundle(string applicationDirectory, string 
     private const long MaximumInstalledBytes = 750 * 1024 * 1024;
 
     private sealed record ReleasePackage(int Bytes, string Sha256, string ManifestSha256);
-    private sealed record Bundle(string Directory, string? ManifestSha256);
+    private sealed record Bundle(string Directory, string? ManifestSha256, string? GuestDirectory = null);
 
     private string NativeRid { get; } = (OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsLinux() ? "linux" :
         OperatingSystem.IsMacOS() ? "osx" : "unsupported") + "-" +
@@ -42,6 +43,7 @@ public sealed class HyperlightRuntimeBundle(string applicationDirectory, string 
     internal string? PackageName => Supported ? $"LocalGPT.Hyperlight.{NativeRid}.{ProtocolVersion}.nupkg" : null;
     private string RecoveredDirectory => Path.Combine(packageDirectory, ProtocolVersion, NativeRid);
     private Bundle Packaged => new(Path.Combine(applicationDirectory, "hyperlight"), null);
+    private Bundle Downloaded => Packaged with { GuestDirectory = RecoveredDirectory + "-guests" };
     private string Launcher => "bin/" + executableName;
 
     private string[] RuntimeIds { get; } = ["python", "dotnet-jit", "powershell", "node", "quickjs", "php", "java", "bash"];
@@ -55,7 +57,7 @@ public sealed class HyperlightRuntimeBundle(string applicationDirectory, string 
     internal bool TryVerifyAll(CancellationToken cancellationToken)
     {
         var package = Package;
-        return package is not null && (VerifyAll(Packaged, cancellationToken) ||
+        return package is not null && (VerifyAll(Downloaded, cancellationToken) || VerifyAll(Packaged, cancellationToken) ||
             VerifyAll(new(RecoveredDirectory, package.ManifestSha256), cancellationToken));
     }
 
@@ -79,80 +81,89 @@ public sealed class HyperlightRuntimeBundle(string applicationDirectory, string 
         return VerifyFile(bundle, "wabt/wabt.js", CompilerSha256);
     });
 
-    internal async Task RestoreAsync(HttpClient client, string? packagePath, CancellationToken cancellationToken)
+    /// <summary>Install verified optional guests without modifying the signed application or replacing a working cache on failure.</summary>
+    /// <param name="client">Client for anonymous pulls from GitHub Container Registry.</param>
+    /// <param name="packagePath">Optional local legacy archive matched against its original independent digest.</param>
+    /// <param name="logger">The calling workbench or installer logger.</param>
+    /// <param name="cancellationToken">Stops installation before activation.</param>
+    /// <param name="progress">Reports the current guest identifier to the active editor.</param>
+    internal async Task RestoreAsync(HttpClient client, string? packagePath, ILogger logger, CancellationToken cancellationToken,
+        IProgress<string>? progress = null)
     {
-        var package = Package ?? throw new PlatformNotSupportedException(UnsupportedMessage);
-        cancellationToken.ThrowIfCancellationRequested();
-        if (packagePath is null && VerifyAll(Packaged, cancellationToken))
-            return;
-
-        var parent = Path.GetDirectoryName(RecoveredDirectory)!;
-        Directory.CreateDirectory(parent);
-        // Setup and the app use the same lock, so repeated requests share a single installation.
-        var lockPath = Path.Combine(parent, NativeRid + ".lock");
-        using var installLock = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        var installed = new Bundle(RecoveredDirectory, package.ManifestSha256);
-        if (packagePath is null && VerifyAll(installed, cancellationToken))
-            return;
-
-        var staging = Path.Combine(parent, ".restore-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(staging);
         try
         {
-            var download = Path.Combine(staging, "package.nupkg");
-            if (packagePath is null)
-            {
-                var url = $"https://github.com/Michi0403/LocalGPT/releases/download/v8.3.7/{PackageName}";
-                using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-                response.EnsureSuccessStatusCode();
-                if (response.Content.Headers.ContentLength is long size && size != package.Bytes)
-                    throw new InvalidDataException("The Hyperlight server returned an unexpected package size.");
-                await using var remote = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-                await using var local = File.Create(download);
-                await CopyBoundedAsync(remote, local, package.Bytes, cancellationToken).ConfigureAwait(false);
-            }
-            else
-            {
-                download = Path.GetFullPath(packagePath);
-            }
-
-            var candidate = new Bundle(Path.Combine(staging, "payload"), package.ManifestSha256);
-            await using (var stream = File.OpenRead(download))
-            {
-                if (stream.Length != package.Bytes || !Matches(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false), package.Sha256))
-                    throw new InvalidDataException("The Hyperlight package does not match the published SHA-256 for this host.");
-                stream.Position = 0;
-                using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
-                await ExtractPayloadAsync(archive, candidate, cancellationToken).ConfigureAwait(false);
-            }
-            if (!OperatingSystem.IsWindows())
-                File.SetUnixFileMode(PathFor(candidate, Launcher),
-                    UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-            if (!VerifyAll(candidate, cancellationToken))
-                throw new InvalidDataException("The restored Hyperlight files failed integrity verification.");
-
+            var package = Package ?? throw new PlatformNotSupportedException(UnsupportedMessage);
             cancellationToken.ThrowIfCancellationRequested();
-            if (VerifyAll(installed, cancellationToken))
-                return;
-            var backup = staging + "-previous";
-            if (Directory.Exists(installed.Directory))
-                Directory.Move(installed.Directory, backup);
+            var parent = Path.GetDirectoryName(RecoveredDirectory)!;
+            Directory.CreateDirectory(parent);
+            using var installLock = new FileStream(Path.Combine(parent, NativeRid + ".lock"),
+                FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            if (packagePath is null && TryVerifyAll(cancellationToken)) return;
+            var destination = packagePath is null ? Downloaded.GuestDirectory! : RecoveredDirectory;
+            var staging = Path.Combine(parent, ".restore-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(staging);
             try
             {
-                Directory.Move(candidate.Directory, installed.Directory);
+                var payload = Path.Combine(staging, "payload");
+                Bundle candidate;
+                if (packagePath is null)
+                {
+                    candidate = Downloaded with { GuestDirectory = payload };
+                    Directory.CreateDirectory(Path.Combine(payload, "runtimes"));
+                    using var catalog = typeof(HyperlightRuntimeBundle).Assembly.GetManifestResourceStream("LocalGPT.Hyperlight.inputs.json")
+                        ?? throw new InvalidDataException("Missing guest catalog.");
+                    using var pins = JsonDocument.Parse(catalog);
+                    if (pins.RootElement.GetProperty("protocolVersion").GetString() != "v" + ProtocolVersion)
+                        throw new InvalidDataException("Guest catalog version mismatch.");
+                    var guests = pins.RootElement.GetProperty("guests");
+                    var downloader = new HyperlightGuestDownload(client, logger);
+                    string architecture = NativeRid.EndsWith("-arm64", StringComparison.Ordinal) ? "arm64" : "amd64";
+                    long total = 0;
+                    foreach (var runtime in RuntimeIds)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        progress?.Report(runtime);
+                        var file = PathFor(candidate, Image(runtime));
+                        await downloader.FetchAsync(runtime, guests.GetProperty(runtime), architecture, file, cancellationToken).ConfigureAwait(false);
+                        total += new FileInfo(file).Length;
+                        if (total > MaximumInstalledBytes) throw new InvalidDataException("Hyperlight guest set exceeds its size limit.");
+                    }
+                }
+                else
+                {
+                    candidate = new Bundle(payload, package.ManifestSha256);
+                    await using var stream = File.OpenRead(Path.GetFullPath(packagePath));
+                    if (stream.Length != package.Bytes || !Matches(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false), package.Sha256))
+                        throw new InvalidDataException("This offline package does not match the pinned legacy release for this host.");
+                    stream.Position = 0;
+                    using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
+                    await ExtractPayloadAsync(archive, candidate, cancellationToken).ConfigureAwait(false);
+                    if (!OperatingSystem.IsWindows())
+                        File.SetUnixFileMode(PathFor(candidate, Launcher),
+                            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                }
+                if (!VerifyAll(candidate, cancellationToken))
+                    throw new InvalidDataException("The restored Hyperlight files failed integrity verification.");
+                cancellationToken.ThrowIfCancellationRequested();
+                var backup = staging + "-previous";
+                if (Directory.Exists(destination)) Directory.Move(destination, backup);
+                try { Directory.Move(payload, destination); }
+                catch
+                {
+                    if (Directory.Exists(backup)) Directory.Move(backup, destination);
+                    throw;
+                }
+                if (Directory.Exists(backup)) Directory.Delete(backup, recursive: true);
             }
-            catch
+            finally
             {
-                if (Directory.Exists(backup))
-                    Directory.Move(backup, installed.Directory);
-                throw;
+                Directory.Delete(staging, recursive: true);
             }
-            if (Directory.Exists(backup))
-                Directory.Delete(backup, recursive: true);
         }
-        finally
+        catch (Exception failure) when (failure is not OperationCanceledException)
         {
-            Directory.Delete(staging, recursive: true);
+            logger.LogWarning("Optional Hyperlight installation failed ({FailureType}).", failure.GetType().Name);
+            throw;
         }
     }
 
@@ -163,6 +174,7 @@ public sealed class HyperlightRuntimeBundle(string applicationDirectory, string 
 
     private IEnumerable<Bundle> Candidates()
     {
+        if (Directory.Exists(Downloaded.GuestDirectory)) yield return Downloaded;
         yield return Packaged;
         if (Package is { } package && Directory.Exists(RecoveredDirectory))
             yield return new(RecoveredDirectory, package.ManifestSha256);
@@ -177,7 +189,7 @@ public sealed class HyperlightRuntimeBundle(string applicationDirectory, string 
             try { return resolve(bundle); }
             catch (Exception exception) when (IsBundleError(exception)) { }
         }
-        throw new InvalidOperationException("Hyperlight files are missing or failed integrity verification. Use Install or repair Hyperlight in LocalGPT.");
+        throw new InvalidOperationException("Hyperlight files are missing or failed integrity verification. Open Install → Toolchains to download or repair the guests.");
     }
 
     private bool VerifyAll(Bundle bundle, CancellationToken cancellationToken)
@@ -282,7 +294,8 @@ public sealed class HyperlightRuntimeBundle(string applicationDirectory, string 
             throw new InvalidDataException("The Hyperlight payload ended before its declared size.");
     }
 
-    private string PathFor(Bundle bundle, string relative) => Path.Combine(bundle.Directory, relative);
+    private string PathFor(Bundle bundle, string relative) =>
+        Path.Combine(relative.EndsWith(".cpio", StringComparison.Ordinal) ? bundle.GuestDirectory ?? bundle.Directory : bundle.Directory, relative);
     private string Image(string runtime) => "runtimes/" + runtime + ".cpio";
     private bool Matches(byte[] hash, string? expected) =>
         string.Equals(Convert.ToHexString(hash), expected, StringComparison.OrdinalIgnoreCase);

@@ -29,7 +29,7 @@ public sealed class HyperlightUnikraftSessionSandboxProvider(ILogger<HyperlightU
             {
                 var reason = blocker;
                 if (reason is null && !bundle.IsPresent(language.Runtime, customLauncher))
-                    reason = "Hyperlight files are missing. Use Install or repair Hyperlight.";
+                    reason = "Open Install → Toolchains to download or repair the optional Hyperlight guests.";
                 yield return new(language.DisplayName, language.Runtime, reason is null,
                     reason ?? "Files present and hypervisor available. SHA-256 is checked before each run.");
             }
