@@ -1,3 +1,4 @@
+@inject Products Both
 <section class="intro">
     <span class="kicker">@(Publisher ? "PublisherStudio" : "LocalGPT") · Feature gallery</span>
     @if (Publisher)
@@ -29,13 +30,36 @@
             <a href="/features#benchmark">Benchmark a model</a>
             <a href="/#models">Council results</a>
             <a href="/features#tools">Tools and projects</a>
+            <a href="/features#first-plugin">Build a plugin</a>
             <a href="/features#together">With PublisherStudio</a>
         </p>
     }
-    <p class="build-note">The phone Excel walkthrough uses LocalGPT 9.1.8 and PublisherStudio 5.4.0. The other phone videos use LocalGPT 9.1.7. Desktop file tutorials use LocalGPT 9.1.1 and PublisherStudio 5.3.9.</p>
+    <p class="build-note">Current downloads · <a href="/">LocalGPT @Both.Local.Catalog.Changes[0].Version</a> · <a href="/publisherstudio">PublisherStudio @Both.Publisher.Catalog.Changes[0].Version</a> · <a href="/companion/">My LocalGPTs @(typeof(FeatureGallery).Assembly.GetName().Version?.ToString(3))</a></p>
+    <p class="build-note">Recording versions · The phone Excel walkthrough uses LocalGPT 9.1.8 and PublisherStudio 5.4.0. The other phone videos use LocalGPT 9.1.7. Desktop file tutorials use LocalGPT 9.1.1 and PublisherStudio 5.3.9.</p>
 </section>
 @if (!Publisher)
 {
+    <section id="first-plugin" class="intro">
+        <span class="kicker">Hands-on · LocalGPT desktop</span>
+        <h2>Make a function you can reuse</h2>
+        <p>Start with a tiny WebAssembly command. You can change the function without rebuilding LocalGPT.</p>
+        <details>
+            <summary>Build a WASI plugin from the starter</summary>
+            <ol>
+                <li>On a supported computer, open <strong>Install → Toolchains</strong>. Check Hyperlight readiness. Use <strong>Download or repair Hyperlight guests</strong> if you need the Node.js guest.</li>
+                <li>Under <strong>LocalGPT plugins</strong>, choose <strong>New plugin</strong>, select Hyperlight WebAssembly and give the function a unique name such as <code>bird_count_demo</code>. Choose <strong>Insert WASI starter</strong>. Review the code and its imports before building.</li>
+                <li>Choose <strong>Save and build or load</strong>. Inspect the status on the plugin card. If you want to call the function from Chat, enable it for AI use and ask for it by name. Check the module and arguments before approving the call.</li>
+                <li>Compare the result with what the starter writes. Use <strong>Unload</strong> before editing it. Build again and review the new version before use.</li>
+            </ol>
+            <p>A WASI command can take JSON as its first argument. It runs without a host folder or network connection. A loaded .NET assembly uses LocalGPT’s permissions.</p>
+        </details>
+        <details>
+            <summary>Ask a Council for a variation</summary>
+            <p>Give the team this small task, then review the proposed source before loading it.</p>
+            <blockquote>Write a single WASI Preview 1 command in WebAssembly text. Export memory and _start. Write “Robin 3, Finch 5, total 8” to standard output using fd_write. Show the code and expected output. Do not install or run it.</blockquote>
+            <p>Check that the only imported function is <code>wasi_snapshot_preview1.fd_write</code>. Put the reviewed text in a new plugin and compare its output with the three numbers above. If the build fails, share the diagnostic with the team after removing personal paths.</p>
+        </details>
+    </section>
     <MobileWalkthroughs />
 }
 <DeliveryWalkthroughs />
@@ -100,7 +124,7 @@ else
                 <p>For a follow-up ACORN and NUTS evaluation, keep this miss separate from training. Review any proposed lesson, then test a different, unseen example. A refusal on safety grounds ends the attempt.</p>
             </details>
             <details>
-                <summary>Try a PowerShell command with Microsoft Learn · 9.2.0 preview</summary>
+                <summary>Try a PowerShell command with Microsoft Learn</summary>
                 <p>In <strong>Test Lab → Remote knowledge</strong>, choose <strong>PowerShell 7.6 · Get-Command</strong>. Compare the address with <a href="https://github.com/PowerShell/PowerShell-Docs/blob/main/reference/7.6/Microsoft.PowerShell.Core/Get-Command.md">PowerShell-Docs</a>. For a second example, choose <strong>Microsoft Learn · WinUI setup</strong> from <a href="https://github.com/MicrosoftDocs/windows-dev-docs/blob/docs/hub/apps/get-started/start-here.md">MicrosoftDocs</a>.</p>
                 <p>Inspect each article separately. Keep complete passages if you want to check the original wording. Review the revision and destination before approving a save. Verify a passage in Knowledge &amp; relationships before asking the learning team to use it.</p>
                 <p>Open the ASCII terminal and choose PowerShell. Ask Taco Gent to find installed tools. Compare the draft with <a href="https://learn.microsoft.com/powershell/module/microsoft.powershell.core/get-command">Get-Command</a>. The command cards also work offline. Copying a draft leaves it in the editor until you choose Run.</p>

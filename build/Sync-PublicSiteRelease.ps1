@@ -16,6 +16,31 @@ if ($Update -and (!$Product -or !$Codename.Trim() -or !$Announcement.Trim() -or 
 }
 $root = Join-Path $PSScriptRoot '../src/LocalGPT.Public'
 $hostUrl = 'https://localgptbymichi0403.legendarymichi.eu'
+if ($VerifyLive) {
+    $project = [xml](Get-Content -LiteralPath (Join-Path $root 'LocalGPT.Public.csproj') -Raw)
+    $client = [xml](Get-Content -LiteralPath (Join-Path $root '../LocalGPT.Public.Client/LocalGPT.Public.Client.csproj') -Raw)
+    $siteVersion = [string]$project.Project.PropertyGroup.Version
+    if ($siteVersion -cnotmatch '^\d+\.\d+\.\d+$' -or $siteVersion -cne [string]$client.Project.PropertyGroup.Version) {
+        throw 'Review the website and Companion versions before deployment.'
+    }
+    $manifest = (Invoke-WebRequest -UseBasicParsing -Uri "$hostUrl/companion/service-worker-assets.js" -MaximumRedirection 0 -TimeoutSec 40).Content
+    $worker = (Invoke-WebRequest -UseBasicParsing -Uri "$hostUrl/companion/service-worker.js" -MaximumRedirection 0 -TimeoutSec 40).Content
+    $assets = ($manifest -replace '^\s*self\.assetsManifest\s*=\s*','' -replace ';\s*$','') | ConvertFrom-Json
+    if (!$assets.version -or !$worker.Contains($assets.version)) { throw 'Companion worker and offline manifest differ.' }
+    foreach ($pattern in @('^index\.html$', '^launch\.js$', '^_framework/LocalGPT\.Public\.Client\.[a-z0-9]+\.wasm$')) {
+        $items = @($assets.assets | Where-Object { $_.url -cmatch $pattern })
+        if ($items.Count -ne 1) { throw "Expected one Companion asset for $pattern, found $($items.Count)." }
+        $file = $items[0]
+        $payload = Invoke-WebRequest -UseBasicParsing -Uri "$hostUrl/companion/$($file.url)" -MaximumRedirection 0 -TimeoutSec 40
+        $algorithm = [Security.Cryptography.SHA256]::Create()
+        try {
+            $bytes = $payload.RawContentStream.ToArray()
+            $hash = 'sha256-' + [Convert]::ToBase64String($algorithm.ComputeHash($bytes))
+            if ($hash -cne $file.hash) { throw "Stale Companion file $($file.url)." }
+        } finally { $algorithm.Dispose() }
+    }
+    Write-Output "Companion manifest $($assets.version) and live startup files agree."
+}
 foreach ($name in @('LocalGPT','PublisherStudio')) {
     if ($Product -and $Product -ne $name) { continue }
     $publisher = $name -eq 'PublisherStudio'
@@ -86,6 +111,10 @@ foreach ($name in @('LocalGPT','PublisherStudio')) {
         $route = if ($publisher) { '/publisherstudio' } else { '/' }
         $html = (Invoke-WebRequest -UseBasicParsing -Uri ($hostUrl+$route) -MaximumRedirection 0 -TimeoutSec 40).Content
         if (!$html.Contains("$name $version")) { throw "Live $name page is behind $tag." }
+        $gallery = (Invoke-WebRequest -UseBasicParsing -Uri ($hostUrl+$route.TrimEnd('/')+'/features') -MaximumRedirection 0 -TimeoutSec 40).Content
+        if (!$html.Contains("Website $siteVersion") -or !$gallery.Contains("$name $version") -or !$gallery.Contains("My LocalGPTs $siteVersion")) {
+            throw "Check versions on the $name homepage and feature gallery."
+        }
         foreach ($item in $catalog.downloads) {
             if (!$html.Contains($item.sha256)) { throw "Missing live digest for $($item.name)." }
         }

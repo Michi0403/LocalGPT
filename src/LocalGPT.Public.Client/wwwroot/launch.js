@@ -78,6 +78,38 @@
             options.querySelector('summary').focus();
         });
         check.addEventListener('click', () => offlineStatus(true));
+        const update = document.getElementById('check-client-update');
+        const result = document.getElementById('client-update-status');
+        // An active tab may own an authenticated session. Only the operator can choose to reload it.
+        update?.addEventListener('click', async () => {
+            if (!result || update.disabled) return;
+            update.disabled = true;
+            result.textContent = 'Checking for an update…';
+            try {
+                const registration = await navigator.serviceWorker?.getRegistration();
+                if (!registration) {
+                    result.textContent = 'Update checks need a secure connection and an installed offline workspace.';
+                    return;
+                }
+                const ready = () => document.getElementById('companion-update')?.hidden === false;
+                if (!ready() && !registration.installing) await registration.update();
+                const installing = registration.installing || registration.waiting;
+                if (ready()) result.textContent = 'Update ready. Finish your work before reloading.';
+                else if (installing) {
+                    result.textContent = 'Downloading the update. Keep this app open.';
+                    installing.addEventListener('statechange', () => {
+                        if (installing.state === 'redundant')
+                            result.textContent = 'Update failed. Check your connection and free storage.';
+                        if (installing.state === 'activated')
+                            result.textContent = 'Update installed. Finish your work before reloading.';
+                    });
+                } else result.textContent = 'No newer version found.';
+            } catch {
+                result.textContent = 'Could not check for an update. Reconnect and try again.';
+            } finally {
+                update.disabled = false;
+            }
+        });
         navigator.serviceWorker?.addEventListener('controllerchange', () => offlineStatus());
         window.addEventListener('pageshow', () => offlineStatus());
         offlineStatus();

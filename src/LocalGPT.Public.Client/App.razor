@@ -5,7 +5,7 @@
 <div class="desk">
     <div class="intro">
         <div>
-            <span class="overline">COMPANION · PRIVATE WORKSPACE</span>
+            <span class="overline">COMPANION @(typeof(App).Assembly.GetName().Version?.ToString(3)) · PRIVATE WORKSPACE</span>
             <h1>My LocalGPTs</h1>
             <p>One place for your computers. Chats and files go directly to the host you choose.</p>
         </div>
@@ -18,6 +18,8 @@
         <summary>Offline access and other ways to install</summary>
         <p>Save the workspace while online. Opening it offline still requires the same browser profile. Sending messages or scheduling work requires a reachable host.</p>
         <div class="row-actions">
+            <button type="button" id="check-client-update">Check for app updates</button>
+            <span id="client-update-status" role="status"></span>
             <button type="button" id="offline-check">Check and repair offline files</button>
             <a id="kde-shortcut" download="My LocalGPTs.desktop" hidden>Download KDE shortcut</a>
         </div>

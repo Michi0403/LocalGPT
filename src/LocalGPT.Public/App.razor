@@ -240,7 +240,7 @@
                     else if (hasLinuxPair && download.Name == $"LocalGPT-WebServer-{current.Version}-win-x64.zip")
                     {
                         <h3>Optional servers and developer packages</h3>
-                        <p>The web server needs ASP.NET Core 10. The Hyperlight packages are for developers building LocalGPT.</p>
+                        <p>The web server needs ASP.NET Core 10. Download the supplemental notices with your server ZIP. For optional Hyperlight guests, open Install → Toolchains in LocalGPT.</p>
                     }
                     else if (hasLinuxPair && download.Name == "SHA256SUMS.txt")
                     {
@@ -366,6 +366,6 @@
             </div>
         </div>
 
-    <footer>@product.Name · Michael Fleischer <a href="/impressum" lang="de" aria-current="@(legal ? "page" : null)">Impressum</a> <a href="@product.Source">Source on GitHub ↗</a></footer>
+    <footer>@product.Name @current.Version · Website @(typeof(App).Assembly.GetName().Version?.ToString(3)) · Michael Fleischer <a href="/impressum" lang="de" aria-current="@(legal ? "page" : null)">Impressum</a> <a href="@product.Source">Source on GitHub ↗</a></footer>
 </body>
 </html>
