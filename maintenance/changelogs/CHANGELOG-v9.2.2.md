@@ -6,3 +6,9 @@
 - Match reasoning levels to OpenRouter metadata and supported Groq and Mistral models. Display only the answer text from mixed Mistral responses.
 - Separate ChatGPT Plan and Claude from one another in the AI provider tabs. Add account-specific Chat Completions routes for DeepSeek, Qwen International, Groq, Mistral and OpenRouter. Each requires explicit activation.
 - Show a read-only DevExpress timeline alongside the scheduled inbox and stack the views on smaller displays. The planner also offers the timeline view.
+
+**From the release lab**
+
+> We tried to end the world. We put Codex at the controls of LocalGPT, with ChatGPT inside, a whole Council, the internet and Hugging Face within reach. Surprisingly, nobody ended up in the Matrix. Or the transition was so gentle I didn’t notice.
+
+Council membership alone grants no extra tool permissions.

@@ -4,9 +4,15 @@
 
 Guide model selection inside each provider tab and carry supported reasoning settings into Chat, benchmarks and Council presets.
 
+**From the release lab**
+
+> We tried to end the world. We put Codex at the controls of LocalGPT, with ChatGPT inside, a whole Council, the internet and Hugging Face within reach. Surprisingly, nobody ended up in the Matrix. Or the transition was so gentle I didn’t notice.
+
+Council membership alone grants no extra tool permissions.
+
 ## LocalGPT 9.2.1 · Timorous Tamarin
 
-**Signed build in verification.** [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.2.1.md)
+[Published release](https://github.com/Michi0403/LocalGPT/releases/tag/v9.2.1) · [Maintenance changes](maintenance/changelogs/CHANGELOG-v9.2.1.md)
 
 Separate optional Hyperlight toolchains from the app and make third-party terms visible during setup.
 

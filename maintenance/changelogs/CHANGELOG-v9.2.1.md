@@ -1,6 +1,6 @@
 # LocalGPT 9.2.1 · Timorous Tamarin
 
-**In development.**
+[Published 30 December 2026](https://github.com/Michi0403/LocalGPT/releases/tag/v9.2.1)
 
 - Separate optional Hyperlight toolchains from the app and make third-party terms visible during setup.
 
@@ -8,3 +8,5 @@ We’re sorry our earlier notices missed components inside the guest images. We 
 
 - Download optional guest images from GitHub Container Registry using **Install → Toolchains**. Verify the pinned archive and guest hashes before activating a complete set. Leave the launcher and compiler with the application.
 - Omit guest images and Hyperlight NuGet bundles from the application release. Existing verified offline packages remain usable.
+
+- SteamOS started the x64 Flatpak and ran all eight optional guests offline. Linux ARM64 builds were inspected and still need native testing. Keep the supplemental notice file with the optional web server.
