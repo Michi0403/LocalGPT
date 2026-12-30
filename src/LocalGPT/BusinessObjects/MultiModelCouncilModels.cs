@@ -345,6 +345,10 @@ namespace LocalGPT.BusinessObjects
         bool IsLocal = true,
         bool SupportsBenchmark = true)
     {
+        /// <summary>Verified effort choices for the configured model, independent of other accounts.</summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        public OllamaThinkingChoice[] ThinkingChoices { get; init; } = [];
+
         /// <summary>Content digest reported by the provider for the installed model.</summary>
         public string RevisionDigest { get; init; } = string.Empty;
 
@@ -383,6 +387,7 @@ namespace LocalGPT.BusinessObjects
             IsConfigured = IsConfigured,
             IsLoaded = IsLoaded,
             SupportsBenchmark = SupportsBenchmark,
+            ThinkingChoices = ThinkingChoices,
             Capabilities = Capabilities,
             DownloadSizeBytes = DownloadSizeBytes,
             Quantization = Quantization,

@@ -91,7 +91,8 @@ namespace LocalGPT.Services
             {
                 if (request.ThinkingChoices.Length == 0) return points;
                 if (request.Targets.Count != 1 || request.NutsScenario is not null ||
-                    model.ProviderKind != ProviderModelKinds.Ollama || request.ThinkingChoices.Length > 16 ||
+                    model.ProviderKind != ProviderModelKinds.Ollama && !new OptionalProviderCatalog().All.Any(p => p.Kind == model.ProviderKind) ||
+                    request.ThinkingChoices.Length > 16 ||
                     request.ThinkingChoices.Any(choice => !model.ThinkingChoices.Contains(choice)))
                     throw new InvalidOperationException("Refresh the model card and select a supported thinking effort.");
                 return points.SelectMany(point => request.ThinkingChoices.Distinct().Select(choice => point with

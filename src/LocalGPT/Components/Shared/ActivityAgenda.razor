@@ -20,7 +20,10 @@
                                 else if (entry.Caution)
                                 { <b class="alert-dot caution" title="Review needed">!</b> }
                                 <span>@entry.PhaseLabel</span>
-                                <time>@entry.Item.DueUtc.ToLocalTime().ToString("ddd d MMM · HH:mm")</time>
+                                @if (entry.Item.Phase != ActivityPhase.Waiting)
+                                {
+                                    <time>@((entry.Item.StartedUtc ?? entry.Item.DueUtc).ToLocalTime().ToString("ddd d MMM · HH:mm"))</time>
+                                }
                             </div>
                             @if (Inbox)
                             {
@@ -55,7 +58,7 @@
     [Parameter] public Guid? Current { get; set; }
     [Parameter] public EventCallback<Guid> Select { get; set; }
 
-    private IEnumerable<ActivityEntry> Sorted => Items.OrderBy(e => e.Item.ReadUtc == null && (e.Error || e.Caution) ? 0 :
+    private IEnumerable<ActivityEntry> Sorted => Items.OrderByDescending(e => Inbox && e.Item.Id == Current).ThenBy(e => e.Item.ReadUtc == null && (e.Error || e.Caution) ? 0 :
         e.Item.Phase == ActivityPhase.Running ? 1 : e.Item.EndedUtc == null ? 2 : 3)
         .ThenBy(e => e.Item.EndedUtc == null ? e.Item.DueUtc.Ticks : -e.Item.DueUtc.Ticks);
 

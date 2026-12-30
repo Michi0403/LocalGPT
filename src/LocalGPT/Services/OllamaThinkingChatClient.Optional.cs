@@ -77,6 +77,8 @@ public sealed partial class OllamaThinkingChatClient
                     throw new NotSupportedException("Choose a text-only conversation for this provider.");
                 var turn = new OptionalChatProviders.Turn
                 {
+                    Effort = options?.AdditionalProperties?.TryGetValue(OllamaThinkingChoice.Option, out var selection) == true
+                        ? selection as OllamaThinkingChoice : null,
                     System = string.Join("\n", history.Where(m => m.Role == ChatRole.System).Select(m => m.Text))
                 };
                 foreach (var message in history.Where(m => m.Role != ChatRole.System))
@@ -117,6 +119,8 @@ public sealed partial class OllamaThinkingChatClient
                     {
                         var id = turn.Calls[i].Id;
                         if (claude) content.Add(new { type = "tool_result", tool_use_id = id, content = results[i].Content });
+                        else if (route.ProviderKind != ProviderModelKinds.ChatGptPlan)
+                            turn.Input.Add(new { role = "tool", tool_call_id = id, content = results[i].Content });
                         else turn.Input.Add(new { type = "function_call_output", call_id = id, output = results[i].Content });
                     }
                     if (claude) turn.Input.Add(new { role = "user", content });

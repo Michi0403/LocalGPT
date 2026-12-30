@@ -89,7 +89,7 @@ public sealed class ProviderModelReference
     /// <summary>Provider-advertised capabilities. An empty list means the provider has not classified the model.</summary>
     public string[] Capabilities { get; set; } = [];
 
-    /// <summary>Thinking controls discovered on the current Ollama endpoint.</summary>
+    /// <summary>Reasoning controls supported by this exact model and endpoint.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public OllamaThinkingChoice[] ThinkingChoices { get; set; } = [];
 
@@ -260,8 +260,8 @@ internal readonly struct ProviderModelIdentity
     {
         if (providerName.Equals("Ollama", StringComparison.OrdinalIgnoreCase))
             return ProviderModelKinds.Ollama;
-        if (providerName.Equals("ChatGPT Plan", StringComparison.OrdinalIgnoreCase)) return ProviderModelKinds.ChatGptPlan;
-        if (providerName.Equals("Claude", StringComparison.OrdinalIgnoreCase)) return ProviderModelKinds.Claude;
+        if (new OptionalProviderCatalog().All.FirstOrDefault(item => item.Name.Equals(providerName, StringComparison.OrdinalIgnoreCase)) is { } cloud)
+            return cloud.Kind;
         if (providerName.Equals("Azure OpenAI", StringComparison.OrdinalIgnoreCase))
             return ProviderModelKinds.AzureOpenAI;
         if (providerName.Equals("OpenAI", StringComparison.OrdinalIgnoreCase))

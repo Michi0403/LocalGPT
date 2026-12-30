@@ -3417,3 +3417,6 @@
 .chat-council-live-replay .chat-council-live-transcript-hint { margin:.3rem 0; opacity:.85; }
 .chat-council-live-member { margin-top:.45rem; border-top:1px solid var(--bs-border-color, #666); padding-top:.35rem; }
 .chat-council-live-member summary { cursor:pointer; }
+
+.solo-reasoning {display:grid;gap:.35rem;width:min(100%,32rem);margin-block:.65rem;overflow-wrap:anywhere}
+.hardware-performance-preset-toolbar label span {overflow-wrap:anywhere}

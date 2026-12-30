@@ -1336,3 +1336,15 @@
 .linux-tool-list > div { border-inline-start: .2rem solid currentColor; padding-inline-start: .65rem; }
 .linux-tool-list span { margin-inline-start: .6rem; }
 .linux-tool-list code, .linux-install .provider-install-commands code { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.account-editor {display:grid;gap:1rem;max-width:68rem;padding:clamp(.25rem,1.4vw,1.25rem);overflow-wrap:anywhere}
+.account-editor header,.account-choices {display:flex;flex-wrap:wrap;gap:.75rem 1rem;align-items:baseline}
+.account-editor header strong {font-size:1.2rem}
+.account-state {background:color-mix(in srgb,var(--bs-primary) 11%,transparent);padding:.3rem .7rem;border-radius:1rem}
+.account-step {border-top:1px solid var(--bs-border-color);padding-top:.85rem;display:grid;gap:.6rem;justify-items:start;min-width:0}
+.account-step p,.account-editor [role=status] {margin:0}
+.account-editor [role=status]:empty {display:none}
+.account-editor [role=status] {border-inline-start:.2rem solid var(--bs-primary);padding-inline-start:.8rem}
+.account-choices {width:100%}
+.account-step label {display:grid;gap:.35rem;min-width:0;flex:1 1 17rem;width:min(100%,32rem)}
+.account-step ::deep button {max-width:100%;white-space:normal}

@@ -410,6 +410,21 @@ Check(await ReviewAsync("ollama", "http://example.invalid:11434") == null &&
 Check(await ReviewAsync("ollama", "http://127.0.0.1:11434") == "Check the source first." &&
     reviewCalls == 1, "one tool-free local review");
 
+// Read-only calendar projections. No scheduler is started and no persisted occurrence is opened.
+var runningItem = new ScheduledCouncilActivity { Id = Guid.NewGuid(), DueUtc = DateTime.UtcNow.AddMinutes(-14),
+    Phase = ActivityPhase.Running, StartedUtc = DateTime.UtcNow.AddMinutes(-12) };
+var queuedItem = new ScheduledCouncilActivity { Id = Guid.NewGuid(), DueUtc = DateTime.UtcNow.AddDays(1), Phase = ActivityPhase.Planned };
+ActivityEntry[] scheduleItems = [new(runningItem, new(), null), new(queuedItem, new(), null)];
+var inbox = new LocalGPT.Components.Shared.ActivityAgenda();
+var agendaType = inbox.GetType();
+agendaType.GetProperty("Items")!.SetValue(inbox, scheduleItems);
+agendaType.GetProperty("Inbox")!.SetValue(inbox, true);
+var sorted = agendaType.GetProperty("Sorted", nonPublic)!;
+Check(((IEnumerable<ActivityEntry>)sorted.GetValue(inbox)!).First().Item == runningItem, "running entry leads inbox");
+agendaType.GetProperty("Current")!.SetValue(inbox, queuedItem.Id);
+Check(((IEnumerable<ActivityEntry>)sorted.GetValue(inbox)!).First().Item == queuedItem, "timeline selection leads inbox");
+Check(scheduleItems[0].Item.ReadUtc is null && scheduleItems[1].Item.ReadUtc is null, "selection leaves read state alone");
+
 // Feed native event streams directly to the decoder. No HTTP, local credentials, app bootstrap or database.
 var privateProtector = Stub.For<Microsoft.AspNetCore.DataProtection.IDataProtector>();
 var noKeys = Stub.For<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>((method, _) =>
@@ -418,11 +433,13 @@ var optional = new OptionalChatProviders(Stub.For<IHttpClientFactory>(), noKeys,
     Stub.For<IPlatformRuntimeService>(), NullLogger<OptionalChatProviders>.Instance);
 var decoder = typeof(OptionalChatProviders).GetMethod("ReadEventsAsync", nonPublic)!;
 var turnType = typeof(OptionalChatProviders).GetNestedType("Turn", BindingFlags.NonPublic)!;
-async Task CheckStream(bool claude, string[] events, string expectedText, string? callId, bool reject, string purpose)
+async Task CheckStream(bool? claude, string[] events, string expectedText, string? callId, bool reject, string purpose)
 {
     var turn = Activator.CreateInstance(turnType, true)!;
     await using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(string.Concat(events.Select(item => $"data: {item}\n\n"))));
-    var fragments = (IAsyncEnumerable<string>)decoder.Invoke(optional, [stream, claude, turn, CancellationToken.None])!;
+    var fragments = (IAsyncEnumerable<string>)(claude is null
+        ? typeof(OptionalChatProviders).GetMethod("ReadCompletionsAsync", nonPublic)!.Invoke(optional, [stream, turn, CancellationToken.None])
+        : decoder.Invoke(optional, [stream, claude, turn, CancellationToken.None]))!;
     var result = "";
     var rejected = false;
     try
@@ -437,6 +454,64 @@ async Task CheckStream(bool claude, string[] events, string expectedText, string
     var received = calls.Count == 1 ? calls[0]!.GetType().GetProperty("Id")!.GetValue(calls[0]) as string : null;
     Check(rejected == reject && result == expectedText && received == callId && calls.Count == (callId is null ? 0 : 1), purpose);
 }
+var catalogReader = typeof(OptionalChatProviders).GetMethod("ReadCatalog", nonPublic)!;
+OptionalChatProviders.Choice[] Choices(string kind, string json)
+{
+    using var data = System.Text.Json.JsonDocument.Parse(json);
+    return (OptionalChatProviders.Choice[])catalogReader.Invoke(optional, [kind, data.RootElement])!;
+}
+var planModels = Choices("chatgpt-plan", """{"models":[{"slug":"gpt-6.3-astra","visibility":"list"},{"slug":"private","visibility":"hidden"}]}""");
+Check(planModels is [{ Label: "gpt-6.3-astra" }] && planModels[0].Efforts.Contains(new(null, "high")), "Astra fallback and hidden model exclusion");
+var limited = Choices("chatgpt-plan", """{"models":[{"slug":"gpt-6.3-astra","visibility":"list","supported_reasoning_levels":[{"effort":"low"}]}]}""");
+Check(limited[0].Efforts is [{ Level: "low" }], "account limits override defaults");
+Check(Choices("deepseek", """{"data":[{"id":"deepseek-flash","effort":{"supported_levels":["low","max","max"]}}]}""")[0].Efforts
+    is [{ Level: "low" }, { Level: "max" }], "DeepSeek supported levels only");
+Check(Choices("qwen", """{"data":[{"id":"qwen3.5-plus"},{"id":"unknown"}]}""") is
+    [{ Efforts: [{ Enabled: false }, { Enabled: true }] }, { Efforts.Length: 0 }], "Qwen typed switch and unknown model");
+Check(Choices("anthropic", """{"data":[{"id":"claude","capabilities":{"effort":{"low":{"supported":false},"high":{"supported":true}}}}]}""")[0].Efforts
+    is [{ Level: "high" }], "Claude capability metadata");
+Check(Choices("openrouter", """{"data":[{"id":"org/model:variant"},{"id":"org/model:variant"}]}""").Length == 1, "qualified catalog deduplication");
+var writeEffort = typeof(OptionalChatProviders).GetMethod("ApplyReasoning", nonPublic)!;
+string WireEffort(string kind, string model, OllamaThinkingChoice[] choices, OllamaThinkingChoice? value)
+{
+    var route = new ProviderModelReference { ProviderKind = kind, ModelName = model, ThinkingChoices = choices };
+    var payload = new Dictionary<string, object>();
+    writeEffort.Invoke(optional, [route, value, payload]);
+    return System.Text.Json.JsonSerializer.Serialize(payload);
+}
+var high = new OllamaThinkingChoice(null, "high");
+var maximum = new OllamaThinkingChoice(null, "max");
+Check(WireEffort("chatgpt-plan", "gpt-6.3-astra", planModels[0].Efforts, null) ==
+    """{"reasoning":{"effort":"high"}}""", "existing Astra route starts on high");
+Check(WireEffort("chatgpt-plan", "gpt-6.3-astra", planModels[0].Efforts, maximum) ==
+    """{"reasoning":{"effort":"max"}}""", "explicit Astra max overrides high");
+Check(WireEffort("deepseek", "deepseek-flash", [maximum], maximum) ==
+    """{"thinking":{"type":"enabled"},"reasoning_effort":"max"}""", "native DeepSeek effort");
+Check(WireEffort("qwen", "qwen3.5-plus", [new(false, null)], new(false, null)) ==
+    """{"enable_thinking":false}""", "native Qwen switch preserves false");
+Check(WireEffort("anthropic", "claude", [high], high) == """{"output_config":{"effort":"high"}}""", "native Claude effort");
+Check(WireEffort("groq", "unclassified", [], null) == "{}", "omit unknown reasoning");
+try { WireEffort("deepseek", "sample", [high], maximum); Check(false, "unavailable effort accepted"); }
+catch (TargetInvocationException ex) when (ex.InnerException is ArgumentException) { Check(true, "reject unsupported effort"); }
+var planRoute = new ProviderModelReference { ProviderKind = "chatgpt-plan", ProviderName = "ChatGPT Plan",
+    ModelName = "gpt-6.3-astra", Endpoint = "https://api.openai.com/v1", ThinkingChoices = planModels[0].Efforts };
+var planPreset = new HardwarePerformancePreset { IsUserApproved = true,
+    ThinkingSettingsJson = System.Text.Json.JsonSerializer.Serialize(new[] { new HardwareThinkingSetting(planRoute.SelectionKey, "", maximum) }) };
+var effortLookup = typeof(HardwarePerformancePreset).GetMethod("EffortFor", nonPublic)!;
+Check((OllamaThinkingChoice?)effortLookup.Invoke(planPreset, [planRoute]) == maximum, "qualified cloud preset");
+planRoute.ThinkingChoices = [high];
+Check(effortLookup.Invoke(planPreset, [planRoute]) == null, "removed effort cannot be restored by preset");
+planRoute.ThinkingChoices = [maximum];
+planRoute.ProviderName = "OpenAI";
+Check(effortLookup.Invoke(planPreset, [planRoute]) == null, "same model on a different billing route stays isolated");
+const string compatText = """{"choices":[{"index":0,"delta":{"content":"Hello","reasoning_content":"internal"}}]}""";
+const string compatCall = """{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call1","function":{"name":"read_time","arguments":"{"}}]}}]}""";
+const string compatEnd = """{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"}"}}]},"finish_reason":"tool_calls"}]}""";
+await CheckStream(null, [compatText, compatCall, compatEnd, "[DONE]"], "Hello", "call1", false, "compatible fragmented tool completion");
+await CheckStream(null, [compatCall, compatEnd], "", null, true, "lost completion cannot dispatch a tool");
+await CheckStream(null, [compatCall, "[DONE]"], "", null, true, "unfinished arguments cannot dispatch");
+await CheckStream(null, [compatText, """{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}""", "[DONE]"],
+    "Hello", null, false, "compatible text omits private continuation");
 const string deltaText = """{"type":"response.output_text.delta","delta":"Hi"}""";
 const string ask = """{"type":"function_call","name":"read_time","call_id":"c01","arguments":"{}"}""";
 string Responses(string output) => """{"type":"response.completed","response":{"status":"completed","output":[""" + output + "]}}";
@@ -463,7 +538,12 @@ await CheckStream(true, [..message[..^2], """{"type":"message_delta","delta":{"s
     "Hello", null, true, "Messages token limit cannot dispatch partial tools");
 foreach (var (providerName, providerKind, endpoint) in new[] {
     ("ChatGPT Plan", "chatgpt-plan", "https://api.openai.com/v1"),
-    ("Claude", "anthropic", "https://api.anthropic.com/v1") })
+    ("Claude", "anthropic", "https://api.anthropic.com/v1"),
+    ("DeepSeek", "deepseek", "https://api.deepseek.com"),
+    ("Qwen", "qwen", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"),
+    ("Mistral", "mistral", "https://api.mistral.ai/v1"),
+    ("Groq", "groq", "https://api.groq.com/openai/v1"),
+    ("OpenRouter", "openrouter", "https://openrouter.ai/api/v1") })
 {
     var cloud = target with { Provider = providerName, ProviderKind = providerKind, Endpoint = endpoint };
     var identityType = jobType.Assembly.GetType("LocalGPT.BusinessObjects.ProviderModelIdentity", true)!;

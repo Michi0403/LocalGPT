@@ -22,8 +22,11 @@ public class ChatClientSession
     /// <value>The provider value exposed by <see cref="ChatClientSession"/>.</value>
     public string Provider { get; }
 
+    /// <summary>Operator-selected reasoning for this session only. Null preserves the configured model default.</summary>
+    internal OllamaThinkingChoice? Reasoning { get; set; }
+
     /// <summary>Plan and API account routes require a deliberate selection even when local discovery fails.</summary>
-    public bool RequiresExplicitSelection => Provider is "ChatGPT Plan" or "Claude";
+    public bool RequiresExplicitSelection { get; }
     /// <summary>
     /// Gets the model name value that forms part of the chat client session state consumed or produced by the surrounding workflow.
     /// </summary>
@@ -64,6 +67,7 @@ public class ChatClientSession
         this.diagnosticLogger = diagnosticLogger;
         Name = name;
         Provider = string.IsNullOrWhiteSpace(provider) ? InferProvider(name) : provider;
+        RequiresExplicitSelection = new OptionalProviderCatalog().All.Any(account => account.Name.Equals(Provider, StringComparison.OrdinalIgnoreCase));
         ModelName = string.IsNullOrWhiteSpace(modelName) ? InferModel(name) : modelName;
         Endpoint = endpoint?.Trim() ?? string.Empty;
         Client = client ?? throw new ArgumentNullException(nameof(client));

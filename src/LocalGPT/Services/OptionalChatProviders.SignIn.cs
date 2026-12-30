@@ -1,3 +1,4 @@
+using LocalGPT.BusinessObjects;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
@@ -168,17 +169,18 @@ public sealed partial class OptionalChatProviders
     }
 
     /// <summary>Removes the chosen credential locally, attempting remote refresh-token revocation first.</summary>
-    /// <param name="claude">Remove only the locally stored Claude API key.</param>
+    /// <param name="kind">Registration to remove. Only the delegated plan has remote revocation.</param>
     /// <param name="token">Cancels waiting for other profile updates.</param>
     /// <returns>False if remote revocation could not be verified.</returns>
-    internal async Task<bool> DisconnectAsync(bool claude, CancellationToken token)
+    internal async Task<bool> DisconnectAsync(string kind, CancellationToken token)
     {
         var held = false;
         try
         {
             await gate.WaitAsync(token).ConfigureAwait(false);
             held = true;
-            var revoked = claude || accounts.Refresh.Length == 0;
+            var provider = catalog.All.Single(p => p.Kind == kind);
+            var revoked = !provider.Plan || accounts.Refresh.Length == 0;
             if (!revoked)
             {
                 try
@@ -201,9 +203,13 @@ public sealed partial class OptionalChatProviders
                     logger.LogWarning("Remote revocation unconfirmed ({Type}).", exception.GetType().Name);
                 }
             }
-            await SaveAsync(claude ? accounts with { ClaudeKey = "", ClaudeModel = "" } :
-                accounts with { Access = "", Refresh = "", Identity = "", Scope = "", Email = "", PlanModel = "", Expiry = default },
-                CancellationToken.None).ConfigureAwait(false);
+            var models = new Dictionary<string, Selection>(accounts.Models);
+            models.Remove(kind);
+            var next = accounts with { Models = models };
+            if (provider.Plan) next = next with { Access = "", Refresh = "", Identity = "", Scope = "",
+                Email = "", PlanModel = "", Expiry = default };
+            if (kind == ProviderModelKinds.Claude) next = next with { ClaudeKey = "", ClaudeModel = "" };
+            await SaveAsync(next, CancellationToken.None).ConfigureAwait(false);
             return revoked;
         }
         catch (OperationCanceledException) { logger.LogDebug("Disconnect cancelled."); throw; }

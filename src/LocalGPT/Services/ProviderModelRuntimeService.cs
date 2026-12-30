@@ -32,7 +32,7 @@ namespace LocalGPT.Services;
 /// <param name="ambientContext">Server-owned Council identity, independent of the current Chat selection.</param>
 /// <param name="runtimePolicy">Database-backed runtime policy used for provider discovery and session defaults.</param>
 /// <param name="functionPolicy">Resolves the compact native tool set attached to plain chat sessions that have no Council step.</param>
-/// <param name="optionalProviders">Locally enabled plan and Anthropic model registrations.</param>
+/// <param name="optionalProviders">Locally enabled account registrations.</param>
 /// <param name="toolScopes">Resolves per-participant limits for automatic tools.</param>
 public sealed class ProviderModelRuntimeService(
     IOptionsMonitor<LocalGptConfigurationRoot> optionsRoot,
@@ -226,7 +226,7 @@ public sealed class ProviderModelRuntimeService(
             foreach (var cloud in optionalProviders.Enabled)
                 AddCandidate(candidates, new MultiModelCouncilModelCandidate(cloud.ModelName, cloud.ProviderName, cloud.Endpoint,
                     IsInstalled: false, IsConfigured: true, IsLoaded: false, Details: "Enabled by the local user. Requests use the selected cloud account.",
-                    ProviderKind: cloud.ProviderKind, IsLocal: false, SupportsBenchmark: true));
+                    ProviderKind: cloud.ProviderKind, IsLocal: false, SupportsBenchmark: true) { ThinkingChoices = cloud.ThinkingChoices });
 
             foreach (var candidate in candidates.Values)
                 Remember(candidate.ToReference());
@@ -528,6 +528,8 @@ public sealed class ProviderModelRuntimeService(
                 IsConfigured = true,
                 IsReachable = true,
                 SupportsBenchmark = true,
+                ThinkingChoices = session.RequiresExplicitSelection
+                    ? optionalProviders.Enabled.FirstOrDefault(route => route.SelectionKey == session.SelectionKey)?.ThinkingChoices ?? [] : [],
                 Details = "Active Chat session."
             };
     
@@ -597,7 +599,7 @@ public sealed class ProviderModelRuntimeService(
                     loggerFactory.CreateLogger($"AI.Ollama.{model.StableId}"));
             }
 
-            if (model.ProviderKind is ProviderModelKinds.Claude or ProviderModelKinds.ChatGptPlan)
+            if (new OptionalProviderCatalog().All.Any(account => account.Kind == model.ProviderKind))
             {
                 var route = optionalProviders.Enabled.SingleOrDefault(r => r.ProviderKind == model.ProviderKind &&
                     r.Endpoint == model.Endpoint && r.ModelName == model.ModelName)
@@ -1243,8 +1245,8 @@ public sealed class ProviderModelRuntimeService(
     {
     try
     {
-            if (provider.Equals("ChatGPT Plan", StringComparison.OrdinalIgnoreCase)) return ProviderModelKinds.ChatGptPlan;
-            if (provider.Equals("Claude", StringComparison.OrdinalIgnoreCase)) return ProviderModelKinds.Claude;
+            if (new OptionalProviderCatalog().All.FirstOrDefault(item => item.Name.Equals(provider, StringComparison.OrdinalIgnoreCase)) is { } cloud)
+                return cloud.Kind;
             if (provider.Contains("Azure", StringComparison.OrdinalIgnoreCase))
                 return ProviderModelKinds.AzureOpenAI;
             if (provider.Equals("OpenAI", StringComparison.OrdinalIgnoreCase))

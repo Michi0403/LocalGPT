@@ -190,7 +190,7 @@
                 @if (offeredEfforts.Length > 0)
                 {
                     <label data-companion="chat-thinking">
-                        <span>@T("Thinking effort")</span>
+                        <span>@T("Reasoning effort")</span>
                         <DxComboBox Data="@thinkingOptions" @bind-Value="thinkingSelection" Enabled="@(!isBusy)" />
                         @if (thinkingSelection == CompareThinking)
                         {
@@ -591,6 +591,7 @@
     private string thinkingSelection = StandardThinking;
     private string[] thinkingOptions = [];
     private OllamaThinkingChoice[] offeredEfforts = [];
+    private ProviderModelReference? inspectedTarget;
     private CancellationTokenSource? capabilityProbe;
 
     /// <summary>Probe only the open model card. Keep the existing default until the user picks a value.</summary>
@@ -603,13 +604,15 @@
             capabilityProbe?.Dispose();
             capabilityProbe = null;
             offeredEfforts = [];
+            inspectedTarget = null;
             thinkingSelection = StandardThinking;
-            if (!showBenchmark || Model.ProviderKind != ProviderModelKinds.Ollama) return;
+            if (!showBenchmark || Model.ProviderKind != ProviderModelKinds.Ollama && Model.ThinkingChoices.Length == 0) return;
             var subject = Model;
             capabilityProbe = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             var token = capabilityProbe.Token;
             await ProviderModels.InspectSelectedModelCapabilitiesAsync([subject], token);
             if (token.IsCancellationRequested || subject.SelectionKey != Model.SelectionKey) return;
+            inspectedTarget = subject;
             offeredEfforts = subject.ThinkingChoices;
             thinkingOptions = [StandardThinking, .. offeredEfforts.Select(choice => choice.Label),
                 .. offeredEfforts.Length > 1 ? new[] { CompareThinking } : Array.Empty<string>()];
@@ -641,7 +644,8 @@
             var benchmarkTask = BenchmarkService.RunAsync(new ProviderModelBenchmarkRequest
             {
                 RunId = activeRunId.Value,
-                Targets = [Model],
+                Targets = [inspectedTarget is { } inspected && inspected.SelectionKey == Model.SelectionKey &&
+                    inspected.RevisionDigest == Model.RevisionDigest ? inspected : Model],
                 ThinkingChoices = thinkingSelection == CompareThinking ? offeredEfforts :
                     offeredEfforts.Where(choice => choice.Label == thinkingSelection).ToArray(),
                 CouncilReviewers = CouncilModels.ToList(),

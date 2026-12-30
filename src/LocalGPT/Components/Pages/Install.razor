@@ -184,37 +184,8 @@
                 </div>
             </header>
 
-        @if (localCloudEditor)
+        @if (localCloudEditor && welcomePlan)
         {
-            <details class="provider-install-guide">
-                <summary><strong>@T("Install.Cloud.Title", "Optional cloud models")</strong> · ChatGPT Plan · Claude</summary>
-                <p>@T("Install.Cloud.Help", "Local providers stay available. Cloud requests send chat context and approved tool results to the selected provider. A Council can make several requests. Sign-in and model discovery send no test prompt.")</p>
-                @foreach (var active in CloudProviders.Enabled)
-                {
-                    <p><strong>@active.ProviderName</strong> · @active.ModelName</p>
-                }
-                <h4>ChatGPT Plan</h4>
-                <p>@T("Install.Cloud.Plan", "Eligible accounts can use ChatGPT plan limits or credits after granting permission. API-key billing is separate.") <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">@T("Install.Cloud.Usage", "Manage usage")</a></p>
-                @if (CloudProviders.Account.Length > 0)
-                {
-                    <p>@T("Install.Cloud.Connected", "Connected") · @CloudProviders.Account</p>
-                }
-                <div class="toolchain-actions">
-                    @if (planLink is not null)
-                    {
-                        <a href="@planLink" target="_blank" rel="noopener noreferrer" data-oai-siwc-button="">Continue with ChatGPT ↗</a>
-                        <DxButton Click="@(() => cloudOperation?.Cancel())">@T("Install.Cloud.Stop", "Cancel sign-in")</DxButton>
-                    }
-                    else
-                    {
-                        <DxButton Enabled="@(cloudOperation is null)" Click='() => ChangeCloudAsync("connect")'>@T("Install.Cloud.Prepare", "Prepare local sign-in")</DxButton>
-                    }
-                    @if (CloudProviders.Account.Length > 0)
-                    {
-                        <DxButton Enabled="@(cloudOperation is null)" Click='() => ChangeCloudAsync("plan")'>@T("Install.Cloud.List", "Refresh ChatGPT models")</DxButton>
-                        <DxButton Enabled="@(cloudOperation is null)" Click='() => ChangeCloudAsync("disconnect-plan")'>@T("Install.Cloud.RevokePlan", "Sign out of ChatGPT Plan")</DxButton>
-                    }
-                </div>
                 <DxPopup @bind-Visible="welcomePlan" HeaderText="ChatGPT Plan" Width="min(95vw, 32rem)">
                     <BodyContentTemplate Context="welcomePlanContext">
                         <p>@T("Install.Cloud.Welcome", "When you select a ChatGPT Plan model, eligible requests use your plan or credits. You control usage in ChatGPT settings.")</p>
@@ -222,28 +193,6 @@
                         <DxButton Click="@(() => welcomePlan = false)">@T("Install.Cloud.Done", "Continue")</DxButton>
                     </BodyContentTemplate>
                 </DxPopup>
-                <h4>Claude</h4>
-                <p>@T("Install.Cloud.Anthropic", "Use your own Anthropic API key. Requests are billed to that API account. Claude.ai subscription credentials are unsupported.")</p>
-                <div class="toolchain-actions">
-                    <label>@T("Install.Cloud.Key", "Anthropic API key")
-                        <DxTextBox @bind-Text="claudeKey" Password="true" Enabled="@(cloudOperation is null)" />
-                    </label>
-                    <DxButton Enabled="@(cloudOperation is null)" Click='() => ChangeCloudAsync("claude")'>@T("Install.Cloud.ListClaude", "List Claude models")</DxButton>
-                    @if (CloudProviders.Enabled.Any(item => item.ProviderKind == ProviderModelKinds.Claude))
-                    {
-                        <DxButton Enabled="@(cloudOperation is null)" Click='() => ChangeCloudAsync("disconnect-claude")'>@T("Install.Cloud.RemoveClaude", "Remove local Claude key")</DxButton>
-                    }
-                </div>
-                <p role="status">@cloudNotice</p>
-                @if (cloudChoices.Length > 0)
-                {
-                    <label>@(choosingClaude ? "Claude" : "ChatGPT Plan")
-                        <DxComboBox Data="@cloudChoices" TextFieldName="Label" ValueFieldName="Id" @bind-Value="cloudModel" Enabled="@(cloudOperation is null)" />
-                    </label>
-                    <p><code>@cloudModel</code></p>
-                    <DxButton Enabled="@(cloudOperation is null && cloudModel.Length > 0)" Click='() => ChangeCloudAsync("enable")'>@T("Install.Cloud.Enable", "Save locally and enable for Chat and Councils")</DxButton>
-                }
-            </details>
         }
         <DxFormLayout CssClass="razor-section-layout-owner">
     <DxFormLayoutItem ColSpanMd="12">
@@ -579,7 +528,7 @@
         }
 
         <DxFormLayout>
-            <DxFormLayoutTabPages>
+            <DxFormLayoutTabPages ScrollMode="TabsScrollMode.NavButtons">
 
                 <DxFormLayoutTabPage Caption="LM Studio / local OpenAI-compatible">
                     <p class="field-help">Local OpenAI-compatible servers are detected automatically. Ollama normally uses http://localhost:11434/v1; LM Studio normally uses http://localhost:1234/v1. Test Connection verifies the selected endpoint and discovers the active model id.</p>
@@ -734,6 +683,106 @@
                     <DxButton data-companion="setup-connect" Text="Test Connection" Click="TestAzure" />
                 </DxFormLayoutTabPage>
 
+                @if (localCloudEditor)
+                {
+                    @foreach (var tab in cloudEditors)
+                    {
+                        var active = CloudProviders.Enabled.FirstOrDefault(item => item.ProviderKind == tab.Provider.Kind);
+                        var connected = tab.Provider.Plan ? CloudProviders.Connected : active is not null;
+                        <DxFormLayoutTabPage Caption="@tab.Provider.Name" @key="tab.Provider.Kind">
+                            <DxFormLayoutItem ColSpanMd="12">
+                                <Template Context="providerAccountContext">
+                                    <div role="group" class="account-editor" aria-label="@tab.Provider.Name">
+                                        <header>
+                                            <strong>@tab.Provider.Name</strong>
+                                            @if (active is not null)
+                                            {
+                                                <span class="account-state">@T("Install.Cloud.Active", "Enabled") · @active.ModelName</span>
+                                                <a href="/chat">@T("Install.Cloud.Open", "Open Chat and Councils") ↗</a>
+                                            }
+                                            else if (connected)
+                                            {
+                                                <span class="account-state">@T("Install.Cloud.Connected", "Connected")</span>
+                                            }
+                                        </header>
+                                        <div class="account-step">
+                                            <strong>1 · @T("Install.Cloud.Account", "Connect account")</strong>
+                                            @if (tab.Provider.Plan)
+                                            {
+                                                <p>@T("Install.Cloud.Plan", "Eligible accounts can use ChatGPT plan limits or credits after granting permission. API-key billing is separate.")
+                                                    <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">@T("Install.Cloud.Usage", "Manage usage")</a>
+                                                </p>
+                                                @if (planLink is not null)
+                                                {
+                                                    <a href="@planLink" target="_blank" rel="noopener noreferrer" data-oai-siwc-button="">Continue with ChatGPT ↗</a>
+                                                    <DxButton Click="@(() => cloudOperation?.Cancel())">@T("Install.Cloud.Stop", "Cancel sign-in")</DxButton>
+                                                }
+                                                else if (!connected)
+                                                {
+                                                    <DxButton Enabled="@(cloudOperation is null)" Click='() => ChangeCloudAsync(tab, "connect")'>@T("Install.Cloud.Prepare", "Prepare local sign-in")</DxButton>
+                                                }
+                                            }
+                                            else
+                                            {
+                                                <p>@T("Install.Cloud.Billing", "Use an API key for this endpoint. The provider bills that account.") <code>@tab.Provider.Endpoint</code></p>
+                                                <label>@tab.Provider.Name @T("Install.Cloud.Api", "API key")
+                                                    <DxTextBox @bind-Text="tab.Key" Password="true" Enabled="@(cloudOperation is null)"
+                                                               NullText="@(connected ? T("Install.Cloud.Retain", "Leave blank to use the saved key") : "")" />
+                                                </label>
+                                            }
+                                            <div class="toolchain-actions">
+                                                @if (!tab.Provider.Plan || connected)
+                                                {
+                                                    <DxButton Enabled="@(cloudOperation is null)" Click='() => ChangeCloudAsync(tab, "list")'>
+                                                        @(tab.Choices.Length == 0 ? T("Install.Cloud.Fetch", "List available models") : T("Install.Cloud.Refresh", "Refresh models"))
+                                                    </DxButton>
+                                                }
+                                                @if (connected)
+                                                {
+                                                    <DxButton RenderStyleMode="ButtonRenderStyleMode.Outline" Enabled="@(cloudOperation is null)" Click='() => ChangeCloudAsync(tab, "disconnect")'>
+                                                        @(tab.Provider.Plan ? T("Install.Cloud.RevokePlan", "Sign out of ChatGPT Plan") : T("Install.Cloud.RemoveKey", "Remove saved key"))
+                                                    </DxButton>
+                                                }
+                                            </div>
+                                        </div>
+                                        <p role="status">@tab.Notice</p>
+                                        <div class="account-step">
+                                            <strong>2 · @T("Install.Cloud.Pick", "Choose a model")</strong>
+                                            @if (tab.Choices.Length == 0)
+                                            {
+                                                <p>@T("Install.Cloud.Guidance", "Connect and list the available models to unlock this step.")</p>
+                                            }
+                                            else
+                                            {
+                                                <div class="account-choices">
+                                                    <label>@tab.Provider.Name @T("Install.Cloud.Model", "model")
+                                                        <DxComboBox Data="@tab.Choices" TextFieldName="Label" ValueFieldName="Id"
+                                                                    Value="@tab.Model" ValueChanged="@((string id) => SelectCloudModel(tab, id))"
+                                                                    Enabled="@(cloudOperation is null)" />
+                                                    </label>
+                                                    @if (tab.Efforts.Length > 0)
+                                                    {
+                                                        <label>@T("Install.Cloud.Effort", "Reasoning effort")
+                                                            <DxComboBox Data="@(tab.Efforts.Select(e => e.Label).Prepend(T("Install.Cloud.Default", "Provider default")).ToArray())"
+                                                                        @bind-Value="tab.Effort" Enabled="@(cloudOperation is null)" />
+                                                        </label>
+                                                    }
+                                                </div>
+                                            }
+                                        </div>
+                                        <div class="account-step">
+                                            <strong>3 · @T("Install.Cloud.Use", "Enable for Chat and Councils")</strong>
+                                            <p>@T("Install.Cloud.Help", "Local providers stay available. Cloud requests send chat context and approved tool results to the selected provider. A Council can make several requests. Sign-in and model discovery send no test prompt.")</p>
+                                            <DxButton Enabled="@(cloudOperation is null && tab.Model.Length > 0)" Click='() => ChangeCloudAsync(tab, "enable")'>
+                                                @T("Install.Cloud.Enable", "Save locally and enable for Chat and Councils")
+                                            </DxButton>
+                                        </div>
+                                    </div>
+                                </Template>
+                            </DxFormLayoutItem>
+                        </DxFormLayoutTabPage>
+                    }
+                }
                 <DxFormLayoutTabPage Caption="App Logging">
                     <DxFormLayoutItem Caption="Global Log Level">
                         <DxComboBox Data="@LogLevels"

@@ -102,6 +102,7 @@ namespace LocalGPT.Components.Pages
         {
             if (!Guid.TryParse(Convert.ToString(args.Value, CultureInfo.InvariantCulture), out var presetId))
             {
+                draftEfforts.Clear();
                 SelectedHardwarePerformancePreset = null;
                 HardwarePerformancePresetName = string.Empty;
                 if (EditingRunningCouncilConfiguration && ActiveCouncilConfigurationRunId is Guid activeRunId)
@@ -128,6 +129,7 @@ namespace LocalGPT.Components.Pages
                 return;
             }
 
+            draftEfforts.Clear();
             int applied;
             if (EditingRunningCouncilConfiguration && ActiveCouncilConfigurationRunId is Guid runId)
             {
@@ -219,7 +221,7 @@ namespace LocalGPT.Components.Pages
                 var preset = new HardwarePerformancePreset
                 {
                     Id = SelectedHardwarePerformancePreset?.Id ?? Guid.NewGuid(),
-                    ThinkingSettingsJson = SelectedHardwarePerformancePreset?.ThinkingSettingsJson,
+                    ThinkingSettingsJson = EditedEfforts(),
                     Name = HardwarePerformancePresetName,
                     Description = EditingRunningCouncilConfiguration
                         ? $"Saved from running Council {ActiveCouncilRunShortId} hardware spooler settings."
@@ -235,7 +237,12 @@ namespace LocalGPT.Components.Pages
                     .ConfigureAwait(false);
                 await LoadHardwarePerformancePresetsAsync(componentLifetimeToken).ConfigureAwait(false);
                 SelectedHardwarePerformancePreset = HardwarePerformancePresetItems.FirstOrDefault(item => item.Id == saved.Id) ?? saved;
+                draftEfforts.Clear();
                 HardwarePerformancePresetName = saved.Name;
+                if (EditingRunningCouncilConfiguration && ActiveCouncilConfigurationRunId is Guid runningId)
+                    CouncilRunConfigurations.UpdateHardwarePerformancePresetIdentity(runningId, saved.Id);
+                else
+                    SavePreparationConfiguration();
                 Notifier.ShowSuccess(toastName, "The hardware performance preset was saved to SQLite.", "Performance preset saved");
             }
             finally

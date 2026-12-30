@@ -73,7 +73,7 @@ namespace LocalGPT.Components.Pages
             installDisposed = true;
             cliTransfer?.Cancel();
             cloudOperation?.Cancel();
-            claudeKey = "";
+            foreach (var tab in cloudEditors) tab.Key = "";
             CommandConsole.Changed -= OnInstallCommandOutputChanged;
         }
         catch (Exception exception)
@@ -480,6 +480,7 @@ namespace LocalGPT.Components.Pages
             localCloudEditor = InstallContext.HttpContext?.Connection.RemoteIpAddress is { } address &&
                 System.Net.IPAddress.IsLoopback(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address) &&
                 new Uri(Nav.BaseUri).IsLoopback;
+            if (localCloudEditor) RestoreProviderTabs();
             ApplicationPathLayout = ApplicationPaths.GetLayout();
             if (ApplicationPathLayout.Platform == "linux")
                 RefreshLinuxTools();

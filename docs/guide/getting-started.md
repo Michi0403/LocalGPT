@@ -6,11 +6,25 @@ After downloading a model, open **Install → AI providers**, refresh the host a
 
 For a document, open the target publication in PublisherStudio and connect LocalGPT. In Chat choose **Create document → Check open publications**. Approve the read-only check, verify the page and choose PDF or Excel. Review the content and approve each document on both sides. Open the returned preview or workbook under **PublisherStudio files**. For audio conversion, open **File → Media Converter Studio** in PublisherStudio and check FFmpeg and the extension. [Watch the three examples](https://localgptbymichi0403.legendarymichi.eu/features#first-files).
 
-## Optional cloud models
+## Add a cloud model
 
-Keep Ollama or LM Studio as your local provider. On the host, open **Install → AI providers → Optional cloud models**. For **ChatGPT Plan**, prepare a local sign-in and choose **Continue with ChatGPT** in your browser on the same machine. Eligible requests use plan limits or credits. [Manage usage](https://chatgpt.com/settings/usage) in ChatGPT. Existing OpenAI API keys stay separate. For **Claude**, use an Anthropic API key with separate API billing.
+On the computer running LocalGPT, open **Install → AI providers** and find the provider tabs beside Ollama. Each tab keeps its own credentials, model list and selection. Local models stay available.
 
-Choose a model from the account catalog and enable it for Chat and Councils. Reload open model selectors. Selecting a cloud model sends text and permitted tool results to that provider. A Council can make multiple calls. Start with a text-only request and check project permissions before adding any private context. Sign out or remove the local key in Install to disable the route. Revoke a Claude key separately at Anthropic.
+1. Choose **ChatGPT Plan** for delegated sign-in. Prepare sign-in and follow **Continue with ChatGPT** on this computer. Eligible requests consume plan limits or credits. [Manage usage](https://chatgpt.com/settings/usage) in ChatGPT. The **OpenAI (Cloud)** tab uses API billing separately.
+2. For Claude, DeepSeek, Qwen, Groq, Mistral or OpenRouter, open that provider's tab. Check the displayed endpoint before entering an API key. Qwen uses the international DashScope endpoint. Choose **List available models**. Discovery sends no test prompt.
+3. Review the model and any supported reasoning settings. Choose **Save locally and enable for Chat and Councils**. Reopen Chat and pick that model or add it as a Council member. Enabling a route leaves local sessions in place.
+
+Cloud requests send conversation context and permitted tool results to the selected provider. A Council can make multiple calls. Start with a text-only request and check project permissions before adding any private context. Disconnect in the corresponding tab. Revoke API keys separately with their issuer.
+
+### Choose reasoning effort
+
+Astra 6.3 starts at High when available. Choose **Provider default** on its setup tab to leave effort unspecified. In Chat, a solo override applies to the selected session. Use **Check reasoning options** to inspect local model capabilities. Some models support only On and Off. Models without known support have no effort picker.
+
+For a single-model benchmark choose an effort or compare the supported values. Each additional comparison runs more requests. Under **Hardware spooler** choose reasoning for each Council participant, then **Save current**. Approved presets match the exact provider, host and model and check the revision when known.
+
+### Review scheduled activities
+
+Open **Scheduled activities** for a timeline of planned and unread jobs in local time. Select a bar to bring its agenda entry to the top. Waiting jobs stay in the list until they have a start time. Use **Full calendar and history** for read results or to change a plan. Viewing the timeline leaves the schedule unchanged.
 
 ## Try the companion
 

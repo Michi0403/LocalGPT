@@ -1,3 +1,4 @@
+using LocalGPT.BusinessObjects;
 using LocalGPT.Services;
 
 namespace LocalGPT.Components.Pages;
@@ -11,53 +12,96 @@ public partial class Install
     private bool welcomePlan;
     /// <summary>Short-lived authorization link. Never includes access or identity tokens.</summary>
     private string? planLink;
-    /// <summary>Temporary API key until selection or navigation.</summary>
-    private string claudeKey = "";
-    /// <summary>Catalog returned to this operator.</summary>
-    private OptionalChatProviders.Choice[] cloudChoices = [];
-    /// <summary>Which catalog owns the selection.</summary>
-    private bool choosingClaude;
-    /// <summary>Exact model chosen for activation.</summary>
-    private string cloudModel = "";
-    /// <summary>Bounded outcome without credentials or raw provider errors.</summary>
-    private string cloudNotice = "";
+    /// <summary>Each provider tab owns a separate unsaved key, catalog, selection and status.</summary>
+    private sealed class CloudEditor(OptionalProvider provider)
+    {
+        internal OptionalProvider Provider { get; } = provider;
+        internal string Key { get; set; } = "";
+        internal string Notice { get; set; } = "";
+        internal OptionalChatProviders.Choice[] Choices { get; set; } = [];
+        internal string Model { get; set; } = "";
+        internal string Effort { get; set; } = "";
+        internal OllamaThinkingChoice[] Efforts => Choices.FirstOrDefault(c => c.Id == Model)?.Efforts ?? [];
+        internal OllamaThinkingChoice? Selected => Efforts.SingleOrDefault(e => e.Label == Effort);
+    }
+
+    private readonly CloudEditor[] cloudEditors = new OptionalProviderCatalog().All.Select(p => new CloudEditor(p)).ToArray();
+
+    /// <summary>Restore enabled routes without network calls, including the model and saved reasoning preference.</summary>
+    private void RestoreProviderTabs()
+    {
+        try
+        {
+            foreach (var active in CloudProviders.Enabled)
+            {
+                var tab = cloudEditors.Single(item => item.Provider.Kind == active.ProviderKind);
+                tab.Choices = [new(active.ModelName, active.ModelName, active.ThinkingChoices)];
+                SelectCloudModel(tab, active.ModelName);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning("Saved account tabs unavailable ({Type}).", ex.GetType().Name);
+        }
+    }
+
+    /// <summary>Changing models discards the previous model's effort and suggests High only on eligible Astra routes.</summary>
+    /// <param name="tab">Tab owning the catalog.</param>
+    /// <param name="id">Selected catalog ID.</param>
+    private void SelectCloudModel(CloudEditor tab, string id)
+    {
+        try
+        {
+            tab.Model = id;
+            var saved = CloudProviders.Enabled.FirstOrDefault(item => item.ProviderKind == tab.Provider.Kind && item.ModelName == id);
+            var effort = saved is not null ? CloudProviders.DefaultFor(saved) :
+                tab.Provider.Plan && id == OptionalChatProviders.Astra ? new OllamaThinkingChoice(null, "high") : null;
+            tab.Effort = tab.Efforts.FirstOrDefault(item => item == effort)?.Label ?? T("Install.Cloud.Default", "Provider default");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning("Provider model selection unavailable ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
+
     /// <summary>Tracks the pending interaction and cancels it when navigating away.</summary>
     private CancellationTokenSource? cloudOperation;
 
     /// <summary>Applies an explicit local setup action without editing existing OpenAI keys or local defaults.</summary>
+    /// <param name="tab">Provider owning this interaction.</param>
     /// <param name="action">Visible button selected by the operator.</param>
     /// <returns>Completes after the sign-in, discovery, activation or disconnect finishes.</returns>
-    private async Task ChangeCloudAsync(string action)
+    private async Task ChangeCloudAsync(CloudEditor tab, string action)
     {
         if (!localCloudEditor || cloudOperation is not null) return;
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(6));
             cloudOperation = timeout;
-            cloudNotice = T("Install.Cloud.Pending", "Waiting for the selected provider…");
+            tab.Notice = T("Install.Cloud.Pending", "Waiting for the selected provider…");
+            var kind = tab.Provider.Kind;
             if (action == "enable")
             {
-                if (!cloudChoices.Any(item => item.Id == cloudModel)) throw new ArgumentException();
-                await CloudProviders.EnableAsync(choosingClaude, claudeKey, cloudModel, true, timeout.Token);
-                claudeKey = cloudModel = "";
-                cloudChoices = [];
-                cloudNotice = T("Install.Cloud.Enabled", "Model enabled. Reload Chat or the Council editor to refresh the model list.");
+                if (!tab.Choices.Any(item => item.Id == tab.Model)) throw new ArgumentException();
+                await CloudProviders.EnableAsync(kind, tab.Key.Trim(), tab.Model, tab.Selected, true, timeout.Token);
+                tab.Key = "";
+                tab.Notice = T("Install.Cloud.Enabled", "Saved. Select this model in Chat or add it as a Council member. Reload any open editors first.");
                 return;
             }
 
-            cloudChoices = [];
-            cloudModel = "";
-            if (action is "disconnect-plan" or "disconnect-claude")
+            var previous = tab.Model;
+            tab.Choices = [];
+            tab.Model = tab.Effort = "";
+            if (action == "disconnect")
             {
-                claudeKey = "";
-                cloudNotice = await CloudProviders.DisconnectAsync(action == "disconnect-claude", timeout.Token)
+                tab.Key = "";
+                tab.Notice = await CloudProviders.DisconnectAsync(kind, timeout.Token)
                     ? T("Install.Cloud.Off", "Disconnected locally. Reload open chats to update their model lists.")
                     : T("Install.Cloud.Revoke", "Local credentials cleared. Remote revocation was not confirmed. Disconnect the app in ChatGPT settings.");
                 return;
             }
-            choosingClaude = action == "claude";
-            if (!choosingClaude) claudeKey = "";
-            if (action == "connect")
+            if (action == "connect" && tab.Provider.Plan)
             {
                 welcomePlan = await CloudProviders.ConnectAsync(link => InvokeAsync(() =>
                 {
@@ -66,19 +110,24 @@ public partial class Install
                 }), timeout.Token);
                 planLink = null;
             }
-            cloudChoices = await CloudProviders.DiscoverAsync(choosingClaude, claudeKey, timeout.Token);
-            cloudNotice = cloudChoices.Length > 0 ? T("Install.Cloud.Choose", "Choose a model to make it available in Chat and Councils.")
+            tab.Choices = await CloudProviders.DiscoverAsync(kind, tab.Key.Trim(), timeout.Token);
+            var selected = tab.Choices.FirstOrDefault(c => c.Id == previous)
+                ?? tab.Choices.FirstOrDefault(c => tab.Provider.Plan && c.Id == OptionalChatProviders.Astra)
+                ?? tab.Choices.FirstOrDefault();
+            if (selected is not null) SelectCloudModel(tab, selected.Id);
+            tab.Notice = selected is not null
+                ? T("Install.Cloud.Choose", "Review the model below, then save it to make it available in Chat and Councils.")
                 : T("Install.Cloud.Empty", "This account returned no eligible models.");
         }
         catch (OperationCanceledException)
         {
             Logger.LogDebug("Cloud setup cancelled.");
-            cloudNotice = T("Install.Cloud.Cancel", "Setup cancelled or timed out.");
+            tab.Notice = T("Install.Cloud.Cancel", "Setup cancelled or timed out.");
         }
         catch (Exception exception)
         {
             Logger.LogWarning("Optional provider setup failed ({Type}).", exception.GetType().Name);
-            cloudNotice = T("Install.Cloud.Error", "Setup did not finish. Check account access, network and model permissions, then try again.");
+            tab.Notice = T("Install.Cloud.Error", "Setup did not finish. Check account access, network and model permissions, then try again.");
         }
         finally
         {

@@ -56,7 +56,7 @@ public sealed class HardwarePerformancePreset
     /// <summary>Returns the approved setting only for the measured route and, when known, the same revision.</summary>
     internal OllamaThinkingChoice? EffortFor(ProviderModelReference model)
     {
-        if (IsArchived || !IsUserApproved || model.ProviderKind != ProviderModelKinds.Ollama ||
+        if (IsArchived || !IsUserApproved ||
             string.IsNullOrEmpty(ThinkingSettingsJson)) return null;
         // A damaged or ambiguous local override must not prevent ordinary Council participation.
         HardwareThinkingSetting?[]? settings;
@@ -69,6 +69,8 @@ public sealed class HardwarePerformancePreset
         var key = model.SelectionKey;
         var matches = settings.Where(item => item?.SelectionKey == key).Take(2).ToArray();
         return matches is [{ Effort: { } choice } match] &&
+            (model.ProviderKind == ProviderModelKinds.Ollama || new OptionalProviderCatalog().All.Any(p => p.Kind == model.ProviderKind)) &&
+            (model.ThinkingChoices.Length == 0 || model.ThinkingChoices.Contains(choice)) &&
             (string.IsNullOrEmpty(match.RevisionDigest) || match.RevisionDigest == model.RevisionDigest) ? choice : null;
     }
 

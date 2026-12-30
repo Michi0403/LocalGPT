@@ -11,7 +11,7 @@
     <DxFormLayout CssClass="razor-component-layout-owner ScheduledActivitiesPanel">
         <DxFormLayoutItem ColSpanMd="12">
             <Template Context="scheduledactivitiespanelContext">
-                <DxButton CssClass="scheduled-activities-launcher" Click="@(() => open = !open)" title="Scheduled Council activities">
+                <DxButton CssClass="scheduled-activities-launcher" Click="@ToggleTimeline" title="Scheduled Council activities">
                     <span>Scheduled activities · @entries.Count</span>
                     @if (Schedule.StorageUnavailable || entries.Any(x => x.Error))
                     { <b class="schedule-alert" aria-label="Needs attention">!</b> }
@@ -24,12 +24,28 @@
                 }
                 @if (open)
                 {
-                    <DxPopup @bind-Visible="open" HeaderText="Scheduled Council activities" Width="min(94vw, 42rem)" MaxHeight="90dvh" Scrollable="true">
+                    <DxPopup @bind-Visible="open" HeaderText="Scheduled Council activities" Width="96vw" MaxHeight="95dvh" Scrollable="true">
                         <BodyContentTemplate Context="scheduledPopup">
-                            <a href="/schedule">Open calendar and plan a meeting</a>
+                            <header class="activity-toolbar">
+                                <strong>Planned and unread · @entries.Count</strong>
+                                <span>@entries.Count(e => e.Item.Phase == ActivityPhase.Running) running</span>
+                                @if (entries.FirstOrDefault(e => e.Item.Phase == ActivityPhase.Planned) is { } next)
+                                {
+                                    <span>Next · @next.Item.DueUtc.ToLocalTime().ToString("ddd d MMM · HH:mm")</span>
+                                }
+                                <a href="/schedule">Full calendar and history ↗</a>
+                            </header>
                             @if (Schedule.StorageUnavailable) { <p role="alert">Scheduling paused. LocalGPT cannot verify the database.</p> }
-                            <p role="status">@notice</p>
-                            <ActivityAgenda Items="@entries" Inbox="true" />
+                            @if (notice.Length > 0) { <p role="status">@notice</p> }
+                            <div class="activity-workspace">
+                                <div class="activity-chart">
+                                    <ActivityCalendarView Entries="@entries" TimelineFirst="true" FocusDate="@focusDay"
+                                                          OnSelected="@(id => selected = id)" />
+                                </div>
+                                <div class="activity-inbox">
+                                    <ActivityAgenda Items="@entries" Inbox="true" Current="@selected" />
+                                </div>
+                            </div>
                         </BodyContentTemplate>
                     </DxPopup>
                 }
@@ -41,6 +57,27 @@
 @code {
     /// <summary>Tracks whether the scheduled activity panel is open.</summary>
     private bool open;
+    private Guid? selected;
+    private DateTime focusDay;
+
+    /// <summary>Focus a running or upcoming job on open. Refreshes leave the operator's date alone.</summary>
+    private void ToggleTimeline()
+    {
+        try
+        {
+            selected = null;
+            var anchor = entries.FirstOrDefault(e => e.Item.Phase == ActivityPhase.Running)
+                ?? entries.FirstOrDefault(e => e.Item.Phase == ActivityPhase.Planned)
+                ?? entries.LastOrDefault(e => e.Item.Phase != ActivityPhase.Waiting);
+            focusDay = (anchor?.Item.StartedUtc ?? anchor?.Item.DueUtc)?.ToLocalTime().Date ?? DateTime.Today;
+            open = !open;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning("Schedule timeline unavailable ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
     private IReadOnlyList<ActivityEntry> entries = [];
     private readonly CancellationTokenSource lifetime = new();
     private string notice = "";

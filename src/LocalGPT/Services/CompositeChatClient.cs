@@ -219,7 +219,7 @@ public class CompositeChatClient : IChatClient
                 return CreateFailureResponse(UnavailableSessionNotice);
 
             var enrichedMessages = await AddBootstrapContextOffDispatcherAsync(messages, selectedSession.Client is not CouncilChatClient, cancellationToken).ConfigureAwait(false);
-            var resolvedOptions = await ApplyDefaultOptionsAsync(options, cancellationToken).ConfigureAwait(false);
+            var resolvedOptions = await ApplyDefaultOptionsAsync(selectedSession, options, cancellationToken).ConfigureAwait(false);
             return await GetResponseAndReportAsync(selectedSession, enrichedMessages, resolvedOptions, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -386,16 +386,22 @@ public class CompositeChatClient : IChatClient
     /// <summary>
     /// Applies default options for <see cref="CompositeChatClient"/>, keeping the operation consistent with the state and invariants of the surrounding composite chat workflow.
     /// </summary>
+    /// <param name="session">The captured provider session for this request.</param>
     /// <param name="options">Options containing the caller-supplied values that control this operation.</param>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The chat options produced by the operation.</returns>
     private async Task<ChatOptions> ApplyDefaultOptionsAsync(
-        ChatOptions? options,
+        ChatClientSession session, ChatOptions? options,
         CancellationToken cancellationToken)
     {
         try
         {
-            options ??= new ChatOptions();
+            options = options?.Clone() ?? new ChatOptions();
+            if (session.Reasoning is { } choice)
+            {
+                options.AdditionalProperties ??= new AdditionalPropertiesDictionary();
+                options.AdditionalProperties.TryAdd(OllamaThinkingChoice.Option, choice);
+            }
             if (options.MaxOutputTokens.HasValue)
                 return options;
 
@@ -536,7 +542,7 @@ public class CompositeChatClient : IChatClient
             try
             {
                 enrichedMessages = await AddBootstrapContextOffDispatcherAsync(messages, session.Client is not CouncilChatClient, cancellationToken).ConfigureAwait(false);
-                resolvedOptions = await ApplyDefaultOptionsAsync(options, cancellationToken).ConfigureAwait(false);
+                resolvedOptions = await ApplyDefaultOptionsAsync(session, options, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {

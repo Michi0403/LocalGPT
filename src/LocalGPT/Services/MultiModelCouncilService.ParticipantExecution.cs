@@ -178,7 +178,7 @@ namespace LocalGPT.Services
                         maxContextTokens = executionPlan.EffectiveMaxContextTokens;
                         ollamaNumGpu = executionPlan.OllamaNumGpu;
                         var currentRunConfiguration = runConfigurations.Get(activeRunId);
-                        if (!preferVisibleAnswer && providerModel.ProviderKind == ProviderModelKinds.Ollama &&
+                        if (!preferVisibleAnswer &&
                             performancePresets is not null && currentRunConfiguration?.HardwarePerformancePresetId is Guid presetId &&
                             currentRunConfiguration.Revision == runtimeLease.Revision)
                         {

@@ -150,7 +150,13 @@ namespace LocalGPT.Services
                     }
                 }
 
-                var details = new OllamaModelDetails(maximumContext, capabilities) { Efforts = ReadThinkingValues(root) };
+                var efforts = ReadThinkingValues(root);
+                // Older Ollama servers report a capability without a value list. Never replace an explicit list.
+                if (!root.TryGetProperty("thinking", out _) && capabilities.Contains("thinking", StringComparer.OrdinalIgnoreCase))
+                    efforts = modelName.StartsWith("gpt-oss:", StringComparison.OrdinalIgnoreCase) || modelName.Equals("gpt-oss", StringComparison.OrdinalIgnoreCase)
+                        ? [new(null, "low"), new(null, "medium"), new(null, "high")]
+                        : [new(false, null), new(true, null)];
+                var details = new OllamaModelDetails(maximumContext, capabilities) { Efforts = efforts };
                 ollamaModelDetails[cacheKey] = (details, DateTimeOffset.UtcNow.AddMinutes(10));
                 return details;
             }

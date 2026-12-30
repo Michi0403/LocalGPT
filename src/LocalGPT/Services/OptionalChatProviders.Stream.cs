@@ -21,6 +21,7 @@ public sealed partial class OptionalChatProviders
         internal List<object> Input { get; } = [];
         internal List<NativeCall> Calls { get; } = [];
         internal string System { get; init; } = "";
+        internal OllamaThinkingChoice? Effort { get; init; }
     }
 
     /// <summary>Streams one model turn. Tool calls are published only after the terminal success event.</summary>
@@ -38,11 +39,23 @@ public sealed partial class OptionalChatProviders
         var complete = false;
         try
         {
-            var claude = route.ProviderKind == ProviderModelKinds.Claude;
-            if (!Enabled.Any(item => item.ProviderKind == route.ProviderKind && item.Endpoint == route.Endpoint && item.ModelName == route.ModelName))
-                throw new InvalidOperationException("The selected cloud model is no longer enabled. Review Install.");
+            var provider = catalog.All.Single(p => p.Kind == route.ProviderKind);
+            var active = Enabled.SingleOrDefault(item => item.ProviderKind == route.ProviderKind &&
+                item.Endpoint == route.Endpoint && item.ModelName == route.ModelName)
+                ?? throw new InvalidOperationException("The selected cloud model is no longer enabled. Review Install.");
+            var claude = provider.Kind == ProviderModelKinds.Claude;
             var payload = new Dictionary<string, object> { ["model"] = route.ModelName, ["stream"] = true };
-            if (claude)
+            if (provider.Compatible)
+            {
+                var history = new List<object>();
+                if (turn.System.Length > 0) history.Add(new { role = "system", content = turn.System });
+                history.AddRange(turn.Input);
+                payload["messages"] = history;
+                if (maximum is > 0) payload["max_tokens"] = maximum.Value;
+                if (tools.Count > 0) payload["tools"] = tools.Select(t => new { type = "function",
+                    function = new { name = t.Function.Name, description = t.Function.Description, parameters = t.Function.Parameters } }).ToArray();
+            }
+            else if (claude)
             {
                 payload["system"] = turn.System;
                 payload["messages"] = turn.Input;
@@ -61,26 +74,72 @@ public sealed partial class OptionalChatProviders
                     description = t.Function.Description, parameters = t.Function.Parameters, strict = false }).ToArray();
             }
 
-            using var request = new HttpRequestMessage(HttpMethod.Post, claude ? Anthropic + "/messages" : OpenAI + "/responses")
+            ApplyReasoning(active, turn.Effort, payload);
+            var resource = provider.Compatible ? "/chat/completions" : claude ? "/messages" : "/responses";
+            using var request = new HttpRequestMessage(HttpMethod.Post, provider.Endpoint + resource)
             {
                 Content = JsonContent.Create(payload)
             };
-            await AuthorizeAsync(request, claude, "", token).ConfigureAwait(false);
+            await AuthorizeAsync(request, provider, "", token).ConfigureAwait(false);
             using var client = clients.CreateClient("OptionalChatProviders");
             if (consent is not null) await consent.EnsureConsentAsync(token).ConfigureAwait(false);
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
-                throw new InvalidOperationException(!claude && (int)response.StatusCode == 429
+                throw new InvalidOperationException(provider.Plan && (int)response.StatusCode == 429
                     ? "Manage usage in ChatGPT settings. No API billing fallback."
                     : $"Provider returned HTTP {(int)response.StatusCode}. Check account permissions and model access.");
             await using var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
-            await foreach (var text in ReadEventsAsync(stream, claude, turn, token).ConfigureAwait(false))
+            var events = provider.Compatible ? ReadCompletionsAsync(stream, turn, token) : ReadEventsAsync(stream, claude, turn, token);
+            await foreach (var text in events.ConfigureAwait(false))
                 yield return text;
             complete = true;
         }
         finally
         {
             logger.LogDebug("Optional chat transport closed. Completed {Completed}.", complete);
+        }
+    }
+
+    /// <summary>Apply a verified route's reasoning preference in the provider's own wire format.</summary>
+    /// <param name="active">Current account registration, resolved from the protected store.</param>
+    /// <param name="requested">Explicit session, benchmark or approved Council preference.</param>
+    /// <param name="payload">This request only. Leave unrelated provider fields untouched.</param>
+    internal void ApplyReasoning(ProviderModelReference active, OllamaThinkingChoice? requested, Dictionary<string, object> payload)
+    {
+        try
+        {
+            var effort = requested ?? DefaultFor(active);
+            if (effort is null) return;
+            if (!active.ThinkingChoices.Contains(effort))
+                throw new ArgumentException("The selected reasoning setting is no longer available. Refresh model support.");
+            switch (active.ProviderKind)
+            {
+                case "qwen" when effort.Enabled.HasValue:
+                    payload["enable_thinking"] = effort.Enabled.Value;
+                    break;
+                case "deepseek" when effort.Level is not null:
+                    payload["thinking"] = new { type = "enabled" };
+                    payload["reasoning_effort"] = effort.Level;
+                    break;
+                case ProviderModelKinds.Claude when effort.Level is not null:
+                    payload["output_config"] = new { effort = effort.Level };
+                    break;
+                case ProviderModelKinds.ChatGptPlan when effort.Level is not null:
+                    payload["reasoning"] = new { effort = effort.Level };
+                    break;
+                default:
+                    throw new ArgumentException("This provider cannot apply that reasoning setting.");
+            }
+        }
+        catch (ArgumentException)
+        {
+            logger.LogWarning("Unsupported reasoning selection rejected before dispatch.");
+            throw;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError("Reasoning configuration failed ({Type}).", ex.GetType().Name);
+            throw;
         }
     }
 

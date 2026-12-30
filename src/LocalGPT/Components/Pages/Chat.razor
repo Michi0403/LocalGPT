@@ -164,6 +164,25 @@
                 </DxFormLayoutItem>
             </DxFormLayout>
         </div>
+        @if (ChatClientProvider.SelectedSession is { } solo && solo.Name != Catalog.CouncilSessionName)
+        {
+            var subject = ProviderModels.FromSession(solo);
+            var choices = EffortsFor(subject);
+            @if (choices.Length > 0)
+            {
+                <label class="solo-reasoning" @key="solo.SelectionKey">
+                    @L("Chat.Effort.Solo", "Reasoning for this chat") · @solo.ModelName
+                    <DxComboBox Data="@(choices.Select(e => e.Label).Prepend(DefaultEffort).ToArray())"
+                                Value="@(solo.Reasoning?.Label ?? DefaultEffort)"
+                                ValueChanged="@((string value) => PickEffort(subject, value, solo))" />
+                </label>
+            }
+            else if (subject.ProviderKind == ProviderModelKinds.Ollama)
+            {
+                <DxButton RenderStyleMode="ButtonRenderStyleMode.Outline" Enabled="@(!checkingEfforts)"
+                          Click="@(() => CheckEffortsAsync([subject]))">@L("Chat.Effort.Check", "Check reasoning options")</DxButton>
+            }
+        }
         <ChatMcpOptions @key="(ActiveConversationId, false)" ConversationId="@ActiveConversationId" EnsureConversation="EnsureMcpConversation" />
         @if (ModelsList.Any(session => !session.Name.Equals(Catalog.CouncilSessionName, StringComparison.OrdinalIgnoreCase)))
         {
@@ -326,6 +345,28 @@
                 </div>
                 <small class="memory-status">@L("Chat.HardwarePerformancePreset.Help", "Benchmark runs add profiles here automatically. Selecting one applies only matching provider/endpoint/model roads; selected Council members stay unchanged.")</small>
             </div>
+            @{ var members = EffortMembers; }
+            @if (members.Any(model => model.ProviderKind == ProviderModelKinds.Ollama || model.ThinkingChoices.Length > 0))
+            {
+                <div class="hardware-performance-preset-toolbar">
+                    <strong>@L("Chat.Effort.Preset", "Reasoning by model")</strong>
+                    @if (members.Any(m => m.ProviderKind == ProviderModelKinds.Ollama))
+                    {
+                        <DxButton Enabled="@(!checkingEfforts)" RenderStyleMode="ButtonRenderStyleMode.Outline"
+                                  Click="@(() => CheckEffortsAsync(members))">@L("Chat.Effort.Check", "Check reasoning options")</DxButton>
+                    }
+                    @foreach (var member in members.Where(m => EffortsFor(m).Length > 0))
+                    {
+                        <label @key="member.SelectionKey">
+                            <span>@member.DisplayName · @member.Endpoint</span>
+                            <DxComboBox Data="@(EffortsFor(member).Select(e => e.Label).Prepend(DefaultEffort).ToArray())"
+                                        Value="@PresetEffort(member)" Enabled="@(!isHardwarePerformancePresetBusy)"
+                                        ValueChanged="@((string value) => PickEffort(member, value))" />
+                        </label>
+                    }
+                    <small class="memory-status">@L("Chat.Effort.Save", "Use Save current to store these choices in the performance preset. Only matching models on the same host use them.")</small>
+                </div>
+            }
             <CouncilHardwareRoadEditor ModelNames="CouncilEditorModelNames"
                                        Routes="@CouncilEditorRoutes"
                                        ResourceLoadPercent="CouncilEditorResourceLoadPercent"
