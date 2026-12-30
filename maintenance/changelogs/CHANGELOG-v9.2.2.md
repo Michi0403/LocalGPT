@@ -3,6 +3,6 @@
 **In development.**
 
 - Guide model selection inside each provider tab and carry supported reasoning settings into Chat, benchmarks and Council presets.
-
+- Match reasoning levels to OpenRouter metadata and supported Groq and Mistral models. Display only the answer text from mixed Mistral responses.
 - Separate ChatGPT Plan and Claude from one another in the AI provider tabs. Add account-specific Chat Completions routes for DeepSeek, Qwen International, Groq, Mistral and OpenRouter. Each requires explicit activation.
 - Show a read-only DevExpress timeline alongside the scheduled inbox and stack the views on smaller displays. The planner also offers the timeline view.

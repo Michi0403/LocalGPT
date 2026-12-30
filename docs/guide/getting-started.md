@@ -20,6 +20,8 @@ Cloud requests send conversation context and permitted tool results to the selec
 
 Astra 6.3 starts at High when available. Choose **Provider default** on its setup tab to leave effort unspecified. In Chat, a solo override applies to the selected session. Use **Check reasoning options** to inspect local model capabilities. Some models support only On and Off. Models without known support have no effort picker.
 
+The same model may offer different levels on different hosts. [OpenRouter](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens) reports the choices per model. The picker omits **none** when the model always reasons. For [Groq](https://console.groq.com/docs/reasoning) and [Mistral](https://docs.mistral.ai/inference/conversations/reasoning), LocalGPT matches the exact catalog ID to the provider’s documented options. Refresh and save the model again after a provider adds new levels.
+
 For a single-model benchmark choose an effort or compare the supported values. Each additional comparison runs more requests. Under **Hardware spooler** choose reasoning for each Council participant, then **Save current**. Approved presets match the exact provider, host and model and check the revision when known.
 
 ### Review scheduled activities

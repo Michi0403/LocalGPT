@@ -471,6 +471,20 @@ Check(Choices("qwen", """{"data":[{"id":"qwen3.5-plus"},{"id":"unknown"}]}""") i
 Check(Choices("anthropic", """{"data":[{"id":"claude","capabilities":{"effort":{"low":{"supported":false},"high":{"supported":true}}}}]}""")[0].Efforts
     is [{ Level: "high" }], "Claude capability metadata");
 Check(Choices("openrouter", """{"data":[{"id":"org/model:variant"},{"id":"org/model:variant"}]}""").Length == 1, "qualified catalog deduplication");
+var routerModels = Choices("openrouter", """
+    {"data":[{"id":"a","reasoning":{"mandatory":true,"supported_efforts":["none","high","low","high","unknown"]}},
+             {"id":"b","reasoning":{"supported_efforts":null}},{"id":"c","reasoning":{}},
+             {"id":"d","reasoning":{"mandatory":true,"supported_efforts":null}}]}
+    """);
+Check(routerModels[0].Efforts is [{ Level: "low" }, { Level: "high" }] &&
+    routerModels[1].Efforts.Length == 7 && routerModels[2].Efforts.Length == 0 &&
+    routerModels[3].Efforts.Length == 6 && routerModels[3].Efforts.All(c => c.Level != "none"),
+    "OpenRouter mandatory levels, full support and missing support are distinct");
+Check(Choices("groq", """{"data":[{"id":"openai/gpt-oss-20b"},{"id":"qwen/qwen3.8-27b"},{"id":"org/gpt-oss-20b"}]}""") is
+    [{ Efforts.Length: 3 }, { Efforts.Length: 4 }, { Efforts.Length: 0 }], "Groq exact IDs and levels");
+Check(Choices("mistral", """{"data":[{"id":"mistral-large-4"},{"id":"mistral-small-2603"},{"id":"zai-glm-5-3-flash"}]}""") is
+    [{ Efforts: [{ Level: "low" }, { Level: "medium" }, { Level: "high" }] }, { Efforts.Length: 2 },
+     { Efforts: [{ Level: "low" }, { Level: "high" }, { Level: "max" }] }], "Mistral model-specific effort");
 var writeEffort = typeof(OptionalChatProviders).GetMethod("ApplyReasoning", nonPublic)!;
 string WireEffort(string kind, string model, OllamaThinkingChoice[] choices, OllamaThinkingChoice? value)
 {
@@ -490,6 +504,12 @@ Check(WireEffort("deepseek", "deepseek-flash", [maximum], maximum) ==
 Check(WireEffort("qwen", "qwen3.5-plus", [new(false, null)], new(false, null)) ==
     """{"enable_thinking":false}""", "native Qwen switch preserves false");
 Check(WireEffort("anthropic", "claude", [high], high) == """{"output_config":{"effort":"high"}}""", "native Claude effort");
+Check(WireEffort("openrouter", "a", routerModels[0].Efforts, high) ==
+    """{"reasoning":{"effort":"high"}}""", "OpenRouter nested effort");
+Check(WireEffort("groq", "openai/gpt-oss-20b", [high], high) == """{"reasoning_effort":"high"}""", "Groq GPT-OSS omits format");
+Check(WireEffort("groq", "qwen/qwen3.8-27b", [high], high) ==
+    """{"reasoning_format":"hidden","reasoning_effort":"high"}""", "Groq Qwen keeps reasoning private");
+Check(WireEffort("mistral", "zai-glm-5-3", [maximum], maximum) == """{"reasoning_effort":"max"}""", "Mistral GLM effort");
 Check(WireEffort("groq", "unclassified", [], null) == "{}", "omit unknown reasoning");
 try { WireEffort("deepseek", "sample", [high], maximum); Check(false, "unavailable effort accepted"); }
 catch (TargetInvocationException ex) when (ex.InnerException is ArgumentException) { Check(true, "reject unsupported effort"); }
@@ -512,6 +532,13 @@ await CheckStream(null, [compatCall, compatEnd], "", null, true, "lost completio
 await CheckStream(null, [compatCall, "[DONE]"], "", null, true, "unfinished arguments cannot dispatch");
 await CheckStream(null, [compatText, """{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}""", "[DONE]"],
     "Hello", null, false, "compatible text omits private continuation");
+await CheckStream(null, [
+    """{"choices":[{"index":0,"delta":{"content":[{"type":"thinking","text":"private"},{"type":"text","text":"First"}]}}]}""",
+    """{"choices":[{"index":0,"delta":{"content":[{"type":"text","text":" second"}]},"finish_reason":"stop"}]}""", "[DONE]"],
+    "First second", null, false, "Mistral mixed content emits only text blocks in order");
+await CheckStream(null, [compatCall,
+    """{"choices":[{"index":0,"delta":{"content":[{"type":"text","text":5}]}}]}""", compatEnd, "[DONE]"],
+    "", null, true, "malformed mixed content cannot dispatch a tool");
 const string deltaText = """{"type":"response.output_text.delta","delta":"Hi"}""";
 const string ask = """{"type":"function_call","name":"read_time","call_id":"c01","arguments":"{}"}""";
 string Responses(string output) => """{"type":"response.completed","response":{"status":"completed","output":[""" + output + "]}}";

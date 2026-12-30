@@ -50,6 +50,33 @@ public sealed partial class OptionalChatProviders
     {
         try
         {
+            // These APIs publish levels per model, outside their /models responses. Never infer support from a prefix.
+            if (kind is "groq" or "mistral")
+            {
+                string[] supported = (kind, id) switch
+                {
+                    ("groq", "openai/gpt-oss-20b" or "openai/gpt-oss-120b") => ["low", "medium", "high"],
+                    ("groq", "qwen/qwen3.8-27b") => ["none", "low", "medium", "high"],
+                    ("groq", "meta-models/muse-spark-open") => ["low", "medium", "high", "xhigh"],
+                    ("mistral", "mistral-large-4" or "mistral-large-4-0") => ["low", "medium", "high"],
+                    ("mistral", "mistral-small-2603" or "mistral-medium-3-5") => ["none", "high"],
+                    ("mistral", "zai-glm-5-3" or "zai-glm-5-3-flash") => ["low", "high", "max"],
+                    _ => []
+                };
+                return supported.Select(level => new OllamaThinkingChoice(null, level)).ToArray();
+            }
+            if (kind == "openrouter")
+            {
+                if (!model.TryGetProperty("reasoning", out var reasoning) || reasoning.ValueKind != JsonValueKind.Object ||
+                    !reasoning.TryGetProperty("supported_efforts", out var advertised)) return [];
+                var mandatory = reasoning.TryGetProperty("mandatory", out var required) && required.GetBoolean();
+                // OpenRouter distinguishes an omitted control from null, which means all gateway levels.
+                string[] gateway = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+                return gateway.Where(level => (!mandatory || level != "none") &&
+                    (advertised.ValueKind == JsonValueKind.Null || advertised.EnumerateArray().Any(v =>
+                        v.ValueKind == JsonValueKind.String && v.ValueEquals(level))))
+                    .Select(level => new OllamaThinkingChoice(null, level)).ToArray();
+            }
             if (kind == "qwen" && id is "qwen3.5-plus" or "qwen3.5-flash" or "qwen3.7-max" or "qwen3.7-plus" or
                 "qwen3.8-max" or "qwen3.8-flash" or "qwen3.8-27b")
                 return [new(false, null), new(true, null)];

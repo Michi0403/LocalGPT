@@ -108,6 +108,8 @@ public sealed partial class OptionalChatProviders
     {
         try
         {
+            if (active.ProviderKind == "groq" && active.ModelName is "qwen/qwen3.8-27b" or "meta-models/muse-spark-open")
+                payload["reasoning_format"] = "hidden";
             var effort = requested ?? DefaultFor(active);
             if (effort is null) return;
             if (!active.ThinkingChoices.Contains(effort))
@@ -124,7 +126,10 @@ public sealed partial class OptionalChatProviders
                 case ProviderModelKinds.Claude when effort.Level is not null:
                     payload["output_config"] = new { effort = effort.Level };
                     break;
-                case ProviderModelKinds.ChatGptPlan when effort.Level is not null:
+                case "groq" or "mistral" when effort.Level is not null:
+                    payload["reasoning_effort"] = effort.Level;
+                    break;
+                case "openrouter" or ProviderModelKinds.ChatGptPlan when effort.Level is not null:
                     payload["reasoning"] = new { effort = effort.Level };
                     break;
                 default:

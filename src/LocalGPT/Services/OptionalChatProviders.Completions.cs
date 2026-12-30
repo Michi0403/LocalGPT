@@ -73,10 +73,24 @@ public sealed partial class OptionalChatProviders
                 if (choice.TryGetProperty("finish_reason", out var ending)) finish = ending.GetString();
                 if (!choice.TryGetProperty("delta", out var delta) || delta.ValueKind == JsonValueKind.Null) continue;
                 if (delta.TryGetProperty("reasoning_content", out var reasoning)) continuation.Append(reasoning.GetString());
-                if (delta.TryGetProperty("content", out var content) && content.GetString() is { Length: > 0 } fragment)
+                if (delta.TryGetProperty("content", out var content) && content.ValueKind != JsonValueKind.Null)
                 {
-                    text.Append(fragment);
-                    yield return fragment;
+                    if (content.ValueKind == JsonValueKind.Array)
+                    {
+                        // Mistral streams mixed blocks. Only explicit text blocks belong in chat and tool history.
+                        foreach (var block in content.EnumerateArray())
+                        {
+                            if (!block.GetProperty("type").ValueEquals("text")) continue;
+                            if (block.GetProperty("text").GetString() is not { Length: > 0 } visible) continue;
+                            text.Append(visible);
+                            yield return visible;
+                        }
+                    }
+                    else if (content.GetString() is { Length: > 0 } fragment)
+                    {
+                        text.Append(fragment);
+                        yield return fragment;
+                    }
                 }
                 if (!delta.TryGetProperty("tool_calls", out var parts) || parts.ValueKind == JsonValueKind.Null) continue;
                 foreach (var part in parts.EnumerateArray())
