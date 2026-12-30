@@ -111,6 +111,35 @@ export function mediaResult({kind, requests, files, verified, change}) {
         ' files matched saved hashes.') + ' Historical runs, quality and GPU use unverified.'];
 }
 
+// Use the same eligibility rule for a summary cell and its underlying model rows.
+function completeScore(row, field) {
+    if (row.recovery && field.cases.length) return false;
+    const score = row.scores[field.index];
+    return score?.[0] === field.planned && score[3] === 0;
+}
+
+export function hardwareTotals(models, field) {
+    const totals = new Map();
+    for (const row of models) {
+        if (!completeScore(row, field)) continue;
+        const total = totals.get(row.platform) ?? {passed:0, graded:0};
+        total.graded++;
+        if (row.scores[field.index][1] === field.planned) total.passed++;
+        totals.set(row.platform, total);
+    }
+    return totals;
+}
+
+// Friendly titles for the short view. The complete view takes every role from the feed.
+const examples = new Map([
+    ['council/general', 'Answer general questions'],
+    ['council/csharp-modern-host-development', 'Write C# code'],
+    ['council/powershell-build-development', 'Write PowerShell scripts'],
+    ['council/whisper-assistant', 'Review transcripts'],
+    ['council/spreadsheet-team', 'Reason about formulas'],
+    ['workbook/spreadsheet-team', 'Build a stock workbook']
+]);
+
 export async function showResults() {
     const latest = async () => {
         const response = await fetch('/results/latest', {cache:'no-cache'});
@@ -135,13 +164,17 @@ export async function showResults() {
         get('capability').add(new Option(description, index));
         const cases = tasks.filter(task => task.role === index);
         const terms = [description, ...cases.map(task => task.name)].join(' ').toLowerCase();
-        return {index, planned, suite, label, description, role, cases, terms};
+        return {index, planned, suite, label, description, role, cases, terms, example:examples.get(suite + '/' + team)};
     });
     const search = get('find-model'), platform = get('platform'), capability = get('capability');
     const taskSearch = get('find-task'), coverage = get('coverage');
     const filters = [search, platform, capability, taskSearch, coverage];
     const buttons = new Map();
     for (const [host, system] of hardware) {
+        const heading = tag('th', system.device);
+        heading.scope = 'col';
+        heading.append(tag('small', system.memory));
+        get('case-devices').append(heading);
         platform.add(new Option(host, host));
         const button = tag('button');
         button.type = 'button';
@@ -154,7 +187,60 @@ export async function showResults() {
         buttons.set(host, button);
         get('hardware').append(button);
     }
+    const moreCases = get('more-cases');
+    let expanded = false;
+    function showCasesByDevice() {
+        const rows = get('case-rows');
+        const featured = fields.filter(f => f.example);
+        moreCases.hidden = !featured.length || featured.length === fields.length;
+        moreCases.setAttribute('aria-expanded', String(expanded));
+        moreCases.textContent = expanded ? 'Show common uses' : 'Show all ' + fields.length + ' roles';
+        rows.replaceChildren();
+        for (const field of expanded || !featured.length ? fields : featured) {
+            const title = field.example ?? field.description;
+            const tr = tag('tr');
+            const heading = tag('th', title);
+            heading.scope = 'row';
+            tr.append(heading);
+            const totals = hardwareTotals(models, field);
+            for (const [host, system] of hardware) {
+                const td = tag('td');
+                tr.append(td);
+                const total = totals.get(host);
+                if (!total) {
+                    td.textContent = '—';
+                    continue;
+                }
+                const {passed, graded} = total;
+                const button = tag('button', passed + ' / ' + graded);
+                button.type = 'button';
+                button.setAttribute('aria-controls', 'scores');
+                button.setAttribute('aria-label', system.device + ' · ' + title + ' · ' + passed + ' of ' + graded + ' passed. Show models.');
+                const bar = tag('meter');
+                bar.max = graded;
+                bar.value = passed;
+                bar.setAttribute('aria-hidden', 'true');
+                button.append(bar);
+                button.addEventListener('click', () => {
+                    search.value = taskSearch.value = '';
+                    platform.value = host;
+                    capability.value = String(field.index);
+                    coverage.value = 'complete';
+                    render();
+                    capability.focus({preventScroll:true});
+                    capability.scrollIntoView({block:'center'});
+                });
+                td.append(button);
+            }
+            rows.append(tr);
+        }
+    }
+    moreCases.addEventListener('click', () => {
+        expanded = !expanded;
+        showCasesByDevice();
+    });
     function summarize() {
+        showCasesByDevice();
         const counters = new Map();
         let done = 0, passed = 0, unknown = 0, workbookPassed = 0, workbookDone = 0;
         for (const {platform, scores, recovery} of models) {
@@ -307,7 +393,8 @@ export async function showResults() {
         const matches = f => (!capability.value || f.index === Number(capability.value)) && f.terms.includes(term);
         columns = coverage.value === 'media' ? [] : fields.filter(matches);
         const rows = [];
-        for (const {model, platform:host, scores, calibration, recovery} of models) {
+        for (const row of models) {
+            const {model, platform:host, scores, calibration, recovery} = row;
             if (!columns.length) break;
             const {label, pair} = configuration(model, host);
             if (platform.value && host !== platform.value) continue;
@@ -328,7 +415,8 @@ export async function showResults() {
                 graded += total - unknown;
                 if (total < planned) pending = true;
             }
-            if ((coverage.value === 'passed' && !passed) ||
+            if ((coverage.value === 'complete' && !columns.some(field => completeScore(row, field))) ||
+                (coverage.value === 'passed' && !passed) ||
                 (coverage.value === 'graded' && !graded && ![...separate.values()].some(s => s.graded)) ||
                 (coverage.value === 'pending' && !pending)) continue;
             rows.push({model, host, scores, passed, graded, finished, applicable, label, pair, calibration, recovery, separate});

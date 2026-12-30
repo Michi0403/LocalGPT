@@ -24,8 +24,18 @@ for (const layer of ["bloom", "void", "rim"]) {
 assert.doesNotMatch(marks, /NaN|undefined/);
 assert.match(readFileSync("site.js", "utf8"), /kawaiiTearMarks\(claws\)/);
 const grid = readFileSync("results.js").toString("base64");
-const {configuration, grade, recoveryRole, mediaResult} = await import("data:text/javascript;base64," + grid);
+const {configuration, grade, recoveryRole, mediaResult, hardwareTotals} = await import("data:text/javascript;base64," + grid);
 const {media} = JSON.parse(readFileSync("../../../public-results/council-results.json", "utf8"));
+// A device with no graded sample must stay distinct from a measured zero.
+const field = {index:0,planned:2,cases:[{}]};
+const sample = (platform,score,recovery) => ({platform,scores:[score],recovery});
+assert.deepEqual([...hardwareTotals([],field)],[]);
+assert.deepEqual([...hardwareTotals([sample('A',[2,2,1,0])],field)],[['A',{passed:1,graded:1}]]);
+assert.deepEqual([...hardwareTotals([
+    sample('A',[2,2,1,0]), sample('A',[2,1,1,0]), sample('A',[1,1,1,0]),
+    sample('B',[2,0,0,0]), sample('C',null), sample('C',[2,1,1,1]),
+    sample('C',[2,2,2,0],{})
+],field)],[['A',{passed:1,graded:2}],['B',{passed:0,graded:1}]]);
 const outcomes = media.filter(row => row.kind !== "exchange" && !row.change);
 assert.deepEqual(["requests", "files", "verified"].map(key =>
     outcomes.reduce((sum, item) => sum + item[key], 0)), [22, 16, 6]);

@@ -204,8 +204,48 @@
                 <p>Choose your processor and check the SHA-256 before installing.
                     On Windows, run the installer console to download the app, or extract the setup ZIP and run
                     <code>@product.InstallerName</code>. For offline setup, save both the setup ZIP and the matching app ZIP.</p>
+                @{
+                    var linuxX64 = $"{product.Name}-{current.Version}-linux-x64-full.flatpak";
+                    var linuxArm = $"{product.Name}-{current.Version}-linux-arm64-full.flatpak";
+                    var hasLinuxPair = catalog.Downloads.Any(d => d.Name == linuxX64) && catalog.Downloads.Any(d => d.Name == linuxArm);
+                }
+                @if (hasLinuxPair)
+                {
+                    <div class="actions">
+                        <a class="jump" href="#linux-x64">Steam Deck &amp; Linux x64 ↓</a>
+                        <a class="jump" href="#linux-arm64">Linux ARM64 ↓</a>
+                    </div>
+                }
                 @foreach (var download in catalog.Downloads)
                 {
+                    if (hasLinuxPair && download.Name == linuxX64)
+                    {
+                        <h3 id="linux-x64">Steam Deck &amp; Linux x64</h3>
+                        <details>
+                            <summary>Install the SteamOS Flatpak</summary>
+                            <p>Use Desktop Mode. Close any running copy of @product.Name. Download the x64 Flatpak and check its SHA-256 below. With Freedesktop Platform 25.08 available, open Konsole in the download folder and run</p>
+                            <code>flatpak install --user --bundle ./@linuxX64</code>
+                            <p>The Flatpak uses your existing app data folder. Developer tools installed on the host may be unavailable inside the Flatpak.</p>
+                        </details>
+                    }
+                    else if (hasLinuxPair && download.Name == linuxArm)
+                    {
+                        <h3 id="linux-arm64">Linux ARM64</h3>
+                        <p>These packages were cross-built and inspected. Installation on ARM64 hardware is still untested.</p>
+                    }
+                    else if (hasLinuxPair && download.Name.StartsWith("setuplin", StringComparison.Ordinal))
+                    {
+                        <p>For offline installation, keep the setup ZIP and app ZIP together for the same processor.</p>
+                    }
+                    else if (hasLinuxPair && download.Name == $"LocalGPT-WebServer-{current.Version}-win-x64.zip")
+                    {
+                        <h3>Optional servers and developer packages</h3>
+                        <p>The web server needs ASP.NET Core 10. The Hyperlight packages are for developers building LocalGPT.</p>
+                    }
+                    else if (hasLinuxPair && download.Name == "SHA256SUMS.txt")
+                    {
+                        <h3>Checksum lists</h3>
+                    }
                     <article class="download">
                         @{
                             var direct = Mirror.IsReady(download);

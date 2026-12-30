@@ -97,6 +97,20 @@ code{color:var(--mint)}
 #news article{margin-top:.7rem}
 #news p,#changes p,aside p{font-size:.95em}
 #models{margin-top:var(--gap)}
+.use-cases{margin:1rem 0 1.4rem}
+.use-cases h3{margin:0;font-size:1.15rem}
+.use-cases p,.use-cases>small{font-size:.91em;color:var(--muted)}
+.case-wrap{overflow:auto;max-height:62vh;border:1px solid var(--line);border-radius:.85rem;margin:.75rem 0}
+.case-wrap table{border-spacing:0;width:100%;font-size:.91rem;line-height:1.3}
+.case-wrap th{min-width:9rem}
+.case-wrap tr>th:first-child{width:26%;min-width:clamp(7.5rem,28vw,15rem)}
+.case-wrap td button{font-size:1rem;font-variant-numeric:tabular-nums;font-weight:650;color:var(--mint);min-height:3rem;padding:.4rem}
+.case-wrap meter{display:block;width:75%;max-width:10rem;height:.55rem;margin:.32rem auto 0;accent-color:var(--mint)}
+.case-wrap meter::-webkit-meter-bar{background:var(--line);border:0}
+.case-wrap meter::-webkit-meter-optimum-value{background:var(--mint)}
+.case-wrap meter::-moz-meter-bar{background:var(--mint)}
+.case-wrap tr>:last-child{border-right:none}
+.case-wrap tbody tr:last-child>*{border-bottom:none}
 .filters{flex-wrap:wrap;align-items:end;gap:.65rem}
 .filters label{display:grid;flex:1;gap:.22rem;min-width:8rem;font-weight:600;font-size:.9em}
 .filters label:first-child,.filters label:nth-child(4){flex:2}

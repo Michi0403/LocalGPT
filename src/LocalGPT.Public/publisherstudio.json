@@ -2,6 +2,11 @@
   "schema": 1,
   "news": [
     {
+      "date": "2026-12-29",
+      "title": "PublisherStudio 5.4.2 · Modest Marmoset",
+      "text": "Open PublisherStudio on Steam Deck with the Linux x64 Flatpak. Navigate the ribbon and presentations with a controller or keyboard and connect to LocalGPT 9.2.0."
+    },
+    {
       "date": "2026-12-27",
       "title": "PublisherStudio 5.4.1 · Shy Shrew",
       "text": "Open File → Storage to find exports, projects, pictures and logs while your publication stays open."
@@ -38,6 +43,11 @@
     }
   ],
   "changes": [
+    {
+      "version": "5.4.2",
+      "codename": "Modest Marmoset",
+      "text": "Quarterly chart labels stay separate from numeric values. The video playhead tracks playback, and the spreadsheet editor refreshes its browser components independently. The x64 Flatpak was tested on SteamOS. ARM64 hardware testing is pending."
+    },
     {
       "version": "5.4.1",
       "codename": "Shy Shrew",
@@ -85,87 +95,206 @@
   "downloads": [
     {
       "name": "setupwinx64.zip",
-      "label": "Windows setup · x64 · 5.4.1",
-      "bytes": 32692761,
-      "sha256": "eb75d2099e27c2de65c27ed875a9d0bdf12614237a9ff27b75bad353a1ee9f8e",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v541/setupwinx64.zip"
+      "label": "Windows setup · x64 · 5.4.2",
+      "bytes": 32694280,
+      "sha256": "b3b755201800616cc1c21bafe880b2c761475ccbe609ae4bd8303e5b0a730819",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v542/setupwinx64.zip"
     },
     {
       "name": "setupwinarm64.zip",
-      "label": "Windows setup · ARM64 · 5.4.1",
-      "bytes": 31320446,
-      "sha256": "6570c4605699a0c852fa47bf483b490787fe4bb12b28b996f2c37ad4849c854a",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v541/setupwinarm64.zip"
+      "label": "Windows setup · ARM64 · 5.4.2",
+      "bytes": 31322509,
+      "sha256": "791a7e7454c3b5a2e8d4d5bd8f377ad577df4118bb4fc41b1788ece4b84ea998",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v542/setupwinarm64.zip"
     },
     {
       "name": "setupwinx86.zip",
-      "label": "Windows setup · x86 · 5.4.1",
-      "bytes": 30487245,
-      "sha256": "9356b58160e70324c1ecba40b57fcf689d75212f395c41c2ce1acfe6e9ca6b98",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v541/setupwinx86.zip"
+      "label": "Windows setup · x86 · 5.4.2",
+      "bytes": 30489059,
+      "sha256": "b4e6d9420059335cfd92964c2a039bd082fed9f170488b8f7e2d60f38852557c",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v542/setupwinx86.zip"
     },
     {
       "name": "winx64.zip",
-      "label": "Windows app · x64 · 5.4.1",
-      "bytes": 251867500,
-      "sha256": "4bb8f5aaeedcd8b189b56cd5a92d5cbb4793bf958a5a24e364f83e67011e1e33",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v541/winx64.zip"
+      "label": "Windows app · x64 · 5.4.2",
+      "bytes": 251969601,
+      "sha256": "96cdcbd5842f07566ec30fb453680cdb1966200b58311c45cbd8424cddcd83a7",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v542/winx64.zip"
     },
     {
       "name": "winarm64.zip",
-      "label": "Windows app · ARM64 · 5.4.1",
-      "bytes": 247503228,
-      "sha256": "723850af33ac7e0990f62ddf8c1891d9fae25c258d693db42b32210c42d658a6",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v541/winarm64.zip"
+      "label": "Windows app · ARM64 · 5.4.2",
+      "bytes": 247605276,
+      "sha256": "41d1d61ba5375265b5fe2dea5aca83031e90870e5f0c7765d352f8be8a6a26af",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v542/winarm64.zip"
     },
     {
       "name": "winx86.zip",
-      "label": "Windows app · x86 · 5.4.1",
-      "bytes": 247470812,
-      "sha256": "a58ea2a742df4433b3ccd8de4a0e5c9c18958e0fe786603d606de6854415e472",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v541/winx86.zip"
+      "label": "Windows app · x86 · 5.4.2",
+      "bytes": 247572989,
+      "sha256": "3211e2307fe92fe4036c534523c734398f1a8c4b3e03057b070c89c06ad8ef76",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v542/winx86.zip"
     },
     {
-      "name": "PublisherStudio-5.4.1-osx-arm64-full.pkg",
-      "label": "macOS · Apple silicon · 5.4.1",
-      "bytes": 198683274,
-      "sha256": "7af9fcf4013ba019629a1972409049d621a99a8f0633ba833625e5facccd4630",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v541/PublisherStudio-5.4.1-osx-arm64-full.pkg"
+      "name": "PublisherStudio-5.4.2-osx-arm64-full.pkg",
+      "label": "macOS · Apple silicon · 5.4.2",
+      "bytes": 198790311,
+      "sha256": "e5d27ae29bbd0f45ebd5b3966daf7def67b14ee1ccc0ca8b7e0dc2ba1b7cdf02",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v542/PublisherStudio-5.4.2-osx-arm64-full.pkg"
     },
     {
-      "name": "PublisherStudio-5.4.1-osx-x64-full.pkg",
-      "label": "macOS · Intel · 5.4.1",
-      "bytes": 201385680,
-      "sha256": "40d4b880de7cf47389c7df4506ce58f3cfd25d467efcf89c2d359396e571476d",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v541/PublisherStudio-5.4.1-osx-x64-full.pkg"
+      "name": "PublisherStudio-5.4.2-osx-x64-full.pkg",
+      "label": "macOS · Intel · 5.4.2",
+      "bytes": 201481196,
+      "sha256": "a896dfdc072947dc342a68535b6df9d25afd3ffbfd0d43d3d36319d9f795b056",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v542/PublisherStudio-5.4.2-osx-x64-full.pkg"
     },
     {
-      "name": "PublisherStudio-5.4.1-linux-x64-full.deb",
-      "label": "Ubuntu / Debian · x64 · 5.4.1",
-      "bytes": 213144864,
-      "sha256": "d2dd244d55b06ca8972f6d067475e639ec8348d6a87335ac18717cbe17b31129",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v541/PublisherStudio-5.4.1-linux-x64-full.deb"
+      "name": "PublisherStudio-5.4.2-osx-arm64-full.dmg",
+      "label": "macOS DMG · Apple silicon · 5.4.2",
+      "bytes": 222315153,
+      "sha256": "be020ca6fa1b2dc906b0bf9c5fa2fea01a4ad192cebb84603eb6dde994756a3e",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v542/PublisherStudio-5.4.2-osx-arm64-full.dmg"
     },
     {
-      "name": "PublisherStudio-5.4.1-linux-arm64-full.deb",
-      "label": "Ubuntu / Debian · ARM64 · 5.4.1",
-      "bytes": 210620118,
-      "sha256": "fad3c34f824e942496f43ba36049b5b910070cdea20912ca9ed6ce6a853eb837",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v541/PublisherStudio-5.4.1-linux-arm64-full.deb"
+      "name": "PublisherStudio-5.4.2-osx-x64-full.dmg",
+      "label": "macOS DMG · Intel · 5.4.2",
+      "bytes": 223583849,
+      "sha256": "2c0014423aa1fabb9743f99340a9a92ea57096785d979d69c86a376c1b57a991",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v542/PublisherStudio-5.4.2-osx-x64-full.dmg"
     },
     {
-      "name": "PublisherStudio-5.4.1-osx-arm64-full.dmg",
-      "label": "macOS DMG · Apple silicon · 5.4.1",
-      "bytes": 222325403,
-      "sha256": "085384b1aad55d61de6a358fc50a969f1a422e6a8ace8fe529d7884f5f13ed7b",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v541/PublisherStudio-5.4.1-osx-arm64-full.dmg"
+      "name": "PublisherStudio-5.4.2-linux-x64-full.flatpak",
+      "label": "Steam Deck / Linux Flatpak · x64 · 5.4.2",
+      "bytes": 161930776,
+      "sha256": "de218ee598172cf24c4b253349dd0edf499e34e95093115c66eb107d5eda910b",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v542/PublisherStudio-5.4.2-linux-x64-full.flatpak"
     },
     {
-      "name": "PublisherStudio-5.4.1-osx-x64-full.dmg",
-      "label": "macOS DMG · Intel · 5.4.1",
-      "bytes": 222364544,
-      "sha256": "8819a29a61214a3c7f47985a7a59596343f373a6d7ddaf1dcd2f1b4046d2c73d",
-      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v541/PublisherStudio-5.4.1-osx-x64-full.dmg"
+      "name": "PublisherStudio-5.4.2-linux-x64-full.AppImage",
+      "label": "Linux AppImage · x64 · 5.4.2",
+      "bytes": 199743992,
+      "sha256": "0a03fff9b74bbd10df7c756f18f180c40d0fbbf773930c54fc30398057a7ff5c",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v542/PublisherStudio-5.4.2-linux-x64-full.AppImage"
+    },
+    {
+      "name": "PublisherStudio-5.4.2-linux-x64-full.deb",
+      "label": "Debian / Ubuntu DEB · x64 · 5.4.2",
+      "bytes": 215086926,
+      "sha256": "a5ac63cfdbc7d0f6beb8f3573f614888a3433d54721534cbb0ee0b4a9c490660",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v542/PublisherStudio-5.4.2-linux-x64-full.deb"
+    },
+    {
+      "name": "PublisherStudio-5.4.2-linux-x64-full.rpm",
+      "label": "Fedora / RHEL / SUSE RPM · x64 · 5.4.2",
+      "bytes": 211058968,
+      "sha256": "8307d0d622eb0b93c495e8ec99db29c01dd0af8e9a7c611d10f44aa055e6f332",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v542/PublisherStudio-5.4.2-linux-x64-full.rpm"
+    },
+    {
+      "name": "publisherstudio-5.4.2-1-x86_64.pkg.tar.zst",
+      "label": "Arch Linux · pacman · x64 · 5.4.2",
+      "bytes": 199137575,
+      "sha256": "e4dcb9859a37e3d7e07034395bc31c650c19991da9bc0fd2d01e8fd5474b4773",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v542/publisherstudio-5.4.2-1-x86_64.pkg.tar.zst"
+    },
+    {
+      "name": "PublisherStudio-5.4.2-linux-x64-full.tar.gz",
+      "label": "Linux TAR.GZ · x64 · 5.4.2",
+      "bytes": 211003519,
+      "sha256": "8ff24c7773679b983ed4124498252ecf5d3990c6764c8bc6f36b54a8ad59f610",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v542/PublisherStudio-5.4.2-linux-x64-full.tar.gz"
+    },
+    {
+      "name": "setuplinx64.zip",
+      "label": "Linux setup ZIP · x64 · 5.4.2",
+      "bytes": 32607000,
+      "sha256": "8f211a0aa0c159c765068855a53ecf3c06b5a6f30aa85db14409877084e92d51",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v542/setuplinx64.zip"
+    },
+    {
+      "name": "linx64.zip",
+      "label": "Linux app ZIP · x64 · 5.4.2",
+      "bytes": 217679673,
+      "sha256": "29677c2b868e27dca12a7d3d19b8b43b8da7c3e5b6a2a8a9c8b668194f4a9322",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v542/linx64.zip"
+    },
+    {
+      "name": "PublisherStudio-5.4.2-linux-arm64-full.flatpak",
+      "label": "Linux Flatpak · ARM64 · 5.4.2",
+      "bytes": 157867880,
+      "sha256": "cf46350eb9ba9e01dced6335c07504278576aec89a340852fae726a756656319",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v542/PublisherStudio-5.4.2-linux-arm64-full.flatpak"
+    },
+    {
+      "name": "PublisherStudio-5.4.2-linux-arm64-full.AppImage",
+      "label": "Linux AppImage · ARM64 · 5.4.2",
+      "bytes": 197069320,
+      "sha256": "0f0c37f77782f1841d227cc1d5c4ca7f40f8ac009eb9fdef31ff43fb3ca1b98b",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v542/PublisherStudio-5.4.2-linux-arm64-full.AppImage"
+    },
+    {
+      "name": "PublisherStudio-5.4.2-linux-arm64-full.deb",
+      "label": "Debian / Ubuntu DEB · ARM64 · 5.4.2",
+      "bytes": 212465204,
+      "sha256": "22902029bdb2828b69557c0620c7a8e0b3756dbc9fa23992b5791b5bab4dca25",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v542/PublisherStudio-5.4.2-linux-arm64-full.deb"
+    },
+    {
+      "name": "PublisherStudio-5.4.2-linux-arm64-full.rpm",
+      "label": "Fedora / RHEL / SUSE RPM · ARM64 · 5.4.2",
+      "bytes": 208525387,
+      "sha256": "8096f0087cc986d99fdf62664960c3d9ecd802035214f43f4926e73334e23c3b",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v542/PublisherStudio-5.4.2-linux-arm64-full.rpm"
+    },
+    {
+      "name": "publisherstudio-5.4.2-1-aarch64.pkg.tar.zst",
+      "label": "Arch Linux · pacman · ARM64 · 5.4.2",
+      "bytes": 196500987,
+      "sha256": "300b7b3940a4242e877ab14d81ca44767aecb71c23dabbac29341368b0529280",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v542/publisherstudio-5.4.2-1-aarch64.pkg.tar.zst"
+    },
+    {
+      "name": "PublisherStudio-5.4.2-linux-arm64-full.tar.gz",
+      "label": "Linux TAR.GZ · ARM64 · 5.4.2",
+      "bytes": 208498263,
+      "sha256": "fd9c74eaaf53da5f0d79bf016a9db1a1b533d7a2aaf5e7a5b8107d483d321a9d",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v542/PublisherStudio-5.4.2-linux-arm64-full.tar.gz"
+    },
+    {
+      "name": "setuplinarm64.zip",
+      "label": "Linux setup ZIP · ARM64 · 5.4.2",
+      "bytes": 30826850,
+      "sha256": "0b09209ccdeb8b5e89194ba832d480348c215a6780ad06798657a64e268819f4",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v542/setuplinarm64.zip"
+    },
+    {
+      "name": "linarm64.zip",
+      "label": "Linux app ZIP · ARM64 · 5.4.2",
+      "bytes": 215027364,
+      "sha256": "f4a790bb020d963823ce74a811ea98aa31d8c7c1438676b5aa5ce733fec08c24",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v542/linarm64.zip"
+    },
+    {
+      "name": "SHA256SUMS.txt",
+      "label": "Mac and Windows build · SHA-256 · 5.4.2",
+      "bytes": 1930,
+      "sha256": "2c4460d783ba9f631564400e043e679e53491a576a5e664ab4688f37e9edce94",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v542/SHA256SUMS.txt"
+    },
+    {
+      "name": "PublisherStudio-5.4.2-linux-x64-SHA256SUMS.txt",
+      "label": "Linux x64 · SHA-256 · 5.4.2",
+      "bytes": 815,
+      "sha256": "26c18267fdbd492e68cf0fd60bfaeca79039b00d8394d1ebbffba7432984f2a6",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v542/PublisherStudio-5.4.2-linux-x64-SHA256SUMS.txt"
+    },
+    {
+      "name": "PublisherStudio-5.4.2-linux-arm64-SHA256SUMS.txt",
+      "label": "Linux ARM64 · SHA-256 · 5.4.2",
+      "bytes": 830,
+      "sha256": "166169b98b7c6bf39f54290bb1c528dea924b2ae9bbe4814d3d4fc41a77e190e",
+      "mirror": "https://github.com/Michi0403/BlazorPublisher/releases/download/v542/PublisherStudio-5.4.2-linux-arm64-SHA256SUMS.txt"
     }
   ]
 }

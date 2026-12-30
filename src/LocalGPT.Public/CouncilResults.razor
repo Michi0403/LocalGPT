@@ -17,6 +17,20 @@
     <p id="snapshot">Local model tests · NUTS benchmark and ACORN stock workbook</p>
     <button id="refresh-results" type="button" class="jump" hidden>Show newer results</button>
     <div id="matrix" hidden>
+        <section class="use-cases" aria-labelledby="use-cases-title">
+            <div class="section-title">
+                <h3 id="use-cases-title">What worked on each computer?</h3>
+                <button type="button" id="more-cases" aria-controls="case-rows" aria-expanded="false">Show all roles</button>
+            </div>
+            <p id="case-guide">Each score shows how many model configurations passed every case, including retries, out of all fully graded runs on that computer. Select a score to see those models. The model sets differ, so these results don’t rank hardware speed.</p>
+            <div class="case-wrap" tabindex="0" role="region" aria-label="Compare hardware by use case">
+                <table aria-describedby="case-guide">
+                    <thead><tr id="case-devices"><th scope="col">Use case</th></tr></thead>
+                    <tbody id="case-rows"></tbody>
+                </table>
+            </div>
+            <small>— means no complete graded run. Partial and interrupted runs stay in the detailed results below. <a href="/training#host-results">Training on each computer →</a></small>
+        </section>
         <div id="hardware" role="group" aria-label="Filter results by test system"></div>
         <div class="filters">
             <label>Model <input id="find-model" type="search" placeholder="Search model names" /></label>
@@ -25,6 +39,7 @@
             <label>Task or role <input id="find-task" type="search" placeholder="Search across columns" /></label>
             <label>Show <select id="coverage">
                 <option value="">All models</option><option value="passed">Passed every case in a role</option>
+                <option value="complete">Fully graded role</option>
                 <option value="graded">Has graded results</option><option value="pending">Has pending cases</option>
                 <option value="media">Media and adapter checks</option>
             </select></label>
