@@ -454,6 +454,8 @@ public sealed class OneWireMessageDispatcher(
                 {
                     return Error(envelope, "The envelope SourcePeerId does not match the peer identity owned by this transport.");
                 }
+                if (context.AuthenticatedPeerId.StartsWith(OneWireComputerStatus.PeerPrefix, StringComparison.OrdinalIgnoreCase))
+                    return Error(envelope, "Computer tickets are restricted to the dedicated HTTPS computer routes.");
                 if (string.Equals(context.AuthenticatedPeerId, "localgpt", StringComparison.OrdinalIgnoreCase))
                     return Error(envelope, "An external transport cannot claim the LocalGPT internal peer identity.");
 

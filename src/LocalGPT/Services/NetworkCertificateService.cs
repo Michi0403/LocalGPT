@@ -200,7 +200,7 @@ public sealed class NetworkCertificateService(ILogger<NetworkCertificateService>
     /// <summary>Apply the same private address ranges to selectable interfaces and certificate recipients.</summary>
     /// <param name="ip">An IPv4 or native IPv6 address.</param>
     /// <returns>True for private IPv4, shared address space and unique local IPv6 addresses.</returns>
-    private bool IsPrivateAddress(IPAddress ip)
+    public bool IsPrivateAddress(IPAddress ip)
     {
         try
         {

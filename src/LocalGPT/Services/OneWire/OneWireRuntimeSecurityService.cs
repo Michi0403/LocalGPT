@@ -194,16 +194,44 @@ public sealed partial class OneWireRuntimeSecurityService : IOneWireRuntimeSecur
     /// <returns>The one wire pairing ticket produced by the operation.</returns>
     public async Task<OneWirePairingTicket> CreatePairingTicketAsync(TimeSpan lifetime, CancellationToken cancellationToken = default)
     {
+        try { return await CreateTicketCoreAsync(lifetime, false, cancellationToken).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError("Public 1-Wire ticket could not be issued ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <summary>Issue a computer-specific ticket only on explicit request from Pairing and trust.</summary>
+    /// <param name="cancellationToken">Stops the local ticket request.</param>
+    /// <returns>A signed public ticket with a unique, key-bound network identity.</returns>
+    internal async Task<OneWirePairingTicket> CreateComputerTicketAsync(CancellationToken cancellationToken)
+    {
+        try { return await CreateTicketCoreAsync(TimeSpan.FromMinutes(15), true, cancellationToken).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError("Computer pairing ticket could not be issued ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <summary>Sign the final ticket identity. Existing integrations still receive their original identity.</summary>
+    /// <param name="lifetime">Requested validity, limited by runtime policy.</param>
+    /// <param name="computer">Use an existing desktop identity for a link between two LocalGPT hosts.</param>
+    /// <param name="cancellationToken">Cancels access to the identity store.</param>
+    /// <returns>The public pairing material to exchange with the other application.</returns>
+    private async Task<OneWirePairingTicket> CreateTicketCoreAsync(TimeSpan lifetime, bool computer, CancellationToken cancellationToken)
+    {
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var file = await LoadCoreAsync(createWhenMissing: true, cancellationToken).ConfigureAwait(false)
+            var file = await LoadCoreAsync(createWhenMissing: !computer, cancellationToken).ConfigureAwait(false)
                 ?? throw new InvalidOperationException("The runtime security file could not be created.");
             var descriptor = CreatePublicDescriptor(file);
             var ticket = new OneWirePairingTicket
             {
-                PeerId = "localgpt",
-                DisplayName = "LocalGPT",
+                PeerId = computer ? OneWireComputerStatus.PeerPrefix + descriptor.Fingerprint : "localgpt",
+                DisplayName = computer ? $"LocalGPT · {descriptor.Fingerprint[..12]}" : "LocalGPT",
                 Application = "LocalGPT",
                 ProtocolVersion = OneWireProtocol.Version,
                 KeyId = descriptor.KeyId,
@@ -291,6 +319,11 @@ public sealed partial class OneWireRuntimeSecurityService : IOneWireRuntimeSecur
             var file = await LoadCoreAsync(createWhenMissing: true, cancellationToken).ConfigureAwait(false)
                 ?? throw new InvalidOperationException("The runtime security file could not be created.");
             ValidatePairingTicket(request.Ticket);
+            var incoming = request.Ticket;
+            if (incoming.PeerId.StartsWith(OneWireComputerStatus.PeerPrefix, StringComparison.OrdinalIgnoreCase) &&
+                (incoming.Application != "LocalGPT" || incoming.PeerId != OneWireComputerStatus.PeerPrefix + incoming.Fingerprint ||
+                 string.Equals(incoming.Fingerprint, file.Fingerprint, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidDataException("Use the other computer’s LocalGPT ticket and compare its fingerprint.");
             if (!VerifyTotp(file.MfaSeed, request.MfaCode))
             {
                 logger.LogWarning("Rejected a LocalGPT 1-Wire trust request for peer {PeerId}: the local MFA code was invalid.", request.Ticket.PeerId);

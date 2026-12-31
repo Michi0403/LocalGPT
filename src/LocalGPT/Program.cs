@@ -122,7 +122,21 @@ namespace LocalGPT
                 LocalGPTUserFolders.PrepareLinuxProfile();
                 TryAppendBootstrapDiagnostic($"LocalGPT process starting. assembly={typeof(Program).Assembly.GetName().Version}; executable={Environment.ProcessPath ?? "unknown"}; base={AppContext.BaseDirectory}");
                 var app = BuildWebApp(args);
+                var reviews = app.Services.GetRequiredService<ComputerReviewService>();
                 app.Run();
+                // Only a locally reviewed request can arm a restart. Wait for listeners and the profile to close.
+                if (reviews.RestartApproved)
+                {
+                    if (reviews.LauncherOwnsRestart)
+                        Environment.ExitCode = ComputerReviewService.RestartExitCode;
+                    else
+                    {
+                        var start = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
+                        foreach (var argument in args) start.ArgumentList.Add(argument);
+                        using var replacement = System.Diagnostics.Process.Start(start)
+                            ?? throw new InvalidOperationException("Reopen LocalGPT manually. The operating system did not start it.");
+                    }
+                }
             }
             catch (Exception exception)
             {

@@ -7,6 +7,7 @@
 - Separate ChatGPT Plan and Claude from one another in the AI provider tabs. Add account-specific Chat Completions routes for DeepSeek, Qwen International, Groq, Mistral and OpenRouter. Each requires explicit activation.
 - Show a read-only DevExpress timeline alongside the scheduled inbox and stack the views on smaller displays. The planner also offers the timeline view.
 - Identify Taco as the assistant and show where models run. Browser models use the device’s CPU through WebAssembly. Native acceleration depends on the chosen app and hardware.
+- Pair two LocalGPT computers using separate computer tickets. Compare running versions and process instances under Trusted peers. Request an update review or ask the other operator to restart LocalGPT with fresh local MFA. Installing packages remains manual. The Council can read its own host with `onewire.computer.status`.
 
 **From the release lab**
 

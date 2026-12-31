@@ -8,6 +8,11 @@ namespace LocalGPT.Interfaces;
 /// </summary>
 public interface INetworkCertificateService
 {
+    /// <summary>Use the same address policy for certificate recipients and peer connections.</summary>
+    /// <param name="ip">Normalized IPv4 or native IPv6 address to check.</param>
+    /// <returns>True for private, shared carrier and unique local IPv6 addresses.</returns>
+    bool IsPrivateAddress(IPAddress ip);
+
     /// <summary>List current private LAN and VPN addresses that can be used for a host certificate.</summary>
     /// <returns>Distinct IP literals in deterministic order, with IPv4 first.</returns>
     IReadOnlyList<string> GetLanAddresses();

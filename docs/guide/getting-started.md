@@ -102,6 +102,23 @@ To keep a browser conversation, save a snapshot and export it before closing the
 
 For a short exercise without a model, open **Install → Training studio → NUTS role assessment → Conversation practice**. Pick a situation and compare the suggested replies.
 
+## Check two LocalGPT computers
+
+A version check shows which copy is running before and after an update. Use LocalGPT 9.2.2 or newer on both computers. You need a private network or VPN, a working HTTPS listener on the computer being checked and a certificate that the requesting computer trusts. You can use a stable DNS name that resolves to private addresses. No GitHub account is required.
+
+1. In **1-Wire Security → Pairing & trust**, choose **Create computer ticket** on each computer. The regular integration ticket is for PublisherStudio and other clients.
+2. Exchange the public computer tickets. Compare each fingerprint against the original computer. Paste the other ticket into **Trust a remote peer**, choose a validity period and enter MFA locally on each computer. This permits the other trusted computer to request version information.
+3. In **Trusted peers**, enter the other computer’s full private HTTPS origin including the port. Choose **Check version** beside its fingerprint. Compare the LocalGPT version, operating system and CPU architecture. A different process architecture can indicate emulation.
+4. Keep the checking page open while updating the other computer. Check again after it opens. A new instance indicates that another application process responded. Verify the expected version separately. If trust expires, renew it on the affected computer. Revoke a peer to stop future checks.
+
+After a successful check, **Request update review** or **Request restart review** sends one request to that running instance. On the other computer, open the local window and choose **Trusted peers → Refresh peer status**. Each request expires within five minutes. Dismiss it if you did not expect it. Only one request per computer can be pending at a time.
+
+- For an update, open the official release page, compare versions, verify the package and install it manually. A peer cannot supply an installer or a download address.
+- For a restart, save your work before selecting **Review restart**. Enter the receiving computer’s MFA code there and confirm. This ends active sessions, stops LocalGPT and asks the original launcher or native application to open it again. The operating system stays running. If the launcher is unavailable, reopen LocalGPT manually.
+- On the first computer, check the version again. A request receipt only confirms that the other computer accepted the request for review. A new instance and the expected version provide separate evidence.
+
+The Council function `onewire.computer.status` reports the local instance only. Computer tickets cannot dispatch generic 1-Wire functions. These controls do not start builds or synchronize project files.
+
 ## Application shape
 
 LocalGPT is one local application with several cooperating surfaces:

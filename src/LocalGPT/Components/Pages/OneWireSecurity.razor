@@ -4,6 +4,10 @@
 @attribute [LocalGptUiLayoutSurface("workbench", "1-Wire Security · workbench", "/onewire-security")]
 @using System.Text.Json
 @inject IOneWireRuntimeSecurityService Security
+@inject LocalGPT.Services.OneWire.OneWireRuntimeSecurityService ComputerIdentity
+@inject LocalGPT.Services.OneWire.OneWireComputerCheckService Computers
+@inject LocalGPT.Services.OneWire.ComputerReviewService ComputerReviews
+@inject Microsoft.AspNetCore.Http.IHttpContextAccessor ComputerContext
 @inject CompanionSessions BrowserSessions
 @inject NavigationManager Navigation
 @inject IOneWireCapabilityCatalog CapabilityCatalog
@@ -188,10 +192,20 @@
                                     </article>
                                 }
                                 <article class="onewire-security-subcard">
-                                    <h3>Public pairing ticket</h3>
+                                    <h3>PublisherStudio and other integrations</h3>
                                     <p>The short-lived ticket contains public keys and a signature only.</p>
                                     <div id="localgpt-security-ticket-qr" class="onewire-security-qr" aria-label="LocalGPT public pairing ticket QR code"></div>
                                     <DxMemo Text="@_pairingTicketJson" Rows="12" ReadOnly="true" />
+                                </article>
+                                <article class="onewire-security-subcard">
+                                    <h3>Pair two LocalGPT computers</h3>
+                                    <p>On each computer, create a computer ticket. Exchange the two public tickets, compare the fingerprints, then approve the other computer below with your local MFA code.</p>
+                                    <p>This allows version checks and requests for update or restart review. Each computer needs private HTTPS with a trusted certificate. Restart requires approval and MFA on the receiving computer.</p>
+                                    <DxButton Text="Create computer ticket" Enabled="@(_computerOperator && OneWireOptions.Value.Enabled)" Click="CreateComputerTicketAsync" />
+                                    @if (_computerTicketJson.Length > 0)
+                                    {
+                                        <label>Public computer ticket<DxMemo Text="@_computerTicketJson" Rows="7" ReadOnly="true" /></label>
+                                    }
                                 </article>
                             </div>
                         }
@@ -212,7 +226,7 @@
                             </div>
                         </div>
                         <label>Remote public pairing ticket
-                            <DxMemo @bind-Text="_remoteTicketJson" Rows="11" BindValueMode="BindValueMode.OnInput" NullText="Paste the PublisherStudio, ESP32 gateway or custom add-on pairing-ticket JSON." />
+                            <DxMemo @bind-Text="_remoteTicketJson" Rows="11" BindValueMode="BindValueMode.OnInput" NullText="Paste a LocalGPT computer, PublisherStudio, ESP32 gateway or add-on ticket." />
                         </label>
                         <div class="onewire-security-inline">
                             <label>Current LocalGPT MFA code <DxTextBox @bind-Text="_mfaCode" MaxLength="8" /></label>
@@ -276,6 +290,53 @@
                             </div>
                         </div>
                     }
+                    @if (_trustedPeers.Any(peer => peer.PeerId == OneWireComputerStatus.PeerPrefix + peer.Fingerprint))
+                    {
+                        <div class="onewire-security-subcard">
+                            <h3>Computer maintenance</h3>
+                            @if (!_computerOperator || !OneWireOptions.Value.Enabled)
+                            {
+                                <p>Use the local LocalGPT window with 1-Wire enabled to manage computer requests.</p>
+                            }
+                            else
+                            {
+                            <p>Choose Refresh peer status to see incoming requests. They expire after five minutes or when trust ends.</p>
+                            @foreach (var review in _computerReviews)
+                            {
+                                <article class="onewire-security-subcard" @key="review.Id">
+                                    <strong>@review.Kind request · @review.PeerId · expires @review.Expires.LocalDateTime.ToString("T")</strong>
+                                    @if (review.Kind == ComputerReviewKind.Restart)
+                                    {
+                                        <p>Save your work. Restarting this copy of LocalGPT ends active browser sessions and interrupts running tasks and 1-Wire connections.</p>
+                                        @if (_confirmRestart == review.Id)
+                                        {
+                                            <label>Local MFA code
+                                                <DxTextBox @bind-Text="_restartMfa" Password="true" BindValueMode="BindValueMode.OnInput" MaxLength="6" />
+                                            </label>
+                                            <DxButton Text="Approve and restart this computer’s LocalGPT" Enabled="@(!_computerBusy && _restartMfa.Length == 6)"
+                                                      RenderStyle="ButtonRenderStyle.Danger" Click="() => DecideComputerReviewAsync(review, true)" />
+                                        }
+                                        else
+                                        {
+                                            <DxButton Text="Review restart" Click="() => BeginComputerReview(review)" Enabled="@(!_computerBusy)" />
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <p>Compare the latest published version with this copy. Check the package for this operating system and architecture. Installation is manual.</p>
+                                        <a href="https://github.com/Michi0403/LocalGPT/releases/latest" target="_blank" rel="noopener noreferrer">Check official LocalGPT downloads ↗</a>
+                                    }
+                                    <DxButton Text="Dismiss" Click="() => DecideComputerReviewAsync(review, false)" Enabled="@(!_computerBusy)" />
+                                </article>
+                            }
+                            <p>This computer runs LocalGPT @Computers.Local.Version · @Computers.Local.Platform · @Computers.Local.Architecture. Enter the other computer’s private HTTPS address and port, then select Check version beside its fingerprint.</p>
+                            <label>Computer address
+                                <DxTextBox Text="@_computerOrigin" TextChanged="@((string value) => EditComputerAddress(value))" BindValueMode="BindValueMode.OnInput" Enabled="@(!_computerBusy)" NullText="https://computer.local:5443" />
+                            </label>
+                            <p role="status">@_computerResult</p>
+                            }
+                        </div>
+                    }
                     @if (_trustedPeers.Count == 0)
                     {
                         <div class="onewire-empty-state">
@@ -294,6 +355,16 @@
                                     <small>@peer.TrustLevel · valid until @(peer.ValidUntilUtc?.LocalDateTime.ToString("g") ?? "manual revocation")</small>
                                 </div>
                                 <div class="onewire-security-actions">
+                                    @if (_computerOperator && OneWireOptions.Value.Enabled && peer.PeerId == OneWireComputerStatus.PeerPrefix + peer.Fingerprint)
+                                    {
+                                        <DxButton Text="Check version" Enabled="@(!_computerBusy && peer.ValidUntilUtc > DateTimeOffset.UtcNow && peer.MfaVerifiedUntilUtc > DateTimeOffset.UtcNow)"
+                                                  Click="() => CheckComputerAsync(peer)" />
+                                        @if (_checkedPeer == peer.PeerId)
+                                        {
+                                            <DxButton Text="Request update review" Enabled="@(!_computerBusy)" Click="() => CheckComputerAsync(peer, ComputerReviewKind.Update)" />
+                                            <DxButton Text="Request restart review" Enabled="@(!_computerBusy)" Click="() => CheckComputerAsync(peer, ComputerReviewKind.Restart)" />
+                                        }
+                                    }
                                     @if (peer.TrustLevel == OneWireTrustLevel.MfaVerified)
                                     {
                                         <DxButton Text="Renew trust" Click="() => BeginTrustRenewal(peer)" />
@@ -407,6 +478,16 @@
     /// Stores the internal pairing ticket JSON state used by <see cref="OneWireSecurity"/> while executing its surrounding workflow.
     /// </summary>
     private string _pairingTicketJson = string.Empty;
+    private string _computerTicketJson = string.Empty;
+    private string _computerOrigin = string.Empty;
+    private string _computerResult = string.Empty;
+    private bool _computerBusy;
+    private bool _computerOperator;
+    private string? _checkedPeer;
+    private Guid? _confirmRestart;
+    private string _restartMfa = string.Empty;
+    private ComputerReview[] _computerReviews = [];
+    private readonly Dictionary<string, OneWireComputerStatus> _computerHistory = new(StringComparer.Ordinal);
     /// <summary>
     /// Stores the internal remote ticket JSON state used by <see cref="OneWireSecurity"/> while executing its surrounding workflow.
     /// </summary>
@@ -460,8 +541,11 @@
         try
         {
         ActiveOneWireSection = key;
+        _confirmRestart = null;
+        _restartMfa = string.Empty;
         if (string.Equals(key, "pairing", StringComparison.OrdinalIgnoreCase))
         {
+            _computerTicketJson = string.Empty;
             // Public tickets expire and are intentionally not persisted with trusted peers.
             // Refresh a signed public ticket on each visit without exposing MFA enrollment secrets.
             if (_status.HasSecret)
@@ -521,6 +605,11 @@
         {
             if (new Uri(Navigation.Uri).Fragment == "#browser-requests")
                 ActiveOneWireSection = "browser-requests";
+            else if (new Uri(Navigation.Uri).Fragment == "#peers")
+                ActiveOneWireSection = "peers";
+            _computerOperator = ComputerContext.HttpContext?.Connection.RemoteIpAddress is { } address &&
+                System.Net.IPAddress.IsLoopback(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address) &&
+                new Uri(Navigation.BaseUri).IsLoopback;
             Navigation.LocationChanged += OnSecurityLocationChanged;
             BrowserSessions.RequestsChanged += RefreshBrowserBadgeAsync;
             pendingBrowsers = BrowserSessions.Requests().Length;
@@ -673,6 +762,7 @@
             {
                 _status = state.Status;
                 _trustedPeers = state.TrustedPeers;
+                _computerReviews = _computerOperator ? ComputerReviews.List(_trustedPeers) : [];
                 _localCapabilities = state.LocalCapabilities;
                 _advertisedPeers = state.AdvertisedPeers;
                 Logger.LogInformation("1-Wire Security page initialized with {TrustedPeerCount} trusted peer(s).", _trustedPeers.Count);
@@ -756,6 +846,11 @@
         {
             _status = state.Status;
             _trustedPeers = state.TrustedPeers;
+            _computerReviews = _computerOperator ? ComputerReviews.List(_trustedPeers) : [];
+            _confirmRestart = null;
+            _restartMfa = string.Empty;
+            _checkedPeer = null;
+            _computerResult = string.Empty;
             _localCapabilities = state.LocalCapabilities;
             _advertisedPeers = state.AdvertisedPeers;
             StateHasChanged();
@@ -966,6 +1061,127 @@
         }
     }
 
+    /// <summary>Issue a short-lived computer ticket separately from the ordinary integration QR code.</summary>
+    /// <returns>Completion after the public ticket is displayed.</returns>
+    private async Task CreateComputerTicketAsync()
+    {
+        try
+        {
+            _computerTicketJson = string.Empty;
+            if (!_computerOperator || !OneWireOptions.Value.Enabled) return;
+            var ticket = await ComputerIdentity.CreateComputerTicketAsync(lifetimeCts.Token).ConfigureAwait(true);
+            _computerTicketJson = JsonSerializer.Serialize(ticket, JsonOptions);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogError("Computer ticket generation failed ({Type}).", ex.GetType().Name);
+            Notifier.ShowError("OneWireSecurityToasts", "Check the local 1-Wire identity and retry.", "Computer ticket");
+        }
+    }
+
+    /// <summary>Invalidate action buttons when the operator changes the target address.</summary>
+    /// <param name="value">Private HTTPS origin entered by the operator.</param>
+    private void EditComputerAddress(string value)
+    {
+        try
+        {
+            _computerOrigin = value;
+            _checkedPeer = null;
+            _computerResult = string.Empty;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning("Cannot edit a computer address ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <summary>Start a new local review without carrying MFA between requests.</summary>
+    /// <param name="review">Pending request selected in this window.</param>
+    private void BeginComputerReview(ComputerReview review)
+    {
+        try
+        {
+            _restartMfa = string.Empty;
+            _confirmRestart = review.Id;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning("Cannot start a computer review ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <summary>Dismiss an incoming request or submit a separate local restart decision.</summary>
+    /// <param name="review">Exact pending request displayed on this page.</param>
+    /// <param name="restart">True only for a deliberate second click after entering MFA.</param>
+    /// <returns>Completion of the local decision, without sending the MFA code to the peer.</returns>
+    private async Task DecideComputerReviewAsync(ComputerReview review, bool restart)
+    {
+        if (!_computerOperator || _computerBusy || !_computerReviews.Contains(review)) return;
+        _computerBusy = true;
+        try
+        {
+            var code = _restartMfa;
+            var confirm = review.Id == _confirmRestart;
+            _restartMfa = string.Empty;
+            _confirmRestart = null;
+            if (restart)
+            {
+                _computerResult = confirm && await ComputerReviews.ApproveRestartAsync(review, code, lifetimeCts.Token).ConfigureAwait(true)
+                    ? "Restart approved. Reconnect after LocalGPT opens."
+                    : "Restart declined. Check the local MFA code and refresh peer status.";
+            }
+            else _computerResult = ComputerReviews.Dismiss(review) ? "Request dismissed." : "This request is no longer available.";
+            _computerReviews = ComputerReviews.List(_trustedPeers);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning("Computer review unavailable ({Type}).", ex.GetType().Name);
+            _computerResult = "Could not apply the request. Check whether this installation supports restarting from its launcher.";
+        }
+        finally { _computerBusy = false; }
+    }
+
+    /// <summary>Compare two authenticated reports for the same computer during this page visit.</summary>
+    /// <param name="peer">A saved computer selected by the operator.</param>
+    /// <param name="review">Optional separate request for a decision on the other computer.</param>
+    /// <returns>Completion after displaying a new result or clearing stale evidence on failure.</returns>
+    private async Task CheckComputerAsync(OneWireTrustedPeerDescriptor peer, ComputerReviewKind? review = null)
+    {
+        if (_computerBusy || !_computerOperator || (review.HasValue && _checkedPeer != peer.PeerId)) return;
+        _computerBusy = true;
+        _computerResult = "Checking the selected computer…";
+        try
+        {
+            _checkedPeer = null;
+            var address = _computerOrigin;
+            var current = await Computers.CheckAsync(peer.PeerId, address, lifetimeCts.Token, review,
+                review.HasValue ? _computerHistory[peer.PeerId].Instance : null).ConfigureAwait(true);
+            if (address != _computerOrigin || !_trustedPeers.Any(p => p.PeerId == peer.PeerId && p.TrustedUtc == peer.TrustedUtc)) return;
+            if (!review.HasValue) _checkedPeer = peer.PeerId;
+            var change = !_computerHistory.TryGetValue(peer.PeerId, out var previous) ? "First check on this page."
+                : current.Instance == previous.Instance ? "Same running instance."
+                : $"New instance since the last check (previous version {previous.Version}).";
+            _computerHistory[peer.PeerId] = current;
+            var comparison = current.Version == Computers.Local.Version ? "Versions match." : "Versions differ.";
+            _computerResult = $"Peer {peer.Fingerprint[..12]} · LocalGPT {current.Version} · {current.Platform} {current.Architecture} · {current.ProcessArchitecture} process. {comparison} {change}";
+            if (review.HasValue)
+                _computerResult += $" {review} review requested. On the other computer open Trusted peers and choose Refresh peer status.";
+        }
+        catch (OperationCanceledException) when (!lifetimeCts.IsCancellationRequested)
+        {
+            Logger.LogWarning("A computer status check timed out.");
+            _computerResult = "No response in time. Check that the other computer is running and reachable.";
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning("Computer status unavailable ({Type}).", ex.GetType().Name);
+            _computerResult = "No verified result. Check the private HTTPS address, certificate and unexpired computer tickets on both devices.";
+        }
+        finally { _computerBusy = false; }
+    }
+
     /// <summary>Opens the renewal form for a saved peer.</summary>
     /// <param name="peer">The reviewed binding and its pinned keys.</param>
     private void BeginTrustRenewal(OneWireTrustedPeerDescriptor peer)
@@ -1122,6 +1338,9 @@
         {
         _otpUri = string.Empty;
         _pairingTicketJson = string.Empty;
+        _computerTicketJson = string.Empty;
+        _computerHistory.Clear();
+        _computerResult = string.Empty;
         _allowReset = false;
         _renderQr = false;
     

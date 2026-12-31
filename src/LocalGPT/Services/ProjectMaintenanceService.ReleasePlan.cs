@@ -31,6 +31,8 @@ public sealed partial class ProjectMaintenanceService
                 tasks.Add(new("git", "Match the branch and commit on every host. Review all changes.", "git status --short --branch\ngit rev-parse HEAD"));
             if (sync)
                 tasks.Add(new("sync", "Confirm the remote and upstream. Review divergence before proposing a pull or push.", "git remote\ngit rev-parse --abbrev-ref --symbolic-full-name '@{upstream}'\ngit rev-list --left-right --count 'HEAD...@{upstream}'"));
+            if (!project.IsArchived)
+                tasks.Add(new("hosts", "Check the running version and architecture on each opted-in computer. Compare the instance after a restart. Use a configured GitHub runner only when local builders are unavailable and the project permits it.", "onewire.computer.status"));
             tasks.Add(new("build", "Use a compatible, opted-in builder. Refresh project and regex knowledge. Verify the revision before packaging.", "project.files.scan → localgpt.regex.list → project.revision.build.verify"));
             tasks.Add(new("verify", "Compare one package at a time with the version, architecture and SHA256SUMS.txt.", "Get-FileHash -Algorithm SHA256 -LiteralPath 'PACKAGE'"));
             if (github)

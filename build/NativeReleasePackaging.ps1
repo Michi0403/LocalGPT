@@ -1427,7 +1427,7 @@ export LoggingCore__FileCore__FilePath="$APP_LOG_FILE"
 # Polling keeps configuration reload working without a synchronous flush of mounted volumes at startup.
 export DOTNET_USE_POLLING_FILE_WATCHER="${DOTNET_USE_POLLING_FILE_WATCHER:-1}"
 printf '%s\n' "$(date '+%Y-%m-%d %H:%M:%S') Starting $PRODUCT from $BIN with workingDirectory=$(pwd -P), applicationLog=$APP_LOG_FILE, and an automatically selected loopback port (macOS port 5000 is commonly occupied by AirPlay Receiver)." >>"$LOG_FILE"
-"$BIN" --port 0 >>"$LOG_FILE" 2>&1 &
+LOCALGPT_RESTART_SUPERVISOR=1 "$BIN" --port 0 >>"$LOG_FILE" 2>&1 &
 pid=$!
 trap 'stop_owned_host; exit 0' HUP INT TERM
 
@@ -1442,6 +1442,10 @@ while [ $i -lt 600 ]; do
       wait "$pid"
       code=$?
       printf '%s\n' "$(date '+%Y-%m-%d %H:%M:%S') $PRODUCT web host exited with code $code (pid $pid)." >>"$LOG_FILE"
+      if [ "$code" -eq 86 ]; then
+        trap - HUP INT TERM
+        exec "$HERE/$(basename -- "$0")" "$@"
+      fi
       exit "$code"
     fi
   fi
@@ -1884,7 +1888,16 @@ for target in "$DATA_HOME/$PRODUCT" "$STATE_HOME/$PRODUCT" "$CACHE_HOME/$PRODUCT
   rm -f "$probe" 2>/dev/null || true
 done
 export XDG_DATA_HOME="$DATA_HOME" XDG_STATE_HOME="$STATE_HOME" XDG_CACHE_HOME="$CACHE_HOME"
-exec "$HERE/__EXECUTABLE__" "$@"
+export LOCALGPT_RESTART_SUPERVISOR=1
+while :; do
+  (exec "$HERE/__EXECUTABLE__" "$@") <&0 &
+  child=$!
+  trap 'kill -TERM "$child" 2>/dev/null || true; wait "$child" 2>/dev/null || true; exit 0' HUP INT TERM
+  result=0
+  wait "$child" || result=$?
+  trap - HUP INT TERM
+  [ "$result" -eq 86 ] || exit "$result"
+done
 '@
         Write-Utf8NoBom $appRun ($appRunTemplate.Replace('__EXECUTABLE__', $ExecutableName).Replace('__PRODUCT__', $ProductName))
         Set-UnixExecutable $appRun

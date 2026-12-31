@@ -93,6 +93,7 @@
                     @if (plan.PlanRemoteGitSync) { <span>@T("ProjectRelease.Sync", "Plan remote Git sync")</span> }
                     @if (plan.PlanGitHubReleases) { <span>@T("ProjectRelease.Publish", "Plan GitHub releases")</span> }
                     @if (!plan.PlanRemoteGitSync && !plan.PlanGitHubReleases) { <span>@T("ProjectRelease.Local", "Local only")</span> }
+                    <a href="/onewire-security#peers">@T("ProjectRelease.Computers", "Check computer versions")</a>
                     <a href="@($"/projects?project={plan.ProjectId:D}")">@T("ProjectRelease.Editor", "Change in Projects")</a>
                 </div>
                 @if (!plan.HasReviewedBuild)

@@ -35,6 +35,7 @@ foreach ($sync in $false,$true) {
             $project.IsArchived = $archived
             $plan = $service.GetReleasePlan($details,$revision.Id)
             $keys = @($plan.Steps | ForEach-Object Key)
+            if (($keys -contains 'hosts') -ne (!$archived)) { throw 'Computer checks must respect the project archive state.' }
             if ($plan.HasReviewedBuild -or ($keys -contains 'sync') -ne ($sync -and !$archived) -or
                 ($keys -contains 'github') -ne ($publish -and !$archived) -or
                 ($keys -contains 'handoff') -ne ($publish -and !$archived) -or

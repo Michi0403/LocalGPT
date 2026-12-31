@@ -13,4 +13,13 @@ if [ "${FLATPAK_ID:-}" != "io.github.Michi0403.LocalGPT" ] ||
 fi
 export XDG_DATA_HOME="$data"
 cd /app/lib/localgpt
-exec ./LocalGPT "$@"
+export LOCALGPT_RESTART_SUPERVISOR=1
+while :; do
+  (exec ./LocalGPT "$@") <&0 &
+  child=$!
+  trap 'kill -TERM "$child" 2>/dev/null || true; wait "$child" 2>/dev/null || true; exit 0' HUP INT TERM
+  result=0
+  wait "$child" || result=$?
+  trap - HUP INT TERM
+  [ "$result" -eq 86 ] || exit "$result"
+done
