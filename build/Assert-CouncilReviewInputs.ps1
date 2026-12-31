@@ -6,6 +6,13 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $assemblyPath = Join-Path $root "src/LocalGPT/bin/$Configuration/net10.0/LocalGPT.dll"
+$runtimeRoots = @(& dotnet --list-runtimes | Where-Object { $_ -match '^Microsoft[.]AspNetCore[.]App 10[.]0[.]\d+ ' } |
+    ForEach-Object { ($_ -split '\[', 2)[1].TrimEnd(']') } | Sort-Object -Unique)
+if ($runtimeRoots.Count -ne 1) { throw "Expected one ASP.NET Core 10 runtime folder. Found $($runtimeRoots.Count)." }
+$framework = @(Get-ChildItem -LiteralPath $runtimeRoots[0] -Directory | Where-Object Name -Match '^10[.]0[.]\d+$' |
+    Sort-Object { [version]$_.Name } -Descending)
+if (!$framework.Count) { throw 'ASP.NET Core 10 is required for the compiled Council checks.' }
+$null = [Reflection.Assembly]::LoadFrom((Join-Path $framework[0].FullName 'Microsoft.Extensions.Logging.Abstractions.dll'))
 $assembly = [Reflection.Assembly]::LoadFrom((Resolve-Path -LiteralPath $assemblyPath).Path)
 $internal = [Reflection.BindingFlags]'NonPublic,Instance'
 
@@ -74,7 +81,8 @@ foreach ($readOnly in @($null, $false, $true)) {
 if ($matchesRun.Invoke($entry, @($entry.ChatRunId))) { throw 'Chat identity must never replace run identity.' }
 $entry.OperationId = [Guid]::Empty
 if ($matchesRun.Invoke($entry, @($run))) { throw 'Missing invocation identity accepted.' }
-$review = [LocalGPT.Services.CouncilReadReviewService]::new()
+$reviewLogger = [Microsoft.Extensions.Logging.Abstractions.NullLogger[LocalGPT.Services.CouncilReadReviewService]]::Instance
+$review = [LocalGPT.Services.CouncilReadReviewService]::new($reviewLogger)
 $begin = $review.GetType().GetMethod('Begin', $internal)
 $observe = $review.GetType().GetMethod('ObserveSetup', $internal)
 $lookup = $review.GetType().GetMethod('ForReviewer', $internal)

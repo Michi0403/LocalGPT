@@ -201,6 +201,19 @@ foreach ($handler in $review,$function) {
         if ($blocked.Succeeded -or $blocked.Error -notmatch 'Approve') { throw "Unexpected $mode build dispatch." }
     }
 }
+$reviewInput = [LocalGPT.BusinessObjects.ComputerBuildReviewParameters]
+$reviewPayload = '{"action":"verify","projectId":"' + [guid]::NewGuid() + '","revisionId":"' + [guid]::NewGuid() +
+    '","requestId":"' + $job + '","peerId":"' + $sender.PeerId + '","build":{"project":"LocalGPT Core","branch":"main","commit":"' + $revision + '","includeTests":false}}'
+$selection = [System.Text.Json.JsonSerializer]::Deserialize([string]$reviewPayload,[type]$reviewInput,$json.Options)
+if ($selection.Build.Project -cne 'LocalGPT Core' -or $selection.RequestId -ne $job -or $selection.Build.IncludeTests) {
+    throw 'Council review changed the project, request ID or test selection.'
+}
+foreach ($invalid in $reviewPayload.Replace('"action":','"arguments":"extra","action":'), $reviewPayload.Replace('"branch":','"testArguments":"extra","branch":')) {
+    $rejected = $false
+    try { $null = [System.Text.Json.JsonSerializer]::Deserialize([string]$invalid,[type]$reviewInput,$json.Options) }
+    catch { if ($_.Exception.GetBaseException() -isnot [System.Text.Json.JsonException]) { throw }; $rejected=$true }
+    if (!$rejected) { throw 'Council review accepted command arguments.' }
+}
 $matchReceipt = Get-CheckMethod $functionType 'MatchesReceipt'
 $lookup = [LocalGPT.BusinessObjects.ComputerBuildParameters]::new()
 $lookup.ExpectedRequestId = $job
@@ -217,7 +230,7 @@ $writer = [Activator]::CreateInstance($writerType,[object[]]@((New-CheckLogger $
 $replace = Get-CheckMethod $writerType 'ReplaceSettingsAsync'
 $qa = Join-Path $PSScriptRoot '../artifacts/qa'
 $null = [IO.Directory]::CreateDirectory($qa)
-$probe = Join-Path $qa ('settings-permissions-' + [guid]::NewGuid().ToString('N') + '.txt')
+$probe = [IO.Path]::Combine($qa, 'settings-permissions-' + [guid]::NewGuid().ToString('N') + '.txt')
 if (Test-Path -LiteralPath $probe) { throw 'QA file already exists.' }
 try {
     foreach ($message in 'created','replaced') {
