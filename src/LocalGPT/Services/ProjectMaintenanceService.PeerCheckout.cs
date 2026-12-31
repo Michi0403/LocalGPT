@@ -55,7 +55,7 @@ public sealed partial class ProjectMaintenanceService
     }
 
     /// <inheritdoc />
-    public async Task<(string Head, string Target)> InspectMeetingRevisionAsync(Guid projectId, Guid revisionId, string git,
+    public async Task<(string Head, string Target, string Scan)> InspectMeetingRevisionAsync(Guid projectId, Guid revisionId, string git,
         bool checkOrigin, CancellationToken token)
     {
         try
@@ -72,12 +72,27 @@ public sealed partial class ProjectMaintenanceService
             var head = await MeetingGitAsync(root, git, "rev-parse --verify HEAD", token).ConfigureAwait(false);
             var expected = new ComputerBuildBrief(project.Name, revision.BranchName, head, false);
             await CheckPeerCheckoutAsync(root, git, expected, token).ConfigureAwait(false);
-            if (!checkOrigin) return (head, head);
+            var tracked = await db.LocalGptProjectTrackedFiles.AsNoTracking()
+                .Where(f => f.ProjectId == projectId && f.RevisionId == revisionId && f.Exists && f.IsUserApproved && !f.IsGenerated)
+                .Select(f => new { f.AbsolutePath, f.SizeBytes, f.LastWriteTimeUtc }).ToListAsync(token).ConfigureAwait(false);
+            var scan = tracked.Count == 0 ? "Missing" : "MetadataMatched";
+            foreach (var file in tracked)
+            {
+                token.ThrowIfCancellationRequested();
+                var info = new FileInfo(file.AbsolutePath);
+                if (!IsPathInside(root, info.FullName) || !info.Exists || info.Length != file.SizeBytes ||
+                    info.LastWriteTimeUtc != file.LastWriteTimeUtc)
+                {
+                    scan = "Changed";
+                    break;
+                }
+            }
+            if (!checkOrigin) return (head, head, scan);
             var target = await MeetingGitAsync(root, git, $"ls-remote --exit-code --refs origin refs/heads/{expected.Branch}", token).ConfigureAwait(false);
             var parts = target.Split('\t');
             if (parts.Length != 2 || parts[1] != "refs/heads/" + expected.Branch || !(expected with { Commit = parts[0] }).Valid)
                 throw new InvalidOperationException("The configured origin did not report one exact branch tip.");
-            return (head, parts[0]);
+            return (head, parts[0], scan);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

@@ -31,7 +31,7 @@ public sealed class OneWireComputerBuildReviewFunction(ComputerBuildService buil
               "commit":{"type":"string","pattern":"^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$"},"includeTests":{"type":"boolean"},
               "work":{"type":["object","null"],"additionalProperties":false,"required":["meetingId","target","mode","fromCommit","fastForward"],
                 "properties":{"meetingId":{"type":"string","format":"uuid"},"target":{"type":"string"},"mode":{"enum":["test","release"]},
-                  "fromCommit":{"type":"string"},"fastForward":{"type":"boolean"},"handbookSha256":{"type":["string","null"]}}}}}}}
+                  "fromCommit":{"type":"string"},"fastForward":{"type":"boolean"},"refreshScan":{"type":"boolean"},"handbookSha256":{"type":["string","null"]}}}}}}}
         """);
 
     /// <inheritdoc />

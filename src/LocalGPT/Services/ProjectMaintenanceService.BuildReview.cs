@@ -97,6 +97,10 @@ namespace LocalGPT.Services
                 if (work.FastForward)
                 {
                     await AdvanceCheckoutAsync(root, assignment.Git, assignment.Brief with { Commit = work.FromCommit, Work = null }, assignment.Brief.Commit, cancellationToken).ConfigureAwait(false);
+                }
+                if (work.FastForward || work.RefreshScan)
+                {
+                    await CheckPeerCheckoutAsync(root, assignment.Git, assignment.Brief, cancellationToken).ConfigureAwait(false);
                     var scan = await ScanProjectFilesAsync(projectId, new ScanProjectFilesRequest
                     {
                         RevisionId = revision.Id, UserConfirmed = request.UserConfirmed

@@ -64,7 +64,7 @@ public sealed class MaintenanceParticipantService(IOneWireCouncilHostEnrollmentS
             var template = survey.Mode == "release" ? policy?.Release : workspace?.BuildArguments;
             var targets = policy?.Targets.Where(t => t == policy.Native || template?.Contains("{runtime}", StringComparison.Ordinal) == true).ToArray();
             return (new MaintenanceEvidence(checkout.Head, summary.PlanRemoteGitSync, targets ?? [], capacity,
-                policy?.Release != null, policy?.Documentation != null) { CanReadHandbook = policy?.Share != null && template?.Contains("{handbook}", StringComparison.Ordinal) == true }, checkout.Target);
+                policy?.Release != null, policy?.Documentation != null) { Scan = checkout.Scan, CanReadHandbook = policy?.Share != null && template?.Contains("{handbook}", StringComparison.Ordinal) == true }, checkout.Target);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

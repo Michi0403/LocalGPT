@@ -59,6 +59,7 @@ public sealed record ComputerBuildBrief(string Project, string Branch, string Co
     [property: System.Text.Json.Serialization.JsonRequired] bool IncludeTests)
 {
     /// <summary>Optional role and approved runtime assignment for a shared meeting.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public MaintenanceWork? Work { get; init; }
 
     /// <summary>Only bounded display names and exact Git coordinates can cross the computer link.</summary>

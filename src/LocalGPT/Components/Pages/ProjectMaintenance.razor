@@ -335,6 +335,10 @@
                             {
                                 <p>Approval also fetches origin, fast-forwards from <code>@job.FromCommit</code> to the requested commit and refreshes the project scan.</p>
                             }
+                            else if (job.RefreshScan)
+                            {
+                                <p>Approval refreshes the project file scan for this revision before the build.</p>
+                            }
                             @if (job.Target == "documentation")
                             {
                                 <p>Write one new PDF in the configured shared folder and return its checksum.</p>
@@ -358,7 +362,7 @@
                             {
                                 <p>This request requires local test arguments.</p>
                             }
-                            <DxButton Text="@(brief.Work?.FastForward == true ? "Approve update, scan and build" : "Approve build and share result")"
+                            <DxButton Text="@(brief.Work?.FastForward == true ? "Approve update, scan and build" : brief.Work?.RefreshScan == true ? "Approve scan and build" : "Approve build and share result")"
                                       Enabled="@(CanVerifyBuild && (!brief.IncludeTests || !string.IsNullOrWhiteSpace(buildEdit.TestArguments)))"
                                       Click="() => RunPeerBuildAsync(review)" />
                         }

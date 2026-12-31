@@ -16,7 +16,7 @@ public sealed class OneWireMaintenanceMeetingFunction(MaintenanceMeetingService 
     public DxaichatFunctionInfo Descriptor { get; } = new(
         "onewire.maintenance.meeting", "POST", "/api/dxai/functions/onewire.maintenance.meeting/invoke",
         "Coordinate the selected Git project across enrolled computers. Plan, dispatch one job per idle host, then collect matching receipts.",
-        "Plan with action plan, projectId, revisionId, mode test or release, optional targets, documentation and checkOrigin. Use only action and meetingId for dispatch or collect. Show the plan before dispatch. Collect after local reviews, then dispatch remaining ready tasks.",
+        "Plan with action plan, projectId, revisionId, mode test or release, optional targets, documentation and checkOrigin. Use only action and meetingId for dispatch or collect. Show the plan, scan refreshes and Git updates before dispatch. Collect after local reviews, then dispatch remaining ready tasks.",
         "Approval can contact peers. Dispatch can fast-forward and rescan the approved project and run local build or release recipes. Each receiving computer reviews its own job. No publishing or restart.",
         IsReadOnly: false, AvailableToAi: true, RequiresHumanConfirmation: true, SupportsDirectInvocation: true,
         SupportsAutomaticInvocation: false, SupportsDeferredApprovalRequest: true, ApprovalRequiredBeforeCompletion: true, Source: "DIHandler",

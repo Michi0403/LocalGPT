@@ -124,6 +124,18 @@ Write-Host 'Review expiry, duplicate, stale grant, dismissal, disabled runtime a
 Write-Host "Computer status checks passed for $($status.Version) on $($status.Platform) $($status.Architecture), origin policy, DX identity and unprotected request rejection."
 $revision = 'b' * 40
 $brief = [LocalGPT.BusinessObjects.ComputerBuildBrief]::new('LocalGPT','main',$revision,$true)
+$plain = [Text.Json.JsonSerializer]::Serialize($brief,$brief.GetType(),[Text.Json.JsonSerializerOptions]::Default)
+if ($plain -match '"Work"') { throw 'An ordinary build would break receivers predating meeting support.' }
+$enrolledJob = [LocalGPT.BusinessObjects.ComputerBuildBrief]::new('Example','feature/local',$revision,$false)
+$enrolledJob.Work = [LocalGPT.BusinessObjects.MaintenanceWork]::new([guid]::NewGuid(),'browser-wasm','test',$revision,$false)
+$enrolledJob.Work.RefreshScan = $true
+$enrolledJob.Work.HandbookSha256 = 'a' * 64
+$encodedJob = [Text.Json.JsonSerializer]::Serialize($enrolledJob,$brief.GetType(),[Text.Json.JsonSerializerOptions]::Default)
+$decodedJob = [Text.Json.JsonSerializer]::Deserialize([string]$encodedJob,$brief.GetType(),[Text.Json.JsonSerializerOptions]::Default)
+$briefCheck = Get-CheckMethod $brief.GetType() 'get_Valid'
+if (!$briefCheck.Invoke($decodedJob,$null) -or !$enrolledJob.Equals($decodedJob)) { throw 'Work changed on the wire.' }
+$decodedJob.Work.FastForward = $true
+if ($briefCheck.Invoke($decodedJob,$null)) { throw 'An inconsistent update instruction passed validation.' }
 $buildKind = [Enum]::Parse($kind, 'Build')
 $sender.MfaVerifiedUntilUtc = [DateTimeOffset]::UtcNow.AddMinutes(15)
 $resultFor = Get-CheckMethod $inboxType 'ResultFor'

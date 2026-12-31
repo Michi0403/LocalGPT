@@ -205,9 +205,13 @@ public sealed class MaintenanceMeetingService(ILocalGptProjectService projects, 
                 token.ThrowIfCancellationRequested();
                 var member = job.Member!;
                 var index = Array.IndexOf(jobs, job);
-                var from = jobs.Any(t => t.Member == member && t.State == "Passed") ? session.Commit : member.Evidence.Commit!;
+                var first = !jobs.Any(t => t.Member == member && t.State == "Passed");
+                var from = first ? member.Evidence.Commit! : session.Commit;
                 var work = new MaintenanceWork(session.Id, job.Target, session.Mode, from, from != session.Commit)
-                    { HandbookSha256 = document?.HandbookSha256 };
+                {
+                    HandbookSha256 = document?.HandbookSha256,
+                    RefreshScan = first && member.Evidence.Scan is "Missing" or "Changed"
+                };
                 var brief = new ComputerBuildBrief(session.Survey.Project, session.Survey.Branch, session.Commit, false) { Work = work };
                 if (!brief.Valid || work.FastForward && (!session.Sync || !member.Evidence.CanSync)) throw new InvalidDataException();
                 var id = Guid.NewGuid();

@@ -24,8 +24,10 @@ public sealed record MaintenanceEvidence(string? Commit, bool CanSync, string[] 
 {
     /// <summary>Whether this computer has an operator-configured shared handbook directory.</summary>
     public bool CanReadHandbook { get; init; }
+    /// <summary>Quick local scan comparison. Full approved hashes are still checked before compilation.</summary>
+    public string Scan { get; init; } = "Unknown";
     internal bool Valid => (Commit == null || Commit.Length is 40 or 64 && Commit.All(char.IsAsciiHexDigit)) &&
-        Capacity is >= 1 and <= 256 && Targets is { Length: <= 32 } && Targets.All(t => new MeetingTarget(t).Valid);
+        Scan is "Unknown" or "Missing" or "Changed" or "MetadataMatched" && Capacity is >= 1 and <= 256 && Targets is { Length: <= 32 } && Targets.All(t => new MeetingTarget(t).Valid);
 }
 
 /// <summary>Frozen work item for an independently reviewed build on a participant.</summary>
@@ -39,6 +41,8 @@ public sealed record MaintenanceWork(Guid MeetingId, string Target, string Mode,
 {
     /// <summary>Digest from the document builder's signed receipt. A path is never provided by the sender.</summary>
     public string? HandbookSha256 { get; init; }
+    /// <summary>Refresh missing or outdated project file metadata after local approval.</summary>
+    public bool RefreshScan { get; init; }
     internal bool Valid => MeetingId != Guid.Empty && (Target == "documentation" || new MeetingTarget(Target).Valid) &&
         (HandbookSha256 == null || Target != "documentation" && HandbookSha256.Length == 64 && HandbookSha256.All(char.IsAsciiHexDigit)) &&
         Mode is "test" or "release" && FromCommit is { Length: 40 or 64 } && FromCommit.All(char.IsAsciiHexDigit);

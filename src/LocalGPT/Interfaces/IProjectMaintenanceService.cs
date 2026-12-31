@@ -21,8 +21,8 @@ public interface IProjectMaintenanceService
     /// <param name="git">Native Git executable resolved by the local toolchain.</param>
     /// <param name="checkOrigin">Read the configured origin tip only for projects allowing remote Git.</param>
     /// <param name="token">Cancels inspection.</param>
-    /// <returns>Current checkout and the proposed exact target commit.</returns>
-    Task<(string Head, string Target)> InspectMeetingRevisionAsync(Guid projectId, Guid revisionId, string git, bool checkOrigin, CancellationToken token);
+    /// <returns>Current checkout, proposed exact target commit and local scan metadata comparison.</returns>
+    Task<(string Head, string Target, string Scan)> InspectMeetingRevisionAsync(Guid projectId, Guid revisionId, string git, bool checkOrigin, CancellationToken token);
 
     /// <summary>Builds a review checklist from saved data without reading a repository or contacting a remote.</summary>
     /// <param name="details">Snapshot of the selected project and its verification history.</param>
