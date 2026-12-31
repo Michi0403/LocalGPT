@@ -9,7 +9,9 @@ namespace LocalGPT.Services
     /// </summary>
     /// <param name="logger">Logger used to record diagnostics produced while the operation runs.</param>
     /// <param name="jsonText">Json text service dependency used by the configuration workflow to provide the corresponding application capability.</param>
-    public sealed class ConfigurationWriter(ILogger<ConfigurationWriter> logger, IJsonTextService jsonText) : IConfigurationWriter
+    /// <param name="platform">Creates new settings files with owner-only access on Unix.</param>
+    public sealed class ConfigurationWriter(ILogger<ConfigurationWriter> logger, IJsonTextService jsonText,
+        IPlatformRuntimeService platform) : IConfigurationWriter
     {
         /// <summary>
         /// Performs save for <see cref="ConfigurationWriter"/>, keeping the operation consistent with the state and invariants of the surrounding configuration workflow.
@@ -45,15 +47,49 @@ namespace LocalGPT.Services
                 SetSection(settings, nameof(root.AICore), root.AICore, serializerOptions);
                 SetSection(settings, nameof(root.LocalGPT), root.LocalGPT, serializerOptions);
 
-                var tempFile = file + ".tmp";
-                await File.WriteAllTextAsync(tempFile, jsonText.SerializeNode(settings, serializerOptions), ct).ConfigureAwait(false);
-                File.Move(tempFile, file, overwrite: true);
-                logger.LogInformation("Saved durable LocalGPT user configuration to {ConfigurationFile}.", file);
+                await ReplaceSettingsAsync(file, jsonText.SerializeNode(settings, serializerOptions), ct).ConfigureAwait(false);
+                logger.LogInformation("Saved durable LocalGPT user configuration.");
             }
-            catch (Exception exception)
+            catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                logger.LogError(exception, "Could not save LocalGPT user configuration.");
+                logger.LogError("Could not save LocalGPT user configuration ({Type}).", exception.GetType().Name);
                 throw;
+            }
+        }
+
+        /// <summary>Write a private sibling before replacing the settings file. A rename retains the new file's mode.</summary>
+        /// <param name="file">Full destination path in an existing directory.</param>
+        /// <param name="contents">Serialized settings, which may contain secrets.</param>
+        /// <param name="ct">Cancellation before publication leaves the previous settings in place.</param>
+        /// <returns>Completion after closing and publishing the replacement.</returns>
+        internal async Task ReplaceSettingsAsync(string file, string contents, CancellationToken ct)
+        {
+            string? owned = null;
+            try
+            {
+                var sibling = $"{file}.{Guid.NewGuid():N}.tmp";
+                var stream = platform.CreatePrivateFile(sibling, executable: false);
+                owned = sibling;
+                await using (stream.ConfigureAwait(false))
+                {
+                    await stream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(contents), ct).ConfigureAwait(false);
+                }
+                ct.ThrowIfCancellationRequested();
+                File.Move(sibling, file, overwrite: true);
+                owned = null;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError("Private settings replacement failed ({Type}).", ex.GetType().Name);
+                throw;
+            }
+            finally
+            {
+                if (owned != null)
+                {
+                    try { File.Delete(owned); }
+                    catch (Exception ex) { logger.LogWarning("Cannot remove partial settings ({Type}).", ex.GetType().Name); }
+                }
             }
         }
 

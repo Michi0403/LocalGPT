@@ -10,6 +10,10 @@
 - Pair two LocalGPT computers using separate computer tickets. Compare running versions and process instances under Trusted peers. Request an update review or ask the other operator to restart LocalGPT with fresh local MFA. Installing packages remains manual. The Council can read its own host with `onewire.computer.status`.
 - Send a build request to a paired computer from Trusted peers or a Council. Review the compiler and test arguments locally. Compare the full Git branch and commit, then check the result using its request ID. Open Toolchains for Git setup alongside GitHub CLI.
 
+- Initialize the workspace and compiler editors before loading incoming requests on the interactive Project maintenance page.
+- Let the maintenance Council request a peer build, review an incoming build with saved local settings and check an exact receipt. The builder still approves execution.
+- Keep user settings private on Linux and macOS when saving HTTPS and other configuration.
+
 **From the release lab**
 
 > We tried to end the world. We put Codex at the controls of LocalGPT, with ChatGPT inside, a whole Council, the internet and Hugging Face within reach. Surprisingly, nobody ended up in the Matrix. Or the transition was so gentle I didn’t notice.

@@ -35,6 +35,11 @@ namespace LocalGPT.Services
                 ?? throw new KeyNotFoundException($"Project {projectId} was not found.");
             var revision = await db.LocalGptProjectRevisions.SingleOrDefaultAsync(item => item.Id == request.RevisionId && item.ProjectId == projectId, cancellationToken).ConfigureAwait(false)
                 ?? throw new KeyNotFoundException("The project revision was not found.");
+            if (request.PeerCheckout is { } peer &&
+                (!peer.Brief.Valid || project.IsArchived || peer.Brief.Project != project.Name ||
+                 peer.Brief.Branch != revision.BranchName ||
+                 peer.Brief.IncludeTests && string.IsNullOrWhiteSpace(request.TestArguments)))
+                throw new InvalidOperationException("The selected revision or local test configuration does not match the computer request.");
             var workspaceCandidates = await db.ProjectWorkspaceRoots.Where(item => item.IsEnabled && (item.ProjectId == null || item.ProjectId == projectId)).OrderBy(item => item.Priority).ToListAsync(cancellationToken).ConfigureAwait(false);
             var workspace = workspaceCandidates.FirstOrDefault(item => item.ScopeKind == "Project" && item.ProjectId == projectId)
                 ?? workspaceCandidates.FirstOrDefault(item => item.ScopeKind == "ProjectType" && RegexMatches(item.ProjectTypePattern, project.ProjectType))
@@ -50,6 +55,11 @@ namespace LocalGPT.Services
                     throw new InvalidOperationException("The selected workspace has not proven the read and write access required for compiler execution. Run the rights assessment with the bounded write probe first.");
             }
 
+            // Council receipt handling uses only the builder's saved project workspace. Never guess a compiler or command.
+            if (request.PeerCheckout is not null && request.CompilerInstallationId == Guid.Empty &&
+                (workspace?.ProjectId != projectId || workspace.ScopeKind != "Project" ||
+                 string.IsNullOrWhiteSpace(workspace.BuildArguments) || !string.IsNullOrEmpty(request.Arguments)))
+                throw new InvalidOperationException("Configure the local project workspace and build arguments before Council review.");
             var compilerId = request.CompilerInstallationId != Guid.Empty ? request.CompilerInstallationId : workspace?.PreferredCompilerInstallationId ?? Guid.Empty;
             var compiler = await db.ProjectCompilerInstallations.SingleOrDefaultAsync(item => item.Id == compilerId && item.IsEnabled, cancellationToken).ConfigureAwait(false)
                 ?? throw new KeyNotFoundException("The selected or workspace-assigned compiler installation was not found or is disabled.");
@@ -107,13 +117,8 @@ namespace LocalGPT.Services
             db.ProjectBuildVerifications.Add(verification);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-            if (request.PeerCheckout is { } peer)
-            {
-                if (!peer.Brief.Valid || peer.Brief.Project != project.Name || peer.Brief.Branch != revision.BranchName ||
-                    peer.Brief.IncludeTests && string.IsNullOrWhiteSpace(request.TestArguments))
-                    throw new InvalidOperationException("The selected revision or local test configuration does not match the computer request.");
-                await CheckPeerCheckoutAsync(root, peer.Git, peer.Brief, cancellationToken).ConfigureAwait(false);
-            }
+            if (request.PeerCheckout is { } checkout)
+                await CheckPeerCheckoutAsync(root, checkout.Git, checkout.Brief, cancellationToken).ConfigureAwait(false);
             var build = await RunProcessAsync(compiler.ExecutablePath, arguments, root, executionEnvironmentJson, timeout, cancellationToken).ConfigureAwait(false);
             var testsExecuted = build.ExitCode == 0 && !string.IsNullOrWhiteSpace(request.TestArguments);
             var testsExitCode = 0;

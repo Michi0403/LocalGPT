@@ -127,7 +127,15 @@ The Council function `onewire.computer.status` reports the local instance only. 
 4. On the receiving computer, select the project and revision. Review the request and local compiler settings and choose **Approve build and share result**. LocalGPT verifies the checkout before the build, before tests and after verification. A source change or missing required test prevents a passing result. Keep the approval window open during the run.
 5. On the requesting computer, use **Check version** again and compare the request ID. The latest result is available during the same trust grant and application session. Closing the receiving application clears it. A missing result means the outcome is unknown.
 
-A Council can request the same review through `onewire.computer.build` with the computer ID, private HTTPS origin and a `build` object containing `project`, `branch`, `commit` and `includeTests`. Omit `build` to check the latest receipt. Each call needs local approval. The receiving window subscribes to changes through its interactive connection while open. Git pulls, branch switches, publishing and package transfers remain separate steps.
+### Run the build through a Council
+
+Choose **Project Maintenance & Cross-Platform Publisher**. Check the host plan with `project.maintenance.get` and `releaseStep=hosts`. The built-in team offers these actions to its build operator. For a customized team, check its function policy before using them.
+
+1. On the requesting computer, supply the paired computer ID and private HTTPS origin. Ask the operator to call `onewire.computer.build` with the registered project name, branch, full commit and `includeTests` inside `build`. A local revision label is separate from the Git commit. Approve only the intended request.
+2. On the builder, set up a project-specific workspace with a validated preferred compiler and saved build arguments. Ask the local Council for `onewire.computer.build.review` with `action=pending`. Review the sender and checkout. For a build without separate tests, use `action=verify` with that exact `peerId`, `requestId` and `build`, plus the local `projectId` and `revisionId`. Approve the verification separately. It uses Debug and the saved local command. For explicit test arguments or another configuration use **Project maintenance** instead. Both routes claim a request only once.
+3. On the sender, check `onewire.computer.build` with the same peer ID and origin plus `expectedRequestId`, omitting `build`. A missing or replaced receipt means the outcome is unknown. Record the matching result before a restart. A passing build alone does not establish package readiness.
+
+Git pulls, branch switches, restarts, publishing and package transfers remain separate steps. Saving settings on Linux or macOS replaces the settings file with an owner-only file.
 
 ## Application shape
 

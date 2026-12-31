@@ -100,20 +100,22 @@ public sealed class ComputerReviewService(IOneWireRuntimeSecurityService securit
     /// <summary>Publish only the outcome of an already claimed local verification.</summary>
     /// <param name="review">Request associated with this verification.</param>
     /// <param name="verification">Persisted local evidence or null after an interruption.</param>
-    internal void CompleteBuild(ComputerReview review, ProjectBuildVerification? verification)
+    /// <returns>The same bounded receipt shown to the sender, or null for a stale claim.</returns>
+    internal ComputerBuildReceipt? CompleteBuild(ComputerReview review, ProjectBuildVerification? verification)
     {
         try
         {
             lock (pending)
             {
-                if (runningBuild != review) return;
+                if (runningBuild != review) return null;
                 runningBuild = null;
                 if (!receipts.TryGetValue(review.PeerId, out var item) || item.Receipt.RequestId != review.Id ||
-                    item.Grant != review.Grant || item.Receipt.State != "Running") return;
-                var passed = verification is { BuildSucceeded: true } &&
+                    item.Grant != review.Grant || item.Receipt.State != "Running") return null;
+                var passed = verification is { BuildSucceeded: true, SourceChangedDuringVerification: false } &&
                     (verification.TestsExecuted ? verification.TestsSucceeded : review.Build?.IncludeTests == false);
                 receipts[review.PeerId] = (item.Grant, item.Until, new(review.Id,
                     verification is null ? "Incomplete" : passed ? "Passed" : "Failed"));
+                return receipts[review.PeerId].Receipt;
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

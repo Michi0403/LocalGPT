@@ -3,7 +3,7 @@ param([string]$AssemblyDirectory = (Join-Path $PSScriptRoot '../src/LocalGPT/bin
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-# Pure status and origin checks. No application startup, network access, identity store or database.
+# Local contracts and a disposable QA file. No application startup, network access, identity store or database.
 $root = (Get-Item -LiteralPath $AssemblyDirectory).FullName
 $sdk = $env:DOTNET_ROOT
 if (!$sdk) {
@@ -174,3 +174,68 @@ if (!$valid.Invoke($checks,@($decodedStatus)) -or $decodedStatus.Build.RequestId
 $decodedStatus.Build = [LocalGPT.BusinessObjects.ComputerBuildReceipt]::new($job, 'NotAResult')
 if ($valid.Invoke($checks,@($decodedStatus))) { throw 'An unknown peer result passed status validation.' }
 Write-Host 'Typed Council input and receipt serialization verified.'
+
+# Check the actual seeded operator and handlers. Never contact a host or approve a compiler.
+$seedType = [LocalGPT.Services.OrganicCouncilBlueprintSeedDataService]
+$seed = [Activator]::CreateInstance($seedType, [object[]]@((New-CheckLogger $seedType)))
+$team = (Get-CheckMethod $seedType 'CreateProjectReleaseOrchestrationTeam').Invoke($seed,$null)
+$operators = @($team.WorkflowSteps | Where-Object Key -CEQ 'release-builds')
+if ($operators.Count -ne 1) { throw "Expected one build operator. Found $($operators.Count)." }
+foreach ($name in 'project.revision.build.verify','onewire.computer.build','onewire.computer.build.review') {
+    if (!$operators[0].CanUseOrganicFunctions -or $operators[0].AllowedAutomaticFunctions -cnotcontains $name -or
+        $team.PreferredCapabilities -cnotcontains $name) { throw "Missing native maintenance action $name." }
+}
+$reviewType = [LocalGPT.Services.OneWire.OneWireComputerBuildReviewFunction]
+$review = [Activator]::CreateInstance($reviewType, [object[]]@($null,$null,$null,$json,(New-CheckLogger $reviewType)))
+$policy = $review.Descriptor
+if (!$policy.RequiresHumanConfirmation -or !$policy.SupportsDeferredApprovalRequest -or $policy.SupportsAutomaticInvocation) {
+    throw 'The receiving Council must require independent approval.'
+}
+$null = $policy.ParameterSchemaJson | ConvertFrom-Json
+foreach ($handler in $review,$function) {
+    foreach ($mode in 'unapproved','preview','automatic') {
+        $call = [LocalGPT.BusinessObjects.DxAiFunctionInvocationRequest]::new()
+        $call.PreviewOnly = $mode -eq 'preview'
+        $call.AutomaticInvocation = $mode -eq 'automatic'
+        $blocked = $handler.InvokeAsync($call,[Threading.CancellationToken]::None).GetAwaiter().GetResult()
+        if ($blocked.Succeeded -or $blocked.Error -notmatch 'Approve') { throw "Unexpected $mode build dispatch." }
+    }
+}
+$matchReceipt = Get-CheckMethod $functionType 'MatchesReceipt'
+$lookup = [LocalGPT.BusinessObjects.ComputerBuildParameters]::new()
+$lookup.ExpectedRequestId = $job
+if (!$matchReceipt.Invoke($function,@($lookup,$replyStatus))) { throw 'Matching receipt was rejected.' }
+$lookup.ExpectedRequestId = [guid]::NewGuid()
+if ($matchReceipt.Invoke($function,@($lookup,$replyStatus)) -or $matchReceipt.Invoke($function,@($lookup,$status))) {
+    throw 'An unrelated or missing receipt was accepted.'
+}
+Write-Host 'Native maintenance operator, approval boundaries and exact receipt checks passed.'
+
+# Exercise the real replace operation with non-sensitive text under the single ignored QA directory.
+$writerType = [LocalGPT.Services.ConfigurationWriter]
+$writer = [Activator]::CreateInstance($writerType,[object[]]@((New-CheckLogger $writerType),$null,$platform))
+$replace = Get-CheckMethod $writerType 'ReplaceSettingsAsync'
+$qa = Join-Path $PSScriptRoot '../artifacts/qa'
+$null = [IO.Directory]::CreateDirectory($qa)
+$probe = Join-Path $qa ('settings-permissions-' + [guid]::NewGuid().ToString('N') + '.txt')
+if (Test-Path -LiteralPath $probe) { throw 'QA file already exists.' }
+try {
+    foreach ($message in 'created','replaced') {
+        $null = $replace.Invoke($writer,@($probe,$message,[Threading.CancellationToken]::None)).GetAwaiter().GetResult()
+        if ([IO.File]::ReadAllText($probe) -cne $message) { throw 'Settings replacement content mismatch.' }
+        if ([Environment]::OSVersion.Platform -ne 'Win32NT') {
+            if ([int][IO.File]::GetUnixFileMode($probe) -ne 384) { throw 'Expected mode 0600.' }
+            if ($message -eq 'created') { [IO.File]::SetUnixFileMode($probe,420) }
+        }
+    }
+    $cancelled = $false
+    try { $null = $replace.Invoke($writer,@($probe,'cancelled',[Threading.CancellationToken]::new($true))).GetAwaiter().GetResult() }
+    catch { if ($_.Exception.GetBaseException() -isnot [OperationCanceledException]) { throw }; $cancelled=$true }
+    if (!$cancelled -or [IO.File]::ReadAllText($probe) -cne 'replaced' -or
+        @(Get-ChildItem -LiteralPath $qa -Filter ((Split-Path $probe -Leaf) + '.*.tmp')).Count) {
+        throw 'Cancelled save changed the destination or left a temporary file.'
+    }
+} finally {
+    if (Test-Path -LiteralPath $probe -PathType Leaf) { Remove-Item -LiteralPath $probe -Force }
+}
+Write-Host 'Settings creation, replacement permissions and cancellation passed.'

@@ -71,4 +71,24 @@ public sealed class ComputerBuildParameters
     public string Origin { get; set; } = string.Empty;
     /// <summary>Omit to read the current status without offering a job.</summary>
     public ComputerBuildBrief? Build { get; set; }
+    /// <summary>On status reads, reject any result other than this request's receipt.</summary>
+    public Guid? ExpectedRequestId { get; set; }
+}
+
+/// <summary>Local Council selection. No executable, arguments, or paths are accepted from the model.</summary>
+[System.Text.Json.Serialization.JsonUnmappedMemberHandling(System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow)]
+public sealed class ComputerBuildReviewParameters
+{
+    /// <summary>List pending builds or verify one selected request after a separate decision.</summary>
+    public string Action { get; set; } = string.Empty;
+    /// <summary>Locally registered project for verification.</summary>
+    public Guid? ProjectId { get; set; }
+    /// <summary>Local revision belonging to the project.</summary>
+    public Guid? RevisionId { get; set; }
+    /// <summary>Exact request seen during review.</summary>
+    public Guid? RequestId { get; set; }
+    /// <summary>Authenticated sender shown with the pending request.</summary>
+    public string? PeerId { get; set; }
+    /// <summary>Exact checkout and test requirement shown to the approving operator.</summary>
+    public ComputerBuildBrief? Build { get; set; }
 }

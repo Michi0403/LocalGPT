@@ -26,10 +26,10 @@ public sealed class GetProjectMaintenanceFunction(IDxAiFunctionJsonService json,
     public DxaichatFunctionInfo Descriptor { get; } = new(
         "project.maintenance.get", "POST", "/api/dxai/functions/project.maintenance.get/invoke",
         "Read one project's solution path, workspace resolution, tracked file paths and regex metadata, compiler installations, revisions, and build verification state before maintaining source.",
-        "JSON parameters: projectId required outside a bound Council; omit it to use the current Council project. revisionId optional. Use summaryOnly=true for compact identity, counts and observed SDK status; automatic calls for unmaterialized projects default to this summary. Use summaryOnly=false for full details. Use releaseStep=all or one of git, sync, build, verify, github, handoff for a compact review checklist. No commands run. Disabled steps are withheld.",
+        "JSON parameters: projectId required outside a bound Council; omit it to use the current Council project. revisionId optional. Use summaryOnly=true for compact identity, counts and observed SDK status; automatic calls for unmaterialized projects default to this summary. Use summaryOnly=false for full details. Use releaseStep=all or one of git, sync, hosts, build, verify, github, handoff for a compact review checklist. No commands run. Disabled steps are withheld.",
         "Read-only metadata. Absolute paths are returned only for the user-selected local project and remain reference data, not permission to read or write files.",
         IsReadOnly: true, AvailableToAi: true, SupportsDirectInvocation: true, SupportsAutomaticInvocation: true, Source: "DIHandler",
-        ParameterSchemaJson: """{"type":"object","properties":{"projectId":{"type":"string","format":"uuid"},"revisionId":{"type":["string","null"],"format":"uuid"},"summaryOnly":{"type":"boolean"},"releaseStep":{"type":"string","enum":["all","git","sync","build","verify","github","handoff"]}},"additionalProperties":false}""");
+        ParameterSchemaJson: """{"type":"object","properties":{"projectId":{"type":"string","format":"uuid"},"revisionId":{"type":["string","null"],"format":"uuid"},"summaryOnly":{"type":"boolean"},"releaseStep":{"type":"string","enum":["all","git","sync","hosts","build","verify","github","handoff"]}},"additionalProperties":false}""");
 
     /// <summary>
     /// Performs invoke for <see cref="GetProjectMaintenanceFunction"/>, keeping the operation consistent with the state and invariants of the surrounding get project maintenance function workflow.
@@ -393,11 +393,13 @@ public sealed class VerifyProjectRevisionBuildFunction(IDxAiFunctionJsonService 
     {
     try
     {
+            if (!request.UserConfirmed || request.PreviewOnly || request.AutomaticInvocation)
+                return json.InvalidParameters("Approve the local compiler invocation before verification.");
             var binding = json.Bind<ProjectRevisionBuildVerifyParameters>(request.Parameters);
             if (!binding.Succeeded)
                 return json.InvalidParameters(binding.Error);
             var p = binding.Value;
-            p.Request.UserConfirmed = true;
+            p.Request.UserConfirmed = request.UserConfirmed;
             var result = await maintenance.RunBuildVerificationAsync(p.ProjectId, p.Request, cancellationToken).ConfigureAwait(false);
             logger.LogInformation("Approved build verification {VerificationId} completed for project {ProjectId}.", result.Id, p.ProjectId);
             return json.Success(result);

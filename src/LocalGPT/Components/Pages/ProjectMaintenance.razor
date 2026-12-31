@@ -6,8 +6,7 @@
 @inject ILocalGptProjectService Projects
 @inject IProjectMaintenanceService Maintenance
 @inject LocalGPT.Services.OneWire.ComputerReviewService ComputerReviews
-@inject IOneWireRuntimeSecurityService PeerSecurity
-@inject IToolchainEnvironmentService PeerTools
+@inject LocalGPT.Services.OneWire.ComputerBuildService PeerBuilds
 @inject Microsoft.AspNetCore.Http.IHttpContextAccessor PeerContext
 @inject NavigationManager PeerNavigation
 @implements IDisposable
@@ -428,11 +427,11 @@
         try
         {
             if (!peerOperator || peerDisposed) return;
-            var grants = await PeerSecurity.GetTrustedPeersAsync(peerLifetime.Token).ConfigureAwait(false);
+            var pending = await PeerBuilds.GetPendingAsync(peerLifetime.Token).ConfigureAwait(false);
             await InvokeAsync(() =>
             {
                 if (peerDisposed) return;
-                peerReviews = ComputerReviews.List(grants).Where(item => item.Build != null).ToArray();
+                peerReviews = pending;
                 StateHasChanged();
             });
         }
@@ -457,39 +456,23 @@
                 !selectedProject.Revisions.Any(item => item.Id == revisionId && item.BranchName == brief.Branch) ||
                 brief.IncludeTests && string.IsNullOrWhiteSpace(buildEdit.TestArguments)) return;
             var token = peerLifetime.Token;
-            var git = PeerTools.PreviewPath("git").First;
-            if (string.IsNullOrEmpty(git))
-            {
-                Notifier.ShowWarning(ToastName, "Choose Find Git in Install → Toolchains and verify the search path.", "Git unavailable");
-                return;
-            }
             var local = new RunProjectBuildVerificationRequest
             {
                 RevisionId = revisionId, CompilerInstallationId = compilerId, Configuration = buildEdit.Configuration,
                 Arguments = buildEdit.Arguments, TestArguments = buildEdit.TestArguments, TimeoutSeconds = buildEdit.TimeoutSeconds,
-                UserConfirmed = true, PeerCheckout = (git, brief)
+                UserConfirmed = true
             };
             await RunAsync(async () =>
             {
-                if (!await ComputerReviews.ClaimBuildAsync(review, token).ConfigureAwait(false))
+                var receipt = await PeerBuilds.RunApprovedAsync(review, projectId, local, token);
+                if (receipt == null)
                 {
                     Notifier.ShowWarning(ToastName, "Check whether a build is already running or the request has expired.", "1-Wire");
                     return;
                 }
-                ProjectBuildVerification? result = null;
-                try
-                {
-                    await ComputerReviews.NotifyAsync().ConfigureAwait(false);
-                    result = await Maintenance.RunBuildVerificationAsync(projectId, local, token).ConfigureAwait(false);
-                }
-                finally
-                {
-                    ComputerReviews.CompleteBuild(review, result);
-                    await ComputerReviews.NotifyAsync().ConfigureAwait(false);
-                }
                 if (selectedProjectId == projectId)
-                    selectedProject = await Projects.GetProjectAsync(projectId).ConfigureAwait(false);
-                if (result.BuildSucceeded && (result.TestsExecuted ? result.TestsSucceeded : !brief.IncludeTests))
+                    selectedProject = await Projects.GetProjectAsync(projectId);
+                if (receipt.State == "Passed")
                     Notifier.ShowSuccess(ToastName, "The requested verification passed. The result is available to the sender.", "1-Wire");
                 else Notifier.ShowWarning(ToastName, "Verification failed. Review the local build record.", "1-Wire");
             }, "Check the clean Git root, branch, full commit, file scan and local compiler. No passing result was shared.").ConfigureAwait(true);
@@ -768,32 +751,31 @@
     public string? InitialProject { get; set; }
 
     /// <summary>
-    /// Handles the initialized async lifecycle or event notification for <see cref="ProjectMaintenance"/>, updating the state required by the surrounding workflow.
+    /// Prepare both editors before a loopback review notification or an incomplete task can render the page.
     /// </summary>
     /// <returns>A task that completes when the operation has finished.</returns>
     protected override async Task OnInitializedAsync()
     {
         try
         {
-        peerOperator = PeerContext.HttpContext?.Connection.RemoteIpAddress is { } address &&
-            System.Net.IPAddress.IsLoopback(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address) &&
-            new Uri(PeerNavigation.BaseUri).IsLoopback;
-        if (peerOperator)
-        {
-            ComputerReviews.Changed += RefreshBuildReviewsAsync;
-            await RefreshBuildReviewsAsync();
+            workspaceEdit = RequestFactory.CreateWorkspaceRootRequest();
+            compilerEdit = RequestFactory.CreateCompilerInstallationRequest();
+            peerOperator = PeerContext.HttpContext?.Connection.RemoteIpAddress is { } address &&
+                System.Net.IPAddress.IsLoopback(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address) &&
+                new Uri(PeerNavigation.BaseUri).IsLoopback;
+            if (peerOperator)
+            {
+                ComputerReviews.Changed += RefreshBuildReviewsAsync;
+                await RefreshBuildReviewsAsync();
+            }
+            await LoadAsync();
+            if (Guid.TryParse(InitialProject, out var initialId) && projectSummaries.Any(item => item.Id == initialId))
+            {
+                selectedProjectId = initialId;
+                await SelectProjectAsync();
+            }
         }
-        workspaceEdit = RequestFactory.CreateWorkspaceRootRequest();
-        compilerEdit = RequestFactory.CreateCompilerInstallationRequest();
-        await LoadAsync().ConfigureAwait(false);
-        if (Guid.TryParse(InitialProject, out var initialId) && projectSummaries.Any(item => item.Id == initialId))
-        {
-            selectedProjectId = initialId;
-            await SelectProjectAsync().ConfigureAwait(false);
-        }
-    
-        }
-        catch (Exception __componentMethodException)
+        catch (Exception __componentMethodException) when (__componentMethodException is not OperationCanceledException)
         {
             Logger.LogError(__componentMethodException, "Component method ProjectMaintenance.OnInitializedAsync failed.");
             throw;
