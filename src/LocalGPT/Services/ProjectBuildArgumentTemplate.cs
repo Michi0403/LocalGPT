@@ -52,7 +52,7 @@ public sealed class ProjectBuildArgumentTemplate(ILogger<ProjectBuildArgumentTem
             if (!work.Valid || string.IsNullOrWhiteSpace(recipe) ||
                 !docs && (!policy.Targets.Contains(work.Target) || work.Target != policy.Native && !recipe.Contains("{runtime}", StringComparison.Ordinal)) ||
                 (docs || work.HandbookSha256 != null) && (handbook == null || !recipe.Contains("{handbook}", StringComparison.Ordinal)) ||
-                !docs && work.Mode == "release" && work.Target.StartsWith("osx-", StringComparison.Ordinal) && !OperatingSystem.IsMacOS())
+                !docs && work.Mode == "release" && work.Target.StartsWith("osx-", StringComparison.Ordinal) && !policy.Native.StartsWith("osx-", StringComparison.Ordinal))
                 throw new InvalidOperationException("The selected target is not configured in this workspace.");
             return recipe.Replace("{runtime}", work.Target, StringComparison.Ordinal)
                 .Replace("\"{handbook}\"", QuoteArgument(handbook ?? string.Empty), StringComparison.Ordinal)
