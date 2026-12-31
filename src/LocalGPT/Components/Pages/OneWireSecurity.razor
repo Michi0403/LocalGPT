@@ -10,6 +10,7 @@
 @inject Microsoft.AspNetCore.Http.IHttpContextAccessor ComputerContext
 @inject CompanionSessions BrowserSessions
 @inject CompanionListener PairingListener
+@inject INetworkCertificateService PairingCertificates
 @inject NavigationManager Navigation
 @inject IOneWireCapabilityCatalog CapabilityCatalog
 @inject IOneWirePeerRegistry PeerRegistry
@@ -216,6 +217,14 @@
                                             }
                                             @if (_pairCertificate != null)
                                             {
+                                                @if (_pairAddresses.Length > 0)
+                                                {
+                                                    <strong>Builder address</strong>
+                                                    @foreach (var address in _pairAddresses)
+                                                    {
+                                                        <code>@address</code>
+                                                    }
+                                                }
                                                 <strong>Builder certificate · SHA-256</strong>
                                                 <code>@_pairCertificate</code>
                                                 @if (_pairLocal == null)
@@ -565,6 +574,7 @@
     private OneWirePairingTicket? _pairLocal;
     private OneWirePairingTicket? _pairRemote;
     private string? _pairCertificate;
+    private string[] _pairAddresses = [];
     private string _pairName = string.Empty;
     private string _pairOrigin = string.Empty;
     private string _pairMessage = string.Empty;
@@ -728,7 +738,7 @@
     {
         try
         {
-            if (isDisposed || Navigation.ToBaseRelativePath(args.Location) != "onewire-security#browser-requests") return;
+            if (isDisposed || Navigation.ToBaseRelativePath(args.Location) is not ("onewire-security#browser-requests" or "onewire-security#pairing")) return;
             TaskRunner.Run(nameof(OneWireSecurity), "BrowserPairingLink", OpenBrowserPanelAsync, lifetimeCts.Token);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -744,10 +754,17 @@
     {
         try
         {
-            await InvokeAsync(() =>
+            await InvokeAsync(async () =>
             {
                 if (isDisposed || token.IsCancellationRequested) return;
-                ActiveOneWireSection = "browser-requests";
+                var target = new Uri(Navigation.Uri).Fragment switch
+                {
+                    "#pairing" when _computerOperator => "pairing",
+                    "#browser-requests" => "browser-requests",
+                    _ => null
+                };
+                if (target == null || target == ActiveOneWireSection) return;
+                await OnOneWireSectionChangedAsync(target).ConfigureAwait(true);
                 StateHasChanged();
             });
         }
@@ -868,8 +885,8 @@
                 ComponentActivity.RecordInformation(nameof(OneWireSecurity), nameof(InitializeAfterRenderAsync), "The 1-Wire Security runtime state finished loading after the interactive shell rendered.");
                 StateHasChanged();
             }).ConfigureAwait(false);
-            if (!isDisposed && new Uri(Navigation.Uri).Fragment == "#pairing" && ActiveOneWireSection == "identity")
-                await InvokeAsync(() => OnOneWireSectionChangedAsync("pairing")).ConfigureAwait(false);
+            if (!isDisposed && ActiveOneWireSection == "identity")
+                await OpenBrowserPanelAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!isDisposed)
         {
@@ -1181,6 +1198,7 @@
             _directPairing?.Cancel();
             _pairLocal = _pairRemote = null;
             _pairCertificate = null;
+            _pairAddresses = [];
             _pairCompared = _pairOutbound = _waitingForTicket = false;
             _pairCode = _pairName = _pairMessage = string.Empty;
         }
@@ -1249,6 +1267,8 @@
             {
                 _pairOutbound = false;
                 _pairCertificate = Computers.LocalCertificate(PairingListener);
+                _pairAddresses = PairingCertificates.GetCompanionAddresses(PairingListener)
+                    .Where(address => address.Covered).Select(address => address.Origin).ToArray();
                 _pairMessage = $"Open for one computer until {local.ExpiresUtc.LocalDateTime:t}. Compare this certificate on the requesting computer.";
                 _waitingForTicket = true;
                 var receive = Computers.ReceiveComputerAsync(local, step.Token);

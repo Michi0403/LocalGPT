@@ -6,8 +6,11 @@ namespace LocalGPT.Services.OneWire;
 /// <summary>Offers an exact build to a paired computer or retrieves the last receipt with a separate user decision.</summary>
 /// <param name="checks">Uses the same scoped HTTPS connection and computer trust as the security page.</param>
 /// <param name="json">Binds and reports the typed Council action.</param>
+/// <param name="context">Supplies the trusted local operator or deferred approval scope.</param>
+/// <param name="vocabulary">Resolves local authority types.</param>
 /// <param name="logger">Reports outcome categories without project or network identifiers.</param>
 public sealed class OneWireComputerBuildFunction(OneWireComputerCheckService checks, IDxAiFunctionJsonService json,
+    IAmbientLocalGptContext context, ILocalGptVocabularyService vocabulary,
     ILogger<OneWireComputerBuildFunction> logger) : IDxAiFunctionHandler
 {
     /// <summary>Requires approval even for a status refresh because it contacts another computer.</summary>
@@ -34,7 +37,8 @@ public sealed class OneWireComputerBuildFunction(OneWireComputerCheckService che
     {
         try
         {
-            if (!request.UserConfirmed || request.PreviewOnly || request.AutomaticInvocation)
+            if (!request.UserConfirmed || request.PreviewOnly || request.AutomaticInvocation ||
+                !context.Current.IsTrustedHumanInteraction(vocabulary.Get()))
                 return json.InvalidParameters("Approve this computer request in LocalGPT before contacting the peer.");
             var binding = json.Bind<ComputerBuildParameters>(request.Parameters);
             if (!binding.Succeeded) return json.InvalidParameters(binding.Error);

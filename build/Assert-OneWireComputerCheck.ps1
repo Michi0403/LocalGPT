@@ -149,7 +149,7 @@ if ($null -ne $resultFor.Invoke($inbox, @($sender))) { throw 'A receipt was read
 $jsonType = $assembly.GetType('LocalGPT.Services.Helpers.DxAiFunctionJsonService', $true)
 $json = [Activator]::CreateInstance($jsonType, [object[]]@((New-CheckLogger $jsonType)))
 $functionType = [LocalGPT.Services.OneWire.OneWireComputerBuildFunction]
-$function = [Activator]::CreateInstance($functionType, [object[]]@($checks, $json, (New-CheckLogger $functionType)))
+$function = [Activator]::CreateInstance($functionType, [object[]]@($checks, $json, $null, $null, (New-CheckLogger $functionType)))
 $policy = $function.Descriptor
 if (!$policy.RequiresHumanConfirmation -or !$policy.SupportsDeferredApprovalRequest -or $policy.SupportsAutomaticInvocation) { throw 'Unexpected peer approval policy.' }
 $null = $policy.ParameterSchemaJson | ConvertFrom-Json
