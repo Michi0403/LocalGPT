@@ -70,4 +70,20 @@ internal sealed class OneWireRuntimeSecretFile
     /// </summary>
     /// <value>The trusted peers value exposed by <see cref="OneWireRuntimeSecretFile"/>.</value>
     public List<OneWireTrustedPeerDescriptor> TrustedPeers { get; set; } = [];
+
+    /// <summary>Local-only builder names and verified endpoints. Never part of an advertised peer descriptor.</summary>
+    public List<ComputerDestination> ComputerDestinations { get; set; } = [];
+}
+
+/// <summary>Operator-selected outbound connection retained with its local MFA grant.</summary>
+/// <param name="Name">Short local name used in Council requests.</param>
+/// <param name="PeerId">Key-bound remote computer identity.</param>
+/// <param name="Origin">Canonical private HTTPS origin.</param>
+/// <param name="Certificate">SHA-256 of the server certificate compared on the two devices.</param>
+internal sealed record ComputerDestination(string Name, string PeerId, string Origin, string Certificate)
+{
+    /// <summary>Restricts the name to a short label and the certificate to an exact fingerprint.</summary>
+    internal bool Valid => Name is { Length: > 0 and <= 48 } && Name.Trim() == Name &&
+        Name.All(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_') &&
+        Certificate is { Length: 64 } && Certificate.All(char.IsAsciiHexDigit);
 }

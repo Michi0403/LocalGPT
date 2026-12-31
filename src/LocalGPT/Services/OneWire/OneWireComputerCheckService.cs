@@ -21,7 +21,7 @@ namespace LocalGPT.Services.OneWire;
 /// <param name="reviews">Holds requests for local decisions only.</param>
 /// <param name="options">The operator's 1-Wire enable switch.</param>
 /// <param name="logger">Reports failure kinds without addresses or pairing material.</param>
-public sealed class OneWireComputerCheckService(IOneWireRuntimeSecurityService security, IOneWireEnvelopeCodec codec,
+public sealed partial class OneWireComputerCheckService(OneWireRuntimeSecurityService security, IOneWireEnvelopeCodec codec,
     IOneWireReplayGuard replay, INetworkCertificateService network, IPlatformRuntimeService platform,
     ComputerReviewService reviews, IOptions<OneWireOptions> options, ILogger<OneWireComputerCheckService> logger)
 {
@@ -35,6 +35,60 @@ public sealed class OneWireComputerCheckService(IOneWireRuntimeSecurityService s
             .InformationalVersion.Split('+').LastOrDefault() is { Length: 40 or 64 } sha && sha.All(char.IsAsciiHexDigit) ? sha : null
     };
 
+    /// <summary>List local aliases without advertising addresses, tickets or keys.</summary>
+    /// <param name="token">Cancels access to the owner's approved destination list.</param>
+    /// <returns>Active computer names in deterministic order.</returns>
+    internal async Task<string[]> DestinationNamesAsync(CancellationToken token)
+    {
+        try
+        {
+            if (!options.Value.Enabled) return [];
+            return (await security.ReadDestinationsAsync(token).ConfigureAwait(false)).Select(d => d.Name).ToArray();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("Cannot list approved computers ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <summary>Use the exact named peer or the legacy explicit pair. Never substitute another builder.</summary>
+    /// <param name="input">Approved Council selection, including any expected receipt.</param>
+    /// <param name="token">Cancels resolution and each exchange.</param>
+    /// <returns>Authenticated status or the receipt from the requested review.</returns>
+    internal async Task<OneWireComputerStatus> CoordinateAsync(ComputerBuildParameters input, CancellationToken token)
+    {
+        try
+        {
+            var peer = input.PeerId;
+            var origin = input.Origin;
+            if (input.Destination != null)
+            {
+                if (!string.IsNullOrEmpty(peer) || !string.IsNullOrEmpty(origin)) throw new InvalidDataException("Ambiguous destination.");
+                var match = (await security.ReadDestinationsAsync(token).ConfigureAwait(false))
+                    .SingleOrDefault(d => string.Equals(d.Name, input.Destination, StringComparison.OrdinalIgnoreCase))
+                    ?? throw new InvalidDataException("No active computer with this name.");
+                (peer, origin) = (match.PeerId, match.Origin);
+            }
+            var status = await CheckAsync(peer, origin, token).ConfigureAwait(false);
+            if (input.RequestRestartReview)
+            {
+                if (input.Build != null || input.ExpectedRequestId is not Guid expected ||
+                    status.Build is not { State: "Passed" } receipt || receipt.RequestId != expected)
+                    throw new InvalidDataException("The selected build has no matching successful receipt.");
+                return await CheckAsync(peer, origin, token, ComputerReviewKind.Restart, status.Instance,
+                    passedBuild: expected).ConfigureAwait(false);
+            }
+            return input.Build == null ? status : await CheckAsync(peer, origin, token,
+                ComputerReviewKind.Build, status.Instance, input.Build).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("Computer coordination unavailable ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
+
     /// <summary>Check the single private HTTPS origin entered by the operator. Redirects and proxies are disabled.</summary>
     /// <param name="peerId">The computer selected in Trusted peers.</param>
     /// <param name="origin">HTTPS origin with no credentials, path, query or fragment.</param>
@@ -42,9 +96,10 @@ public sealed class OneWireComputerCheckService(IOneWireRuntimeSecurityService s
     /// <param name="review">Optional fixed action requiring a separate local decision.</param>
     /// <param name="instance">Application instance already checked at this address before requesting review.</param>
     /// <param name="build">Branch, exact commit and test choice for a build review.</param>
+    /// <param name="passedBuild">Successful receipt the receiver must still hold for a Council restart review.</param>
     /// <returns>The authenticated report from this peer for this request only.</returns>
     internal async Task<OneWireComputerStatus> CheckAsync(string peerId, string origin, CancellationToken cancellationToken,
-        ComputerReviewKind? review = null, Guid? instance = null, ComputerBuildBrief? build = null)
+        ComputerReviewKind? review = null, Guid? instance = null, ComputerBuildBrief? build = null, Guid? passedBuild = null)
     {
         try
         {
@@ -65,13 +120,12 @@ public sealed class OneWireComputerCheckService(IOneWireRuntimeSecurityService s
                     : new() { ["Status"] = JsonSerializer.SerializeToElement(true) }
             };
             if (build != null) request.Properties!["Checkout"] = JsonSerializer.SerializeToElement(build);
+            if (passedBuild != null) request.Properties!["PassedBuild"] = JsonSerializer.SerializeToElement(passedBuild);
             var frame = await SealAsync(request, cancellationToken).ConfigureAwait(false);
-            using var handler = new SocketsHttpHandler
-            {
-                UseProxy = false, AllowAutoRedirect = false, UseCookies = false,
-                ConnectCallback = ConnectPrivateAsync, MaxResponseHeadersLength = 16
-            };
-            using var client = new HttpClient(handler) { MaxResponseContentBufferSize = MaximumBytes, Timeout = TimeSpan.FromSeconds(12) };
+            var saved = (await security.ReadDestinationsAsync(cancellationToken).ConfigureAwait(false)).SingleOrDefault(d => d.PeerId == peerId);
+            if (saved != null && saved.Origin != endpoint.GetLeftPart(UriPartial.Authority))
+                throw new InvalidDataException("This peer has a different verified address.");
+            using var client = PrivateClient(saved?.Certificate);
             using var body = new StringContent(frame, Encoding.UTF8, "application/json");
             using var response = await client.PostAsync(endpoint, body, cancellationToken).ConfigureAwait(false);
             if (response.StatusCode != HttpStatusCode.OK || response.Content.Headers.ContentType?.MediaType != "application/json")
@@ -113,6 +167,13 @@ public sealed class OneWireComputerCheckService(IOneWireRuntimeSecurityService s
             if (review)
             {
                 ComputerBuildBrief? build = null;
+                Guid? passed = null;
+                if (values.Count == 2 && values.ContainsKey("Restart") && values.Remove("PassedBuild", out var receipt))
+                {
+                    if (receipt.ValueKind != JsonValueKind.String || !receipt.TryGetGuid(out var id) || id == Guid.Empty)
+                        throw new InvalidDataException("Expected a build receipt.");
+                    passed = id;
+                }
                 if (values.Count == 2 && values.ContainsKey("Build") && values.Remove("Checkout", out var checkout) &&
                     checkout.ValueKind == JsonValueKind.Object)
                     build = checkout.Deserialize<ComputerBuildBrief>();
@@ -121,7 +182,8 @@ public sealed class OneWireComputerCheckService(IOneWireRuntimeSecurityService s
                 if (field.Key is not ("Restart" or "Update" or "Build") || field.Value.ValueKind != JsonValueKind.String ||
                     !field.Value.TryGetGuid(out var instance) || instance != Local.Instance)
                     throw new InvalidDataException("This request is not for the current application.");
-                reviews.Offer(sender, request.MessageId, Enum.Parse<ComputerReviewKind>(field.Key), build);
+                if (passed.HasValue) reviews.OfferAfterBuild(sender, request.MessageId, passed.Value);
+                else reviews.Offer(sender, request.MessageId, Enum.Parse<ComputerReviewKind>(field.Key), build);
                 await reviews.NotifyAsync().ConfigureAwait(false);
             }
             else if (values.Count != 1 || !values.TryGetValue("Status", out var value) || value.ValueKind != JsonValueKind.True)
@@ -249,15 +311,14 @@ public sealed class OneWireComputerCheckService(IOneWireRuntimeSecurityService s
         }
     }
 
-    /// <summary>Connect to the actual checked address, leaving TLS name and chain checks to the HTTP handler.</summary>
-    /// <param name="context">Requested origin, with proxies and redirects disabled.</param>
+    /// <summary>Connect to a checked private address for a certificate preview or a single HTTPS request.</summary>
+    /// <param name="endpoint">Requested origin, with proxies and redirects disabled.</param>
     /// <param name="token">Cancels resolution and socket connection.</param>
     /// <returns>A stream whose ownership passes to the handler.</returns>
-    private async ValueTask<Stream> ConnectPrivateAsync(SocketsHttpConnectionContext context, CancellationToken token)
+    private async ValueTask<Stream> ConnectPrivateAsync(DnsEndPoint endpoint, CancellationToken token)
     {
         try
         {
-            var endpoint = context.DnsEndPoint;
             var addresses = await Dns.GetHostAddressesAsync(endpoint.Host, token).ConfigureAwait(false);
             if (addresses.Length == 0 || !addresses.All(network.IsPrivateAddress))
                 throw new HttpRequestException("The selected host must resolve to private network addresses only.");

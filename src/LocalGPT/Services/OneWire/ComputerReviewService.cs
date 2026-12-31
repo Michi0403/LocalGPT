@@ -15,6 +15,28 @@ public sealed class ComputerReviewService(IOneWireRuntimeSecurityService securit
     IPlatformRuntimeService platform, IOptions<OneWireOptions> options, ILogger<ComputerReviewService> logger)
 {
     internal const int RestartExitCode = 86;
+
+    /// <summary>Check the grant and receipt under the same lock as insertion of a restart review.</summary>
+    /// <param name="sender">Authenticated computer requesting the review.</param>
+    /// <param name="id">Unique message for this review.</param>
+    /// <param name="expected">Exact completed build the sender observed.</param>
+    internal void OfferAfterBuild(OneWireTrustedPeerDescriptor sender, Guid id, Guid expected)
+    {
+        try
+        {
+            lock (pending)
+            {
+                if (expected == Guid.Empty || ResultFor(sender) is not { State: "Passed" } result || result.RequestId != expected)
+                    throw new InvalidDataException("No matching successful build.");
+                Offer(sender, id, ComputerReviewKind.Restart, null);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("Build-linked review unavailable ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
     private readonly Dictionary<string, ComputerReview> pending = new(StringComparer.Ordinal);
     private int approved;
     private ComputerReview? runningBuild;

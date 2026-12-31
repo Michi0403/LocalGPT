@@ -17,6 +17,7 @@ public sealed record OneWireComputerStatus(string Version, string Platform, stri
     internal const string PeerPrefix = "localgpt-host-";
     internal const string Capability = "onewire.computer.status";
     internal const string Route = "api/onewire/team/computer-status";
+    internal const string PairRoute = "api/onewire/team/computer-pair";
     internal const string ReviewRoute = "api/onewire/team/computer-review";
     internal const string ReviewCapability = "onewire.computer.review";
 }
@@ -65,6 +66,12 @@ public sealed record ComputerBuildBrief(string Project, string Branch, string Co
 [System.Text.Json.Serialization.JsonUnmappedMemberHandling(System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow)]
 public sealed class ComputerBuildParameters
 {
+    /// <summary>Local operator-assigned destination, mutually exclusive with manual connection details.</summary>
+    public string? Destination { get; set; }
+    /// <summary>List approved local names without contacting a computer or returning network details.</summary>
+    public bool ListDestinations { get; set; }
+    /// <summary>Ask for a separate local restart review only after a matching passed build.</summary>
+    public bool RequestRestartReview { get; set; }
     /// <summary>Key-bound identity selected by the operator.</summary>
     public string PeerId { get; set; } = string.Empty;
     /// <summary>Private HTTPS origin. The application owns the request path.</summary>

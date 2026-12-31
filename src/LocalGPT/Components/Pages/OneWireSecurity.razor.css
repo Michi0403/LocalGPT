@@ -93,6 +93,10 @@
 .onewire-security-subcard textarea,
 .onewire-security-subcard input { width: 100%; box-sizing: border-box; }
 .onewire-security-inline { display: grid; grid-template-columns: minmax(0,1fr); gap: .65rem; margin: .7rem 0; }
+.computer-pairing { min-width: 0; align-content: start; }
+.computer-pairing code { overflow-wrap: anywhere; padding: .65rem; letter-spacing: .04em; font-size: .94rem; border-radius: .45rem; background: var(--bs-tertiary-bg, #f8f9fa); color: var(--bs-body-color, #212529); }
+.computer-pairing p { overflow-wrap: anywhere; margin: 0; }
+.computer-pairing ::deep .dxbl-btn { white-space: normal; }
 .onewire-security-peer { display: flex; justify-content: space-between; align-items: center; gap: .8rem; padding: .8rem 0; border-bottom: 1px solid var(--bs-border-color, #ced4da); }
 .onewire-security-peer:last-child { border-bottom: 0; }
 .onewire-security-peer > div { display: grid; gap: .14rem; min-width: 0; }

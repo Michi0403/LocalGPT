@@ -9,6 +9,7 @@
 @inject LocalGPT.Services.OneWire.ComputerReviewService ComputerReviews
 @inject Microsoft.AspNetCore.Http.IHttpContextAccessor ComputerContext
 @inject CompanionSessions BrowserSessions
+@inject CompanionListener PairingListener
 @inject NavigationManager Navigation
 @inject IOneWireCapabilityCatalog CapabilityCatalog
 @inject IOneWirePeerRegistry PeerRegistry
@@ -199,13 +200,66 @@
                                 </article>
                                 <article class="onewire-security-subcard">
                                     <h3>Pair two LocalGPT computers</h3>
-                                    <p>On each computer, create a computer ticket. Exchange the two public tickets, compare the fingerprints, then approve the other computer below with your local MFA code.</p>
+                                    @if (_computerOperator && OneWireOptions.Value.Enabled)
+                                    {
+                                        <div class="onewire-security-inline computer-pairing">
+                                            @if (_pairLocal == null && _pairCertificate == null)
+                                            {
+                                                <p>On the builder, open pairing. On the requesting computer, enter the builder’s private HTTPS address.</p>
+                                                <DxButton Text="Open pairing on this computer" Enabled="@(!_computerBusy && PairingListener.Tls)" Click="() => PairComputerAsync(PairAction.Receive)" />
+                                                @if (!PairingListener.Tls)
+                                                {
+                                                    <small>To receive requests, enable private HTTPS in Install → Remote endpoint.</small>
+                                                }
+                                                <label>Builder address<DxTextBox @bind-Text="_pairOrigin" BindValueMode="BindValueMode.OnInput" Enabled="@(!_computerBusy)" MaxLength="512" NullText="https://computer.local:5443" /></label>
+                                                <DxButton Text="Check builder certificate" Enabled="@(!_computerBusy && !string.IsNullOrWhiteSpace(_pairOrigin))" Click="() => PairComputerAsync(PairAction.Preview)" />
+                                            }
+                                            @if (_pairCertificate != null)
+                                            {
+                                                <strong>Builder certificate · SHA-256</strong>
+                                                <code>@_pairCertificate</code>
+                                                @if (_pairLocal == null)
+                                                {
+                                                    <p>Compare the full certificate fingerprint with the one displayed on the builder. Continue only if they match.</p>
+                                                    <DxButton Text="Certificate matches · exchange public tickets" Enabled="@(!_computerBusy)" Click="() => PairComputerAsync(PairAction.Send)" />
+                                                }
+                                            }
+                                            @if (_pairLocal != null)
+                                            {
+                                                <strong>This computer · 1-Wire</strong>
+                                                <code>@_pairLocal.Fingerprint</code>
+                                            }
+                                            @if (_pairRemote != null)
+                                            {
+                                                <strong>Other computer · 1-Wire</strong>
+                                                <code>@_pairRemote.Fingerprint</code>
+                                                <DxCheckBox @bind-Checked="_pairCompared" Enabled="@(!_computerBusy)">I compared both identities on both screens</DxCheckBox>
+                                                @if (_pairOutbound)
+                                                {
+                                                    <label>Builder name for Councils<DxTextBox @bind-Text="_pairName" BindValueMode="BindValueMode.OnInput" Enabled="@(!_computerBusy)" MaxLength="48" NullText="Steam Deck" /></label>
+                                                    <small>Use a unique name with letters, digits, spaces, hyphens or underscores. LocalGPT will save this address and certificate for this computer only.</small>
+                                                }
+                                                <label>Local MFA code<DxTextBox @bind-Text="_pairCode" Password="true" BindValueMode="BindValueMode.OnInput" Enabled="@(!_computerBusy)" MaxLength="8" /></label>
+                                                <label>Trust in minutes<DxSpinEdit @bind-Value="_validForMinutes" MinValue="5" MaxValue="525600" Enabled="@(!_computerBusy)" /></label>
+                                                <DxButton Text="Approve this computer with MFA" Enabled="@(!_computerBusy && _pairCompared && !string.IsNullOrWhiteSpace(_pairCode) && (!_pairOutbound || !string.IsNullOrWhiteSpace(_pairName)))" Click="() => PairComputerAsync(PairAction.Approve)" />
+                                            }
+                                            @if (_pairCertificate != null)
+                                            {
+                                                <DxButton Text="Cancel pairing" Enabled="@(!_computerBusy || _waitingForTicket)" Click="CancelDirectPairing" RenderStyle="ButtonRenderStyle.Secondary" />
+                                            }
+                                            <p role="status">@_pairMessage</p>
+                                        </div>
+                                    }
+                                    <details>
+                                    <summary>Manual ticket exchange</summary>
+                                    <p>Create a computer ticket on each device. Compare fingerprints, then approve the other ticket below with your local MFA code.</p>
                                     <p>This allows version checks and requests for build, update or restart review. Each computer needs private HTTPS with a trusted certificate. Restart requires approval and MFA on the receiving computer.</p>
                                     <DxButton Text="Create computer ticket" Enabled="@(_computerOperator && OneWireOptions.Value.Enabled)" Click="CreateComputerTicketAsync" />
                                     @if (_computerTicketJson.Length > 0)
                                     {
                                         <label>Public computer ticket<DxMemo Text="@_computerTicketJson" Rows="7" ReadOnly="true" /></label>
                                     }
+                                    </details>
                                 </article>
                             </div>
                         }
@@ -335,6 +389,10 @@
                                 </article>
                             }
                             <p>This computer runs LocalGPT @Computers.Local.Version · @Computers.Local.Platform · @Computers.Local.Architecture. Enter the other computer’s private HTTPS address and port, then select Check version beside its fingerprint.</p>
+                            @foreach (var destination in _destinations)
+                            {
+                                <DxButton Text="@($"Select {destination.Name}")" Click="() => EditComputerAddress(destination.Origin)" Enabled="@(!_computerBusy)" />
+                            }
                             <label>Computer address
                                 <DxTextBox Text="@_computerOrigin" TextChanged="@((string value) => EditComputerAddress(value))" BindValueMode="BindValueMode.OnInput" Enabled="@(!_computerBusy)" NullText="https://computer.local:5443" />
                             </label>
@@ -347,6 +405,10 @@
                                     <label>Project<DxTextBox @bind-Text="_peerProject" MaxLength="100" /></label>
                                     <label>Branch<DxTextBox @bind-Text="_peerBranch" MaxLength="160" /></label>
                                     <label>Full Git commit<DxTextBox @bind-Text="_peerCommit" MaxLength="64" /></label>
+                                    @if (Computers.Local.SourceCommit is { } source)
+                                    {
+                                        <DxButton Text="Use this LocalGPT build’s Git commit" Click="() => SelectLocalCommit(source)" />
+                                    }
                                     <DxCheckBox @bind-Checked="_peerTests">Require tests to pass</DxCheckBox>
                                     <DxButton Text="Send build request" Enabled="@(!_computerBusy)" Click="SendBuildRequestAsync" />
                                 </details>
@@ -497,6 +559,19 @@
     private string _pairingTicketJson = string.Empty;
     private string _computerTicketJson = string.Empty;
     private string _computerOrigin = string.Empty;
+    private enum PairAction { Receive, Preview, Send, Approve }
+    private ComputerDestination[] _destinations = [];
+    private CancellationTokenSource? _directPairing;
+    private OneWirePairingTicket? _pairLocal;
+    private OneWirePairingTicket? _pairRemote;
+    private string? _pairCertificate;
+    private string _pairName = string.Empty;
+    private string _pairOrigin = string.Empty;
+    private string _pairMessage = string.Empty;
+    private string _pairCode = string.Empty;
+    private bool _pairOutbound;
+    private bool _pairCompared;
+    private bool _waitingForTicket;
     private string _computerResult = string.Empty;
     private bool _computerBusy;
     private bool _computerOperator;
@@ -561,6 +636,7 @@
     {
         try
         {
+        if (key != "pairing") CancelDirectPairing();
         ActiveOneWireSection = key;
         _confirmRestart = null;
         _restartMfa = string.Empty;
@@ -787,10 +863,13 @@
                 _computerReviews = _computerOperator ? ComputerReviews.List(_trustedPeers) : [];
                 _localCapabilities = state.LocalCapabilities;
                 _advertisedPeers = state.AdvertisedPeers;
+                _destinations = state.Destinations;
                 Logger.LogInformation("1-Wire Security page initialized with {TrustedPeerCount} trusted peer(s).", _trustedPeers.Count);
                 ComponentActivity.RecordInformation(nameof(OneWireSecurity), nameof(InitializeAfterRenderAsync), "The 1-Wire Security runtime state finished loading after the interactive shell rendered.");
                 StateHasChanged();
             }).ConfigureAwait(false);
+            if (!isDisposed && new Uri(Navigation.Uri).Fragment == "#pairing" && ActiveOneWireSection == "identity")
+                await InvokeAsync(() => OnOneWireSectionChangedAsync("pairing")).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!isDisposed)
         {
@@ -835,7 +914,7 @@
     /// </summary>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The collection produced by the operation.</returns>
-    private async Task<(OneWireRuntimeSecurityStatus Status, IReadOnlyList<OneWireTrustedPeerDescriptor> TrustedPeers, IReadOnlyList<OneWireCapabilityDescriptor> LocalCapabilities, IReadOnlyList<OneWirePeerAdvertisement> AdvertisedPeers)> LoadSecurityStateAsync(CancellationToken cancellationToken)
+    private async Task<(OneWireRuntimeSecurityStatus Status, IReadOnlyList<OneWireTrustedPeerDescriptor> TrustedPeers, IReadOnlyList<OneWireCapabilityDescriptor> LocalCapabilities, IReadOnlyList<OneWirePeerAdvertisement> AdvertisedPeers, ComputerDestination[] Destinations)> LoadSecurityStateAsync(CancellationToken cancellationToken)
     {
         try
         {
@@ -845,7 +924,9 @@
             var trustedPeers = await Security.GetTrustedPeersAsync(timeoutCts.Token).ConfigureAwait(false);
             var localCapabilities = await CapabilityCatalog.GetLocalCapabilitiesAsync(timeoutCts.Token).ConfigureAwait(false);
             var advertisedPeers = PeerRegistry.GetPeers();
-            return (status, trustedPeers, localCapabilities, advertisedPeers);
+            ComputerDestination[] destinations = _computerOperator
+                ? await ComputerIdentity.ReadDestinationsAsync(timeoutCts.Token).ConfigureAwait(false) : [];
+            return (status, trustedPeers, localCapabilities, advertisedPeers, destinations);
         }
         catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
@@ -875,6 +956,7 @@
             _computerResult = string.Empty;
             _localCapabilities = state.LocalCapabilities;
             _advertisedPeers = state.AdvertisedPeers;
+            _destinations = state.Destinations;
             StateHasChanged();
         }).ConfigureAwait(false);
     
@@ -1080,6 +1162,128 @@
         {
             Logger.LogError(__componentMethodException, "Component method OneWireSecurity.EstablishTrustAsync failed.");
             throw;
+        }
+    }
+
+    /// <summary>Fill the exact commit only when requested. A revision label is never used as a Git hash.</summary>
+    /// <param name="source">Full revision from this running LocalGPT assembly.</param>
+    private void SelectLocalCommit(string source)
+    {
+        try { _peerCommit = source; }
+        catch (Exception ex) { Logger.LogError("Commit selection failed ({Type}).", ex.GetType().Name); throw; }
+    }
+
+    /// <summary>Close this circuit's pairing window and discard pending comparisons and MFA input.</summary>
+    private void CancelDirectPairing()
+    {
+        try
+        {
+            _directPairing?.Cancel();
+            _pairLocal = _pairRemote = null;
+            _pairCertificate = null;
+            _pairCompared = _pairOutbound = _waitingForTicket = false;
+            _pairCode = _pairName = _pairMessage = string.Empty;
+        }
+        catch (Exception ex) { Logger.LogError("Pairing cleanup failed ({Type}).", ex.GetType().Name); throw; }
+    }
+
+    /// <summary>Show one pairing step at a time on the local screen. Only the explicit approval action submits MFA locally.</summary>
+    /// <param name="action">The action selected by the operator on this device.</param>
+    /// <returns>Completion of the selected step or cancellation when this view closes.</returns>
+    private async Task PairComputerAsync(PairAction action)
+    {
+        if (!_computerOperator || _computerBusy || !OneWireOptions.Value.Enabled || isDisposed) return;
+        using var step = CancellationTokenSource.CreateLinkedTokenSource(lifetimeCts.Token);
+        _directPairing = step;
+        _computerBusy = true;
+        try
+        {
+            if (action == PairAction.Preview)
+            {
+                _pairOrigin = Computers.ResolveEndpoint(_pairOrigin.Trim()).GetLeftPart(UriPartial.Authority);
+                _pairMessage = "Reading the builder’s HTTPS certificate…";
+                var fingerprint = await Computers.PreviewCertificateAsync(_pairOrigin, step.Token).ConfigureAwait(true);
+                step.Token.ThrowIfCancellationRequested();
+                _pairCertificate = fingerprint;
+                _pairOutbound = true;
+                _pairMessage = _pairOrigin;
+                return;
+            }
+            if (action == PairAction.Approve)
+            {
+                if (!_pairCompared || _pairLocal == null || _pairRemote == null || _pairCertificate == null) return;
+                var destination = _pairOutbound
+                    ? new ComputerDestination(_pairName.Trim(), _pairRemote.PeerId, _pairOrigin, _pairCertificate) : null;
+                if (destination is { Valid: false } || destination != null && _destinations.Any(item =>
+                    item.PeerId != destination.PeerId && string.Equals(item.Name, destination.Name, StringComparison.OrdinalIgnoreCase)))
+                {
+                    _pairMessage = "Choose a unique builder name using letters, digits, spaces, hyphens or underscores.";
+                    return;
+                }
+                var identity = await Security.GetPublicDescriptorAsync(step.Token).ConfigureAwait(true);
+                if (identity.Fingerprint != _pairLocal.Fingerprint || _pairLocal.ExpiresUtc <= DateTimeOffset.UtcNow ||
+                    _pairRemote.ExpiresUtc <= DateTimeOffset.UtcNow) throw new InvalidDataException("Pairing expired.");
+                var request = new OneWireTrustEstablishmentRequest
+                {
+                    Ticket = _pairRemote, MfaCode = _pairCode.Trim(), ValidForMinutes = _validForMinutes
+                };
+                _pairCode = string.Empty;
+                if (!await ComputerIdentity.EstablishLocalTrustAsync(request, destination, step.Token).ConfigureAwait(true))
+                {
+                    _pairMessage = "Check your local authenticator code and try again.";
+                    return;
+                }
+                _directPairing = null;
+                CancelDirectPairing();
+                if (destination != null) EditComputerAddress(destination.Origin);
+                _pairMessage = destination == null ? "Approved here. Finish approval on the requesting computer."
+                    : $"Saved {destination.Name}. Once both devices approve, open Trusted peers to check the connection.";
+                await RefreshAsync(lifetimeCts.Token).ConfigureAwait(true);
+                return;
+            }
+            var local = await ComputerIdentity.CreateComputerTicketAsync(step.Token).ConfigureAwait(true);
+            step.Token.ThrowIfCancellationRequested();
+            _pairLocal = local;
+            _pairCompared = false;
+            if (action == PairAction.Receive)
+            {
+                _pairOutbound = false;
+                _pairCertificate = Computers.LocalCertificate(PairingListener);
+                _pairMessage = $"Open for one computer until {local.ExpiresUtc.LocalDateTime:t}. Compare this certificate on the requesting computer.";
+                _waitingForTicket = true;
+                var receive = Computers.ReceiveComputerAsync(local, step.Token);
+                StateHasChanged();
+                _pairRemote = await receive.ConfigureAwait(true);
+            }
+            else if (action == PairAction.Send && _pairOutbound && _pairCertificate != null)
+            {
+                _pairMessage = "Exchanging public tickets…";
+                _pairRemote = await Computers.SendComputerAsync(_pairOrigin, _pairCertificate, local, step.Token).ConfigureAwait(true);
+            }
+            step.Token.ThrowIfCancellationRequested();
+            _pairMessage = "Compare both 1-Wire fingerprints. Approve on each device using its own authenticator.";
+        }
+        catch (OperationCanceledException) when (step.IsCancellationRequested)
+        {
+            CancelDirectPairing();
+            Logger.LogDebug("The local computer pairing window closed.");
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Direct computer pairing failed ({Type}).", ex.GetType().Name);
+            CancelDirectPairing();
+            _pairMessage = action switch
+            {
+                PairAction.Preview => "Check the private HTTPS address, certificate name and expiry on the other computer.",
+                PairAction.Receive => "Pairing is closed. Check private HTTPS and close other pairing windows before retrying.",
+                PairAction.Send => "Reopen pairing on the builder, then check its certificate again. Both apps need direct pairing support.",
+                _ => "Check Trusted peers and the local identity before starting a fresh exchange."
+            };
+        }
+        finally
+        {
+            _directPairing = null;
+            _computerBusy = _waitingForTicket = false;
         }
     }
 
@@ -1413,6 +1617,7 @@
         _otpUri = string.Empty;
         _pairingTicketJson = string.Empty;
         _computerTicketJson = string.Empty;
+        CancelDirectPairing();
         _computerHistory.Clear();
         _computerResult = string.Empty;
         _allowReset = false;
@@ -1439,6 +1644,7 @@
         Navigation.LocationChanged -= OnSecurityLocationChanged;
         BrowserSessions.RequestsChanged -= RefreshBrowserBadgeAsync;
         ComputerReviews.Changed -= RefreshComputerReviewsAsync;
+        CancelDirectPairing();
         lifetimeCts.Cancel();
         lifetimeCts.Dispose();
     

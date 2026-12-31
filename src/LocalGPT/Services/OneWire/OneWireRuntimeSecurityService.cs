@@ -312,6 +312,47 @@ public sealed partial class OneWireRuntimeSecurityService : IOneWireRuntimeSecur
     /// <returns>A value indicating whether the requested condition or operation succeeded.</returns>
     public async Task<bool> EstablishTrustAsync(OneWireTrustEstablishmentRequest request, CancellationToken cancellationToken = default)
     {
+        try { return await EstablishLocalTrustAsync(request, null, cancellationToken).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("Trust request failed ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <summary>Read the local destination directory without exposing any identity secrets or changing trust.</summary>
+    /// <param name="token">Cancels access to the identity store.</param>
+    /// <returns>Immutable entries for computers with active local grants only.</returns>
+    internal async Task<ComputerDestination[]> ReadDestinationsAsync(CancellationToken token)
+    {
+        try
+        {
+            await gate.WaitAsync(token).ConfigureAwait(false);
+            try
+            {
+                var file = await LoadCoreAsync(false, token).ConfigureAwait(false);
+                var now = DateTimeOffset.UtcNow;
+                return file == null ? [] : file.ComputerDestinations.Where(item => item.Valid &&
+                    file.TrustedPeers.Any(peer => peer.PeerId == item.PeerId && peer.PeerId == OneWireComputerStatus.PeerPrefix + peer.Fingerprint &&
+                        peer.TrustLevel >= OneWireTrustLevel.MfaVerified && peer.ValidUntilUtc > now && peer.MfaVerifiedUntilUtc > now))
+                    .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+            }
+            finally { gate.Release(); }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("Could not read paired computers ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <summary>Validate the signed ticket and local MFA before saving the grant and optional outbound address together.</summary>
+    /// <param name="request">Local decision, signed ticket and requested lifetime.</param>
+    /// <param name="destination">Set only by the local pairing screen after comparing the certificate.</param>
+    /// <param name="cancellationToken">Cancels storage access.</param>
+    /// <returns>False for an incorrect MFA code.</returns>
+    internal async Task<bool> EstablishLocalTrustAsync(OneWireTrustEstablishmentRequest request, ComputerDestination? destination, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(request);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -320,6 +361,11 @@ public sealed partial class OneWireRuntimeSecurityService : IOneWireRuntimeSecur
                 ?? throw new InvalidOperationException("The runtime security file could not be created.");
             ValidatePairingTicket(request.Ticket);
             var incoming = request.Ticket;
+            if (destination != null && (!destination.Valid || destination.PeerId != incoming.PeerId ||
+                incoming.PeerId != OneWireComputerStatus.PeerPrefix + incoming.Fingerprint ||
+                file.ComputerDestinations.Any(d => d.PeerId != incoming.PeerId &&
+                    string.Equals(d.Name, destination.Name, StringComparison.OrdinalIgnoreCase))))
+                throw new InvalidDataException("Choose a unique computer name for this ticket.");
             if (incoming.PeerId.StartsWith(OneWireComputerStatus.PeerPrefix, StringComparison.OrdinalIgnoreCase) &&
                 (incoming.Application != "LocalGPT" || incoming.PeerId != OneWireComputerStatus.PeerPrefix + incoming.Fingerprint ||
                  string.Equals(incoming.Fingerprint, file.Fingerprint, StringComparison.OrdinalIgnoreCase)))
@@ -344,8 +390,11 @@ public sealed partial class OneWireRuntimeSecurityService : IOneWireRuntimeSecur
                 ValidUntilUtc = DateTimeOffset.UtcNow.Add(validity),
                 MfaVerifiedUntilUtc = DateTimeOffset.UtcNow.Add(validity)
             };
-            file.TrustedPeers.RemoveAll(peer => string.Equals(peer.PeerId, trusted.PeerId, StringComparison.OrdinalIgnoreCase));
+            file.TrustedPeers = file.TrustedPeers.Where(peer => !string.Equals(peer.PeerId, trusted.PeerId, StringComparison.OrdinalIgnoreCase)).ToList();
             file.TrustedPeers.Add(trusted);
+            file.ComputerDestinations = file.ComputerDestinations.Where(d => d.PeerId != trusted.PeerId).ToList();
+            if (destination != null) file.ComputerDestinations.Add(destination);
+            cached = null;
             await PersistCoreAsync(file, cancellationToken).ConfigureAwait(false);
             cached = file;
             logger.LogInformation("Established MFA-verified LocalGPT 1-Wire trust for peer {PeerId} until {ValidUntilUtc}.", trusted.PeerId, trusted.ValidUntilUtc);
@@ -432,6 +481,8 @@ public sealed partial class OneWireRuntimeSecurityService : IOneWireRuntimeSecur
             var removed = file.TrustedPeers.RemoveAll(peer => string.Equals(peer.PeerId, peerId, StringComparison.OrdinalIgnoreCase)) > 0;
             if (removed)
             {
+                file.ComputerDestinations.RemoveAll(d => string.Equals(d.PeerId, peerId, StringComparison.OrdinalIgnoreCase));
+                cached = null;
                 await PersistCoreAsync(file, cancellationToken).ConfigureAwait(false);
                 cached = file;
                 logger.LogWarning("Revoked LocalGPT 1-Wire trust for peer {PeerId}.", peerId);

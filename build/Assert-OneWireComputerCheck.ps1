@@ -42,7 +42,9 @@ $configured = [LocalGPT.BusinessObjects.OneWireOptions]::new()
 $options = [Microsoft.Extensions.Options.OptionsWrapper[LocalGPT.BusinessObjects.OneWireOptions]]::new($configured)
 $inboxType = [LocalGPT.Services.OneWire.ComputerReviewService]
 $inbox = [Activator]::CreateInstance($inboxType, [object[]]@($null, $null, $platform, $options, (New-CheckLogger $inboxType)))
-$checks = [Activator]::CreateInstance($type, [object[]]@($null, $codec, $null, $network, $platform, $inbox, $options, (New-CheckLogger $type)))
+$identityType = [LocalGPT.Services.OneWire.OneWireRuntimeSecurityService]
+$identity = [Activator]::CreateInstance($identityType, [object[]]@($null, $null, (New-CheckLogger $identityType)))
+$checks = [Activator]::CreateInstance($type, [object[]]@($identity, $codec, $null, $network, $platform, $inbox, $options, (New-CheckLogger $type)))
 $endpoint = Get-CheckMethod $type 'ResolveEndpoint'
 foreach ($address in 'https://192.168.10.11:5443', 'https://deck.local:5443/', 'https://[fd00::7]:5443', 'https://100.64.5.1') {
     $target = $endpoint.Invoke($checks, @($address))
@@ -223,6 +225,66 @@ if ($matchReceipt.Invoke($function,@($lookup,$replyStatus)) -or $matchReceipt.In
     throw 'An unrelated or missing receipt was accepted.'
 }
 Write-Host 'Native maintenance operator, approval boundaries and exact receipt checks passed.'
+
+# No identities are persisted. Exercise the real signed-ticket parser and one-use pairing gate.
+$exchange = Get-CheckMethod $type 'ExchangePublicTicket'
+$receive = Get-CheckMethod $type 'ReceiveComputerAsync'
+$ticketBytes = Get-CheckMethod $identityType 'BuildTicketBytes'
+function Assert-ClosedComputerExchange([string]$Content) {
+    try { $null = $exchange.Invoke($checks, @($Content)) }
+    catch {
+        $baseError = $_.Exception.GetBaseException()
+        if ($baseError -is [IO.InvalidDataException] -or $baseError -is [Security.Cryptography.CryptographicException]) { return }
+        throw
+    }
+    throw 'Unexpected public ticket exchange.'
+}
+$localTicket = [LocalGPT.WireProtocol.OneWirePairingTicket]::new()
+$localTicket.Fingerprint = 'A' * 64
+$localTicket.PeerId = 'localgpt-host-' + $localTicket.Fingerprint
+$other = [LocalGPT.WireProtocol.OneWirePairingTicket]::new()
+$other.Application = 'LocalGPT'
+$curve = [Security.Cryptography.ECCurve+NamedCurves]::nistP256
+$signing = [Security.Cryptography.ECDsa]::Create($curve)
+$agreement = [Security.Cryptography.ECDiffieHellman]::Create($curve)
+$cancelPair = [Threading.CancellationTokenSource]::new()
+try {
+    $signingPublic = $signing.ExportSubjectPublicKeyInfo()
+    $agreementPublic = $agreement.ExportSubjectPublicKeyInfo()
+    $other.SigningPublicKey = [Convert]::ToBase64String($signingPublic)
+    $other.KeyAgreementPublicKey = [Convert]::ToBase64String($agreementPublic)
+    $other.Fingerprint = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([byte[]]($agreementPublic + $signingPublic)))
+    $other.DisplayName = 'LocalGPT ' + [char]183 + ' ' + $other.Fingerprint.Substring(0,12)
+    $other.PeerId = 'localgpt-host-' + $other.Fingerprint
+    $encoded = $ticketBytes.Invoke($identity,@($other))
+    $other.Signature = [Convert]::ToBase64String($signing.SignData([byte[]]$encoded,[Security.Cryptography.HashAlgorithmName]::SHA256))
+    $wire = [Text.Json.JsonSerializer]::Serialize($other, $other.GetType(), [Text.Json.JsonSerializerOptions]::Default)
+    Assert-ClosedComputerExchange $wire
+    $waiting = $receive.Invoke($checks,@($localTicket,$cancelPair.Token))
+    Assert-ClosedComputerExchange ($wire.Replace('"KeyId":""','"KeyId":"tampered"'))
+    Assert-ClosedComputerExchange ($wire.Replace($other.Fingerprint,$localTicket.Fingerprint))
+    $public = $exchange.Invoke($checks,@($wire)) | ConvertFrom-Json
+    if ($public.PeerId -cne $localTicket.PeerId -or $waiting.GetAwaiter().GetResult().PeerId -cne $other.PeerId) { throw 'Pairing returned the wrong computer.' }
+    Assert-ClosedComputerExchange $wire
+    $waiting = $receive.Invoke($checks,@($localTicket,$cancelPair.Token))
+    $cancelPair.Cancel()
+    try { $null = $waiting.GetAwaiter().GetResult(); throw 'Pairing cancellation was ignored.' }
+    catch { if ($_.Exception.GetBaseException() -isnot [OperationCanceledException]) { throw } }
+    Assert-ClosedComputerExchange $wire
+}
+finally {
+    $cancelPair.Cancel()
+    $cancelPair.Dispose()
+    $agreement.Dispose()
+    $signing.Dispose()
+}
+$named = [Text.Json.JsonSerializer]::Deserialize('{"destination":"Steam Deck","requestRestartReview":true,"expectedRequestId":"' + $job + '"}',[type]$inputType,$json.Options)
+if ($named.Destination -cne 'Steam Deck' -or !$named.RequestRestartReview -or $named.ExpectedRequestId -ne $job) { throw 'Named restart selection lost its receipt.' }
+$restartOffer = Get-CheckMethod $inboxType 'OfferAfterBuild'
+try { $restartOffer.Invoke($inbox,@($sender,[guid]::NewGuid(),$job)); throw 'Restart offered with an invalid receipt.' }
+catch { if ($_.Exception.GetBaseException() -isnot [IO.InvalidDataException]) { throw } }
+if ($list.Invoke($inbox,(,$peers)).Count) { throw 'A rejected restart left an actionable request.' }
+Write-Host 'Direct pairing, cancellation, signed ticket integrity and restart receipt requirements passed.'
 
 # Exercise the real replace operation with non-sensitive text under the single ignored QA directory.
 $writerType = [LocalGPT.Services.ConfigurationWriter]

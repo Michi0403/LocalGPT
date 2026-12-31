@@ -23,7 +23,8 @@ public sealed class OneWireComputerStatusController(OneWireComputerCheckService 
     /// <param name="body">A protected 1-Wire capability request.</param>
     /// <param name="cancellationToken">Stops processing when the caller disconnects.</param>
     /// <returns>Protected JSON or a generic rejection without details about enrolled hosts.</returns>
-    [HttpPost(OneWireComputerStatus.Route), HttpPost(OneWireComputerStatus.ReviewRoute), Consumes("application/json"), RequestSizeLimit(OneWireComputerCheckService.MaximumBytes)]
+    [HttpPost(OneWireComputerStatus.Route), HttpPost(OneWireComputerStatus.ReviewRoute), HttpPost(OneWireComputerStatus.PairRoute),
+        Consumes("application/json"), RequestSizeLimit(OneWireComputerCheckService.MaximumBytes)]
     public async Task<IActionResult> Check([FromBody] JsonElement body, CancellationToken cancellationToken)
     {
         try
@@ -40,6 +41,8 @@ public sealed class OneWireComputerStatusController(OneWireComputerCheckService 
             var frame = body.GetRawText();
             if (Encoding.UTF8.GetByteCount(frame) > OneWireComputerCheckService.MaximumBytes)
                 return StatusCode(StatusCodes.Status413PayloadTooLarge);
+            if (string.Equals(Request.Path.Value?.TrimEnd('/'), "/" + OneWireComputerStatus.PairRoute, StringComparison.OrdinalIgnoreCase))
+                return Content(checks.ExchangePublicTicket(frame), "application/json", Encoding.UTF8);
             var review = string.Equals(Request.Path.Value?.TrimEnd('/'), "/" + OneWireComputerStatus.ReviewRoute, StringComparison.OrdinalIgnoreCase);
             return Content(await checks.AnswerAsync(frame, cancellationToken, review).ConfigureAwait(false), "application/json", Encoding.UTF8);
         }
