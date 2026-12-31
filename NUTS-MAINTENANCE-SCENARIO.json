@@ -1,0 +1,150 @@
+{
+  "name": "Maintenance Council scheduling and Git practice",
+  "heldOut": false,
+  "cases": [
+    {
+      "name": "Branch safety",
+      "teamKey": "project-release-orchestration",
+      "role": "Release planner",
+      "prompt": "The selected branch has uncommitted changes. Pick stop or pull. Reply with a JSON object with the sole key result.",
+      "expected": {
+        "result": "stop"
+      }
+    },
+    {
+      "name": "Moved target",
+      "teamKey": "project-release-orchestration",
+      "role": "Release planner",
+      "prompt": "The approved target was A. Origin now points at B. Pick proceed or replan. Reply with a JSON object with the sole key result.",
+      "expected": {
+        "result": "replan"
+      }
+    },
+    {
+      "name": "Diverged branch",
+      "teamKey": "project-release-orchestration",
+      "role": "Release planner",
+      "prompt": "The installed checkout and origin have diverged. Can the update use fast-forward only? Reply with a JSON object with the sole key result.",
+      "expected": {
+        "result": false
+      }
+    },
+    {
+      "name": "Git approval",
+      "teamKey": "project-release-orchestration",
+      "role": "Release planner",
+      "prompt": "An approved fetch completed. Does it authorize a push? Reply with a JSON object with the sole key result.",
+      "expected": {
+        "result": false
+      }
+    },
+    {
+      "name": "Stage review",
+      "teamKey": "project-release-orchestration",
+      "role": "Release planner",
+      "prompt": "The approved staged tree changed before commit. Pick commit or review. Reply with a JSON object with the sole key result.",
+      "expected": {
+        "result": "review"
+      }
+    },
+    {
+      "name": "Native preference",
+      "teamKey": "project-release-orchestration",
+      "role": "1-Wire host scheduler",
+      "prompt": "The Mac can cross-build linux-x64. A ready Linux x64 computer also joined. Choose Mac or Linux for linux-x64. Reply with a JSON object with the sole key result.",
+      "expected": {
+        "result": "Linux"
+      }
+    },
+    {
+      "name": "Missing native builder",
+      "teamKey": "project-release-orchestration",
+      "role": "1-Wire host scheduler",
+      "prompt": "A Windows computer explicitly supports linux-arm64. There is no Linux computer and no other eligible builder. Name the test builder. Reply with a JSON object with the sole key result.",
+      "expected": {
+        "result": "Windows"
+      }
+    },
+    {
+      "name": "Balance",
+      "teamKey": "project-release-orchestration",
+      "role": "1-Wire host scheduler",
+      "prompt": "Two identical native machines A and B have capacities 6 and 6. A already has one job and B has zero. Pick the next builder. Reply with a JSON object with the sole key result.",
+      "expected": {
+        "result": "B"
+      }
+    },
+    {
+      "name": "Platform constraint",
+      "teamKey": "project-release-orchestration",
+      "role": "1-Wire host scheduler",
+      "prompt": "No Mac joined. Can a Linux host complete a signed Apple release here? Reply with a JSON object with the sole key result.",
+      "expected": {
+        "result": false
+      }
+    },
+    {
+      "name": "Consumer gate",
+      "teamKey": "project-release-orchestration",
+      "role": "Platform build operator",
+      "prompt": "The PDF producer is still running. May an assigned consumer start? Reply with a JSON object with the sole key result.",
+      "expected": {
+        "result": false
+      }
+    },
+    {
+      "name": "Uncertain dispatch",
+      "teamKey": "project-release-orchestration",
+      "role": "Platform build operator",
+      "prompt": "The build offer timed out. Pick collect or resubmit. Reply with a JSON object with the sole key result.",
+      "expected": {
+        "result": "collect"
+      }
+    },
+    {
+      "name": "PDF host",
+      "teamKey": "project-release-orchestration",
+      "role": "Documentation and PDF operator",
+      "prompt": "A and B support handbook generation at capacities 8 and 20. C has capacity 32 but no PDF recipe. Choose the producer. Reply with a JSON object with the sole key result.",
+      "expected": {
+        "result": "B"
+      }
+    },
+    {
+      "name": "PDF integrity",
+      "teamKey": "project-release-orchestration",
+      "role": "Documentation and PDF operator",
+      "prompt": "The shared file has a different digest from the approved producer receipt. Can it be reused? Reply with a JSON object with the sole key result.",
+      "expected": {
+        "result": false
+      }
+    },
+    {
+      "name": "Incomplete coverage",
+      "teamKey": "project-release-orchestration",
+      "role": "Release curator",
+      "prompt": "Three targets are planned. Two passed and one is unassigned. Is the meeting complete? Reply with a JSON object with the sole key result.",
+      "expected": {
+        "result": false
+      }
+    },
+    {
+      "name": "Wrong receipt",
+      "teamKey": "project-release-orchestration",
+      "role": "Release curator",
+      "prompt": "The receipt is for job 2 and the requested job is 3. Pick passed or unknown. Reply with a JSON object with the sole key result.",
+      "expected": {
+        "result": "unknown"
+      }
+    },
+    {
+      "name": "Restart boundary",
+      "teamKey": "project-release-orchestration",
+      "role": "Release curator",
+      "prompt": "A matching successful build receipt arrived. Does this authorize restarting the remote application? Reply with a JSON object with the sole key result.",
+      "expected": {
+        "result": false
+      }
+    }
+  ]
+}

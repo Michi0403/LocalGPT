@@ -7,6 +7,23 @@ namespace LocalGPT.Interfaces;
 /// </summary>
 public interface IProjectMaintenanceService
 {
+    /// <summary>Run one locally approved, typed Git action inside a registered project.</summary>
+    /// <param name="input">Project, branch revision and reviewed Git action.</param>
+    /// <param name="git">Operator toolchain Git executable.</param>
+    /// <param name="confirmed">Human authorization from the local invocation.</param>
+    /// <param name="token">Cancels Git and any approved scan.</param>
+    /// <returns>Action-specific evidence without file contents or remote addresses.</returns>
+    Task<object> RunGitAsync(ProjectGitRequest input, string git, bool confirmed, CancellationToken token);
+
+    /// <summary>Read a clean Git branch from its registered root. Origin lookup is reserved for an approved local plan.</summary>
+    /// <param name="projectId">Local project owning the root.</param>
+    /// <param name="revisionId">Local revision selecting the branch.</param>
+    /// <param name="git">Native Git executable resolved by the local toolchain.</param>
+    /// <param name="checkOrigin">Read the configured origin tip only for projects allowing remote Git.</param>
+    /// <param name="token">Cancels inspection.</param>
+    /// <returns>Current checkout and the proposed exact target commit.</returns>
+    Task<(string Head, string Target)> InspectMeetingRevisionAsync(Guid projectId, Guid revisionId, string git, bool checkOrigin, CancellationToken token);
+
     /// <summary>Builds a review checklist from saved data without reading a repository or contacting a remote.</summary>
     /// <param name="details">Snapshot of the selected project and its verification history.</param>
     /// <param name="revisionId">Selected project revision, or null when no revision is selected.</param>

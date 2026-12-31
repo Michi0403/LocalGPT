@@ -11,7 +11,7 @@ namespace LocalGPT.Services.OneWire;
 /// <param name="platform">Checks the executable for native application startup.</param>
 /// <param name="options">The receiving operator's 1-Wire policy.</param>
 /// <param name="logger">Reports decisions without recording codes, peers or device details.</param>
-public sealed class ComputerReviewService(IOneWireRuntimeSecurityService security, IHostApplicationLifetime lifetime,
+public sealed partial class ComputerReviewService(IOneWireRuntimeSecurityService security, IHostApplicationLifetime lifetime,
     IPlatformRuntimeService platform, IOptions<OneWireOptions> options, ILogger<ComputerReviewService> logger)
 {
     internal const int RestartExitCode = 86;
@@ -40,6 +40,29 @@ public sealed class ComputerReviewService(IOneWireRuntimeSecurityService securit
     private readonly Dictionary<string, ComputerReview> pending = new(StringComparer.Ordinal);
     private int approved;
     private ComputerReview? runningBuild;
+    private Guid? localBuild;
+
+    /// <summary>Serialize locally assigned and remotely reviewed jobs against host restart.</summary>
+    /// <param name="id">Unique local job.</param>
+    /// <param name="begin">Acquire the host slot or release only the matching job.</param>
+    internal void LocalMeetingBuild(Guid id, bool begin)
+    {
+        try
+        {
+            lock (pending)
+            {
+                if (begin && (RestartApproved || runningBuild != null || localBuild != null))
+                    throw new InvalidOperationException("The selected host is busy.");
+                if (begin) localBuild = id;
+                else if (localBuild == id) localBuild = null;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("Meeting builder unavailable ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
     private readonly Dictionary<string, (DateTimeOffset Grant, DateTimeOffset Until, ComputerBuildReceipt Receipt)> receipts = new(StringComparer.Ordinal);
 
     /// <summary>Local interactive circuits subscribe while mounted. Only an invalidation is broadcast.</summary>
@@ -103,7 +126,7 @@ public sealed class ComputerReviewService(IOneWireRuntimeSecurityService securit
                 !List(await security.GetTrustedPeersAsync(token).ConfigureAwait(false)).Contains(review)) return false;
             lock (pending)
             {
-                if (RestartApproved || runningBuild != null || review.Expires <= DateTimeOffset.UtcNow ||
+                if (RestartApproved || runningBuild != null || localBuild != null || review.Expires <= DateTimeOffset.UtcNow ||
                     !pending.TryGetValue(review.PeerId, out var current) || current != review ||
                     !receipts.TryGetValue(review.PeerId, out var item) || item.Receipt.RequestId != review.Id) return false;
                 runningBuild = review;
@@ -121,9 +144,10 @@ public sealed class ComputerReviewService(IOneWireRuntimeSecurityService securit
 
     /// <summary>Publish only the outcome of an already claimed local verification.</summary>
     /// <param name="review">Request associated with this verification.</param>
+    /// <param name="handbookSha256">Digest of the verified meeting PDF if produced.</param>
     /// <param name="verification">Persisted local evidence or null after an interruption.</param>
     /// <returns>The same bounded receipt shown to the sender, or null for a stale claim.</returns>
-    internal ComputerBuildReceipt? CompleteBuild(ComputerReview review, ProjectBuildVerification? verification)
+    internal ComputerBuildReceipt? CompleteBuild(ComputerReview review, ProjectBuildVerification? verification, string? handbookSha256 = null)
     {
         try
         {
@@ -136,7 +160,7 @@ public sealed class ComputerReviewService(IOneWireRuntimeSecurityService securit
                 var passed = verification is { BuildSucceeded: true, SourceChangedDuringVerification: false } &&
                     (verification.TestsExecuted ? verification.TestsSucceeded : review.Build?.IncludeTests == false);
                 receipts[review.PeerId] = (item.Grant, item.Until, new(review.Id,
-                    verification is null ? "Incomplete" : passed ? "Passed" : "Failed"));
+                    verification is null ? "Incomplete" : passed ? "Passed" : "Failed") { HandbookSha256 = passed ? handbookSha256 : null });
                 return receipts[review.PeerId].Receipt;
             }
         }
@@ -267,7 +291,7 @@ public sealed class ComputerReviewService(IOneWireRuntimeSecurityService securit
             token.ThrowIfCancellationRequested();
             lock (pending)
             {
-                if (runningBuild != null ||
+                if (runningBuild != null || localBuild != null ||
                     !Dismiss(item) || Interlocked.CompareExchange(ref approved, 1, 0) != 0) return false;
             }
             logger.LogInformation("Local operator approved a graceful LocalGPT restart.");

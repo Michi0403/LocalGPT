@@ -79,7 +79,7 @@ $request.ExpiresUtc = [DateTimeOffset]::UtcNow.AddSeconds(30)
 $denied = $false
 try {
     $frame = $codec.Serialize($request,$true)
-    $null = $reply.Invoke($checks, @($frame, [Threading.CancellationToken]::None, $false)).GetAwaiter().GetResult()
+    $null = $reply.Invoke($checks, @($frame, [Threading.CancellationToken]::None, $false, $null)).GetAwaiter().GetResult()
 }
 catch { if ($_.Exception.GetBaseException() -isnot [IO.InvalidDataException]) { throw }; $denied = $true }
 if (!$denied) { throw 'An unprotected request was accepted.' }
@@ -177,13 +177,55 @@ $decodedStatus.Build = [LocalGPT.BusinessObjects.ComputerBuildReceipt]::new($job
 if ($valid.Invoke($checks,@($decodedStatus))) { throw 'An unknown peer result passed status validation.' }
 Write-Host 'Typed Council input and receipt serialization verified.'
 
+# Exercise the compiled allocator with bounded inventory data. No profiles, network exchanges or processes.
+$plannerType = [LocalGPT.Services.OneWire.MaintenancePlanner]
+$allocator = [Activator]::CreateInstance($plannerType,[object[]]@((New-CheckLogger $plannerType)))
+$allocate = Get-CheckMethod $plannerType 'Allocate'
+$memberType = $assembly.GetType('LocalGPT.BusinessObjects.MaintenanceMember',$true)
+$members = [Array]::CreateInstance($memberType,3)
+$commitId = 'c' * 40
+foreach ($i in 0,1,2) {
+    $inventory = [LocalGPT.BusinessObjects.MaintenanceEvidence]::new($commitId,$true,
+        [string[]]@('linux-x64','linux-arm64','browser-wasm','osx-arm64'),@(8,8,24)[$i],$true,$true)
+    $inventory.CanReadHandbook = $true
+    $members[$i] = [Activator]::CreateInstance($memberType,[object[]]@("node$i","peer$i",$null,[guid]::NewGuid(),
+        @('linux-x64','linux-x64','osx-arm64')[$i],$inventory,$null))
+}
+$matrix = [string[]]@('linux-arm64','linux-x64','win-x86','osx-arm64')
+$jobs = $allocate.Invoke($allocator,@($members,$matrix,$commitId,$true,$false,$true))
+if ($jobs.Count -ne 5 -or $jobs[0].Target -cne 'documentation' -or $jobs[0].Member.Name -cne 'node2' -or
+    ($jobs | Where-Object Target -CEQ 'osx-arm64').Member.Name -cne 'node2' -or
+    ($jobs | Where-Object Target -CEQ 'linux-x64').Member.Name -cne 'node0' -or
+    ($jobs | Where-Object Target -CEQ 'linux-arm64').Member.Name -cne 'node1' -or
+    ($jobs | Where-Object Target -CEQ 'win-x86').State -cne 'Unassigned') { throw 'Incorrect Council allocation.' }
+$members[2].Evidence.Commit = 'a' * 40
+$jobs = $allocate.Invoke($allocator,@($members,$matrix,$commitId,$true,$false,$false))
+if (($jobs | Where-Object Target -CEQ 'osx-arm64').State -cne 'Unassigned') { throw 'A release used a cross-signing or stale host.' }
+$jobs = $allocate.Invoke($allocator,@($members,([string[]]@('browser-wasm','osx-arm64')),$commitId,$false,$true,$false))
+if ($jobs.Count -ne 2 -or $jobs[0].Member.Name -cne 'node2' -or $jobs[1].State -cne 'Ready') { throw 'Cross-project allocation failed.' }
+foreach ($bad in 'linux-x64 --help','../folder','documentation','-bad','test;run') {
+    $rejected = $false
+    try { $null = $allocate.Invoke($allocator,@($members,([string[]]@($bad)),$commitId,$false,$true,$false)) }
+    catch { $rejected = $true }
+    if (!$rejected) { throw 'An invalid target reached the work plan.' }
+}
+$assessmentType = [LocalGPT.Services.NutsBenchmarkAssessment]
+$assessment = [Activator]::CreateInstance($assessmentType,[object[]]@($null,$null,(New-CheckLogger $assessmentType)))
+$practicePath = Join-Path (Split-Path -Parent $PSScriptRoot) 'NUTS-MAINTENANCE-SCENARIO.json'
+$practice = (Get-CheckMethod $assessmentType 'Parse').Invoke($assessment,@([IO.File]::ReadAllText($practicePath)))
+(Get-CheckMethod $assessmentType 'ValidateDefinition').Invoke($assessment,@($practice))
+if ($practice.HeldOut -or $practice.Cases.Count -lt 16) { throw 'Missing maintenance practice cases.' }
+
 # Check the actual seeded operator and handlers. Never contact a host or approve a compiler.
 $seedType = [LocalGPT.Services.OrganicCouncilBlueprintSeedDataService]
 $seed = [Activator]::CreateInstance($seedType, [object[]]@((New-CheckLogger $seedType)))
 $team = (Get-CheckMethod $seedType 'CreateProjectReleaseOrchestrationTeam').Invoke($seed,$null)
+foreach ($case in $practice.Cases) {
+    if ($case.TeamKey -cne $team.Key -or $team.Roles.Role -cnotcontains $case.Role) { throw 'Unknown maintenance practice role.' }
+}
 $operators = @($team.WorkflowSteps | Where-Object Key -CEQ 'release-builds')
 if ($operators.Count -ne 1) { throw "Expected one build operator. Found $($operators.Count)." }
-foreach ($name in 'project.revision.build.verify','onewire.computer.build','onewire.computer.build.review') {
+foreach ($name in 'onewire.maintenance.meeting','project.revision.build.verify','onewire.computer.build','onewire.computer.build.review') {
     if (!$operators[0].CanUseOrganicFunctions -or $operators[0].AllowedAutomaticFunctions -cnotcontains $name -or
         $team.PreferredCapabilities -cnotcontains $name) { throw "Missing native maintenance action $name." }
 }
@@ -194,7 +236,14 @@ if (!$policy.RequiresHumanConfirmation -or !$policy.SupportsDeferredApprovalRequ
     throw 'The receiving Council must require independent approval.'
 }
 $null = $policy.ParameterSchemaJson | ConvertFrom-Json
-foreach ($handler in $review,$function) {
+$meetingType = [LocalGPT.Services.OneWire.OneWireMaintenanceMeetingFunction]
+$meetingHandler = [Activator]::CreateInstance($meetingType,[object[]]@($null,$null,$null,$json,(New-CheckLogger $meetingType)))
+$gitType = [LocalGPT.Services.ProjectGitFunction]
+$gitHandler = [Activator]::CreateInstance($gitType,[object[]]@($null,$null,$null,$null,$json,(New-CheckLogger $gitType)))
+foreach ($handler in $review,$function,$meetingHandler,$gitHandler) {
+    $null = $handler.Descriptor.ParameterSchemaJson | ConvertFrom-Json
+    if (!$handler.Descriptor.RequiresHumanConfirmation -or $handler.Descriptor.SupportsAutomaticInvocation -or
+        !$handler.Descriptor.SupportsDeferredApprovalRequest) { throw 'Council approval policy changed.' }
     foreach ($mode in 'unapproved','preview','automatic') {
         $call = [LocalGPT.BusinessObjects.DxAiFunctionInvocationRequest]::new()
         $call.PreviewOnly = $mode -eq 'preview'

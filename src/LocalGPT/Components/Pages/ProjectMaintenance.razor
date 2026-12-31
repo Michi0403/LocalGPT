@@ -328,18 +328,37 @@
                         <strong>1-Wire · @brief.Project · @brief.Branch · @(brief.IncludeTests ? "Build and test" : "Build")</strong>
                         <p>From @review.PeerId · expires @review.Expires.LocalDateTime.ToString("T")</p>
                         <p>Requested commit <code>@brief.Commit</code></p>
+                        @if (brief.Work is { } job)
+                        {
+                            <p>Meeting @job.MeetingId · @job.Mode · @job.Target · use this project's saved compiler and workspace recipe.</p>
+                            @if (job.FastForward)
+                            {
+                                <p>Approval also fetches origin, fast-forwards from <code>@job.FromCommit</code> to the requested commit and refreshes the project scan.</p>
+                            }
+                            @if (job.Target == "documentation")
+                            {
+                                <p>Write one new PDF in the configured shared folder and return its checksum.</p>
+                            }
+                            @if (job.HandbookSha256 != null)
+                            {
+                                <p>Verify and use the shared PDF with SHA-256 <code>@job.HandbookSha256</code>.</p>
+                            }
+                        }
                         @if (!matched)
                         {
                             <p>Select the matching local project and branch. Use the Git root for the revision and scan its files.</p>
                         }
                         else
                         {
+                            @if (brief.Work == null)
+                            {
                             <p>Verify the Git executable in <a href="/install#toolchains">Toolchains</a>. Review the local compiler, build and test arguments above. Only the result and request ID return to the sender.</p>
+                            }
                             @if (brief.IncludeTests && string.IsNullOrWhiteSpace(buildEdit.TestArguments))
                             {
                                 <p>This request requires local test arguments.</p>
                             }
-                            <DxButton Text="Approve build and share result"
+                            <DxButton Text="@(brief.Work?.FastForward == true ? "Approve update, scan and build" : "Approve build and share result")"
                                       Enabled="@(CanVerifyBuild && (!brief.IncludeTests || !string.IsNullOrWhiteSpace(buildEdit.TestArguments)))"
                                       Click="() => RunPeerBuildAsync(review)" />
                         }
@@ -456,7 +475,10 @@
                 !selectedProject.Revisions.Any(item => item.Id == revisionId && item.BranchName == brief.Branch) ||
                 brief.IncludeTests && string.IsNullOrWhiteSpace(buildEdit.TestArguments)) return;
             var token = peerLifetime.Token;
-            var local = new RunProjectBuildVerificationRequest
+            var local = brief.Work != null ? new RunProjectBuildVerificationRequest
+            {
+                RevisionId = revisionId, TimeoutSeconds = buildEdit.TimeoutSeconds, UserConfirmed = true
+            } : new RunProjectBuildVerificationRequest
             {
                 RevisionId = revisionId, CompilerInstallationId = compilerId, Configuration = buildEdit.Configuration,
                 Arguments = buildEdit.Arguments, TestArguments = buildEdit.TestArguments, TimeoutSeconds = buildEdit.TimeoutSeconds,

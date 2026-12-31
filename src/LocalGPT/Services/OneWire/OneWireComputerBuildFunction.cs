@@ -54,7 +54,7 @@ public sealed class OneWireComputerBuildFunction(OneWireComputerCheckService che
                 return json.InvalidParameters("Use a request ID only when reading a receipt.");
             if (input.RequestRestartReview && !input.ExpectedRequestId.HasValue)
                 return json.InvalidParameters("A restart review requires the successful build request ID.");
-            if (input.Build is { Valid: false } || (input.Destination == null
+            if (input.Build?.Work != null || input.Build is { Valid: false } || (input.Destination == null
                 ? string.IsNullOrWhiteSpace(input.PeerId) || string.IsNullOrWhiteSpace(input.Origin)
                 : explicitAddress || string.IsNullOrWhiteSpace(input.Destination) || input.Destination.Length > 48))
                 return json.InvalidParameters("Choose one saved destination or a peer and origin. Check the exact Git coordinates.");

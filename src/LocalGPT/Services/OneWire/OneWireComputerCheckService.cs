@@ -96,14 +96,17 @@ public sealed partial class OneWireComputerCheckService(OneWireRuntimeSecuritySe
     /// <param name="review">Optional fixed action requiring a separate local decision.</param>
     /// <param name="instance">Application instance already checked at this address before requesting review.</param>
     /// <param name="build">Branch, exact commit and test choice for a build review.</param>
+    /// <param name="offerId">Fresh message ID retained to reconcile interrupted meeting submissions.</param>
+    /// <param name="survey">Optional project inventory for enrolled computers only.</param>
     /// <param name="passedBuild">Successful receipt the receiver must still hold for a Council restart review.</param>
     /// <returns>The authenticated report from this peer for this request only.</returns>
     internal async Task<OneWireComputerStatus> CheckAsync(string peerId, string origin, CancellationToken cancellationToken,
-        ComputerReviewKind? review = null, Guid? instance = null, ComputerBuildBrief? build = null, Guid? passedBuild = null)
+        ComputerReviewKind? review = null, Guid? instance = null, ComputerBuildBrief? build = null, Guid? passedBuild = null,
+        MaintenanceSurvey? survey = null, Guid? offerId = null)
     {
         try
         {
-            if (!options.Value.Enabled || review.HasValue != instance.HasValue || instance == Guid.Empty ||
+            if (!options.Value.Enabled || offerId.HasValue && (offerId == Guid.Empty || build?.Work == null) || survey != null && (review.HasValue || !survey.Valid) || review.HasValue != instance.HasValue || instance == Guid.Empty ||
                 (review == ComputerReviewKind.Build ? build is not { Valid: true } : build != null) ||
                 review is { } kind && !Enum.IsDefined(kind))
                 throw new InvalidDataException("A fresh computer check is required.");
@@ -112,11 +115,12 @@ public sealed partial class OneWireComputerCheckService(OneWireRuntimeSecuritySe
             var (local, _) = await RequireLinkAsync(peerId, cancellationToken).ConfigureAwait(false);
             var request = new OneWireEnvelope
             {
-                SourcePeerId = local, TargetPeerId = peerId, MessageType = OneWireMessageType.CapabilityRequest,
+                MessageId = offerId ?? Guid.NewGuid(), SourcePeerId = local, TargetPeerId = peerId, MessageType = OneWireMessageType.CapabilityRequest,
                 CapabilityKey = review.HasValue ? OneWireComputerStatus.ReviewCapability : OneWireComputerStatus.Capability,
                 ExpiresUtc = DateTimeOffset.UtcNow.AddSeconds(30),
                 Properties = review is { } action
                     ? new() { [action.ToString()] = JsonSerializer.SerializeToElement(instance) }
+                    : survey != null ? new() { ["Survey"] = JsonSerializer.SerializeToElement(survey) }
                     : new() { ["Status"] = JsonSerializer.SerializeToElement(true) }
             };
             if (build != null) request.Properties!["Checkout"] = JsonSerializer.SerializeToElement(build);
@@ -137,6 +141,7 @@ public sealed partial class OneWireComputerCheckService(OneWireRuntimeSecuritySe
             await OpenAsync(reply, OneWireMessageType.CapabilityResponse, request.CapabilityKey, cancellationToken).ConfigureAwait(false);
             if (reply.Properties is not { Count: 1 } values || !values.TryGetValue("Status", out var value) ||
                 value.Deserialize<OneWireComputerStatus>() is not { } status || !ValidStatus(status) ||
+                (survey == null ? status.Maintenance != null : status.Maintenance is not { Valid: true }) ||
                 instance.HasValue && instance.Value != status.Instance ||
                 build != null && status.Build?.RequestId != request.MessageId)
                 throw new InvalidDataException("The peer returned an invalid application status.");
@@ -152,9 +157,10 @@ public sealed partial class OneWireComputerCheckService(OneWireRuntimeSecuritySe
     /// <summary>Answer a status check or record a fixed request for local review. Never dispatch a remote function.</summary>
     /// <param name="frame">Bounded signed and encrypted 1-Wire request.</param>
     /// <param name="cancellationToken">Stops processing if the caller disconnects.</param>
+    /// <param name="participant">Request-scoped enrollment and checkout checks.</param>
     /// <param name="review">True exclusively on the separate local review request route.</param>
     /// <returns>A protected reply bound to the exact original sender and request.</returns>
-    internal async Task<string> AnswerAsync(string frame, CancellationToken cancellationToken, bool review)
+    internal async Task<string> AnswerAsync(string frame, CancellationToken cancellationToken, bool review, MaintenanceParticipantService? participant)
     {
         try
         {
@@ -164,6 +170,7 @@ public sealed partial class OneWireComputerCheckService(OneWireRuntimeSecuritySe
             var capability = review ? OneWireComputerStatus.ReviewCapability : OneWireComputerStatus.Capability;
             var sender = await OpenAsync(request, OneWireMessageType.CapabilityRequest, capability, cancellationToken).ConfigureAwait(false);
             if (request.Properties is not { } values) throw new InvalidDataException("Expected a single request.");
+            MaintenanceEvidence? evidence = null;
             if (review)
             {
                 ComputerBuildBrief? build = null;
@@ -182,13 +189,21 @@ public sealed partial class OneWireComputerCheckService(OneWireRuntimeSecuritySe
                 if (field.Key is not ("Restart" or "Update" or "Build") || field.Value.ValueKind != JsonValueKind.String ||
                     !field.Value.TryGetGuid(out var instance) || instance != Local.Instance)
                     throw new InvalidDataException("This request is not for the current application.");
+                if (build?.Work != null)
+                    await (participant ?? throw new InvalidDataException()).RequireEnrollmentAsync(sender.PeerId, cancellationToken).ConfigureAwait(false);
                 if (passed.HasValue) reviews.OfferAfterBuild(sender, request.MessageId, passed.Value);
                 else reviews.Offer(sender, request.MessageId, Enum.Parse<ComputerReviewKind>(field.Key), build);
                 await reviews.NotifyAsync().ConfigureAwait(false);
             }
+            else if (values.Count == 1 && values.TryGetValue("Survey", out var question) && participant != null)
+            {
+                await participant.RequireEnrollmentAsync(sender.PeerId, cancellationToken).ConfigureAwait(false);
+                var survey = question.Deserialize<MaintenanceSurvey>() ?? throw new InvalidDataException();
+                evidence = (await participant.InspectAsync(survey, null, false, cancellationToken).ConfigureAwait(false)).Evidence;
+            }
             else if (values.Count != 1 || !values.TryGetValue("Status", out var value) || value.ValueKind != JsonValueKind.True)
                 throw new InvalidDataException("Expected a status request.");
-            var status = Local with { Build = reviews.ResultFor(sender) };
+            var status = Local with { Build = reviews.ResultFor(sender), Maintenance = evidence };
             return await SealAsync(new OneWireEnvelope
             {
                 SourcePeerId = request.TargetPeerId, TargetPeerId = request.SourcePeerId,
@@ -349,6 +364,7 @@ public sealed partial class OneWireComputerCheckService(OneWireRuntimeSecuritySe
         try
         {
             return status.Instance != Guid.Empty &&
+                (status.Build?.HandbookSha256 is not { } digest || status.Build.State == "Passed" && digest.Length == 64 && digest.All(char.IsAsciiHexDigit)) &&
                 (status.SourceCommit == null || status.SourceCommit is { Length: 40 or 64 } && status.SourceCommit.All(char.IsAsciiHexDigit)) &&
                 (status.Build == null || status.Build.RequestId != Guid.Empty && status.Build.State is
                     "Pending" or "Running" or "Dismissed" or "Expired" or "Passed" or "Failed" or "Incomplete") &&

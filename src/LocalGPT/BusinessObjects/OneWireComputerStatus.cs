@@ -14,6 +14,9 @@ public sealed record OneWireComputerStatus(string Version, string Platform, stri
     /// <summary>Latest bounded build result visible to this requesting trust grant only.</summary>
     public ComputerBuildReceipt? Build { get; init; }
 
+    /// <summary>Present only after an enrolled maintenance survey has been authenticated.</summary>
+    public MaintenanceEvidence? Maintenance { get; init; }
+
     internal const string PeerPrefix = "localgpt-host-";
     internal const string Capability = "onewire.computer.status";
     internal const string Route = "api/onewire/team/computer-status";
@@ -40,7 +43,11 @@ internal sealed record ComputerReview(Guid Id, string PeerId, DateTimeOffset Gra
 /// <summary>Result of a peer build request. Contains no logs or workspace paths.</summary>
 /// <param name="RequestId">ID of the originating signed request.</param>
 /// <param name="State">Latest decision or verified build outcome for this request.</param>
-public sealed record ComputerBuildReceipt(Guid RequestId, string State);
+public sealed record ComputerBuildReceipt(Guid RequestId, string State)
+{
+    /// <summary>Optional digest of the handbook produced for the approved meeting.</summary>
+    public string? HandbookSha256 { get; init; }
+}
 
 /// <summary>Exact checkout requested for a local compiler review.</summary>
 /// <param name="Project">Project name as registered on the receiving computer.</param>
@@ -51,15 +58,24 @@ public sealed record ComputerBuildReceipt(Guid RequestId, string State);
 public sealed record ComputerBuildBrief(string Project, string Branch, string Commit,
     [property: System.Text.Json.Serialization.JsonRequired] bool IncludeTests)
 {
+    /// <summary>Optional role and approved runtime assignment for a shared meeting.</summary>
+    public MaintenanceWork? Work { get; init; }
+
     /// <summary>Only bounded display names and exact Git coordinates can cross the computer link.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    internal bool Valid => Project is { Length: > 0 and <= 100 } && Project.Trim() == Project &&
-        Project.All(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' or '.') &&
-        Branch is { Length: > 0 and <= 160 } && !Branch.StartsWith('-') &&
-        Branch.All(c => char.IsAsciiLetterOrDigit(c) || c is '/' or '-' or '_' or '.') &&
-        Branch.Split('/').All(part => part.Length > 0 && !part.StartsWith('.') && !part.EndsWith('.') &&
-            !part.EndsWith(".lock", StringComparison.Ordinal) && !part.Contains("..", StringComparison.Ordinal)) &&
-        Commit is { Length: 40 or 64 } && Commit.All(char.IsAsciiHexDigit) && Commit.Any(c => c != '0');
+    internal bool Valid => ValidNames(Project, Branch) && Commit is { Length: 40 or 64 } &&
+        Commit.All(char.IsAsciiHexDigit) && Commit.Any(c => c != '0') && (Work == null ||
+            Work.Valid && Work.FastForward == !string.Equals(Commit, Work.FromCommit, StringComparison.OrdinalIgnoreCase) &&
+            !IncludeTests);
+
+    /// <summary>Accept only plain project names and literal branch names in both surveys and offers.</summary>
+    internal static bool ValidNames(string project, string branch) =>
+        project is { Length: > 0 and <= 100 } && project.Trim() == project &&
+        project.All(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' or '.') &&
+        branch is { Length: > 0 and <= 160 } && !branch.StartsWith('-') &&
+        branch.All(c => char.IsAsciiLetterOrDigit(c) || c is '/' or '-' or '_' or '.') &&
+        branch.Split('/').All(part => part.Length > 0 && !part.StartsWith('.') && !part.EndsWith('.') &&
+            !part.EndsWith(".lock", StringComparison.Ordinal) && !part.Contains("..", StringComparison.Ordinal));
 }
 
 /// <summary>Inputs to the user-approved Council build exchange.</summary>

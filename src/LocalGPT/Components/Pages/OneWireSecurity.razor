@@ -4,6 +4,7 @@
 @attribute [LocalGptUiLayoutSurface("workbench", "1-Wire Security · workbench", "/onewire-security")]
 @using System.Text.Json
 @inject IOneWireRuntimeSecurityService Security
+@inject IOneWireCouncilHostEnrollmentService CouncilHosts
 @inject LocalGPT.Services.OneWire.OneWireRuntimeSecurityService ComputerIdentity
 @inject LocalGPT.Services.OneWire.OneWireComputerCheckService Computers
 @inject LocalGPT.Services.OneWire.ComputerReviewService ComputerReviews
@@ -447,6 +448,11 @@
                                     {
                                         <DxButton Text="Check version" Enabled="@(!_computerBusy && peer.ValidUntilUtc > DateTimeOffset.UtcNow && peer.MfaVerifiedUntilUtc > DateTimeOffset.UtcNow)"
                                                   Click="() => CheckComputerAsync(peer)" />
+                                        var enrolled = _enrolled.Contains(peer.PeerId);
+                                        <DxButton Text="@(enrolled ? "Leave maintenance meetings" : "Join maintenance meetings")"
+                                                  Enabled="@(!_computerBusy && (enrolled || peer.MfaVerifiedUntilUtc > DateTimeOffset.UtcNow && peer.ValidUntilUtc > DateTimeOffset.UtcNow))"
+                                                  Click="() => SetMeetingEnrollmentAsync(peer, !enrolled)" />
+                                        <small>Joining allows this computer to exchange project names, Git revisions and build capabilities with this peer. Each build needs separate approval.</small>
                                         @if (_checkedPeer == peer.PeerId)
                                         {
                                             <DxButton Text="Request update review" Enabled="@(!_computerBusy)" Click="() => CheckComputerAsync(peer, ComputerReviewKind.Update)" />
@@ -584,7 +590,30 @@
     private bool _waitingForTicket;
     private string _computerResult = string.Empty;
     private bool _computerBusy;
+    private HashSet<string> _enrolled = [];
     private bool _computerOperator;
+
+    /// <summary>Commit the explicit enrollment decision from the local trusted-computer row.</summary>
+    /// <param name="peer">Currently visible computer.</param>
+    /// <param name="join">True only for a click on Join.</param>
+    /// <returns>Completion after the refreshed approval list has been rendered.</returns>
+    private async Task SetMeetingEnrollmentAsync(OneWireTrustedPeerDescriptor peer, bool join)
+    {
+        if (!_computerOperator || _computerBusy || isDisposed || !OneWireOptions.Value.Enabled || !_trustedPeers.Contains(peer)) return;
+        _computerBusy = true;
+        try
+        {
+            if (join) await CouncilHosts.EnrollAsync(peer.PeerId, join);
+            else await CouncilHosts.RemoveAsync(peer.PeerId, !join);
+            await RefreshAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning("Meeting enrollment failed ({Type}).", ex.GetType().Name);
+            _computerResult = "Check your active 1-Wire approvals and try again.";
+        }
+        finally { _computerBusy = false; }
+    }
     private string? _checkedPeer;
     private string _peerProject = string.Empty;
     private string _peerBranch = string.Empty;
@@ -880,7 +909,7 @@
                 _computerReviews = _computerOperator ? ComputerReviews.List(_trustedPeers) : [];
                 _localCapabilities = state.LocalCapabilities;
                 _advertisedPeers = state.AdvertisedPeers;
-                _destinations = state.Destinations;
+                (_destinations, _enrolled) = (state.Destinations, state.Enrolled);
                 Logger.LogInformation("1-Wire Security page initialized with {TrustedPeerCount} trusted peer(s).", _trustedPeers.Count);
                 ComponentActivity.RecordInformation(nameof(OneWireSecurity), nameof(InitializeAfterRenderAsync), "The 1-Wire Security runtime state finished loading after the interactive shell rendered.");
                 StateHasChanged();
@@ -931,7 +960,7 @@
     /// </summary>
     /// <param name="cancellationToken">Cancellation token that allows the caller to stop the asynchronous operation.</param>
     /// <returns>The collection produced by the operation.</returns>
-    private async Task<(OneWireRuntimeSecurityStatus Status, IReadOnlyList<OneWireTrustedPeerDescriptor> TrustedPeers, IReadOnlyList<OneWireCapabilityDescriptor> LocalCapabilities, IReadOnlyList<OneWirePeerAdvertisement> AdvertisedPeers, ComputerDestination[] Destinations)> LoadSecurityStateAsync(CancellationToken cancellationToken)
+    private async Task<(OneWireRuntimeSecurityStatus Status, IReadOnlyList<OneWireTrustedPeerDescriptor> TrustedPeers, IReadOnlyList<OneWireCapabilityDescriptor> LocalCapabilities, IReadOnlyList<OneWirePeerAdvertisement> AdvertisedPeers, ComputerDestination[] Destinations, HashSet<string> Enrolled)> LoadSecurityStateAsync(CancellationToken cancellationToken)
     {
         try
         {
@@ -943,7 +972,11 @@
             var advertisedPeers = PeerRegistry.GetPeers();
             ComputerDestination[] destinations = _computerOperator
                 ? await ComputerIdentity.ReadDestinationsAsync(timeoutCts.Token).ConfigureAwait(false) : [];
-            return (status, trustedPeers, localCapabilities, advertisedPeers, destinations);
+            HashSet<string> enrolled = _computerOperator
+                ? (await CouncilHosts.ListAsync(timeoutCts.Token).ConfigureAwait(false))
+                    .Where(h => trustedPeers.Any(p => p.PeerId == h.PeerId && h.EnrolledAtUtc >= p.TrustedUtc))
+                    .Select(h => h.PeerId).ToHashSet(StringComparer.Ordinal) : [];
+            return (status, trustedPeers, localCapabilities, advertisedPeers, destinations, enrolled);
         }
         catch (Exception operationFailure) when (operationFailure is not OperationCanceledException)
         {
@@ -973,7 +1006,7 @@
             _computerResult = string.Empty;
             _localCapabilities = state.LocalCapabilities;
             _advertisedPeers = state.AdvertisedPeers;
-            _destinations = state.Destinations;
+            (_destinations, _enrolled) = (state.Destinations, state.Enrolled);
             StateHasChanged();
         }).ConfigureAwait(false);
     

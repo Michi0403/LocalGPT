@@ -137,7 +137,39 @@ Choose **Project Maintenance & Cross-Platform Publisher**. Check the host plan w
 2. On the builder, set up a project-specific workspace with a validated preferred compiler and saved build arguments. Ask the local Council for `onewire.computer.build.review` with `action=pending`. Review the sender and checkout. For a build without separate tests, use `action=verify` with that exact `peerId`, `requestId` and `build`, plus the local `projectId` and `revisionId`. Approve the verification separately. It uses Debug and the saved local command. For explicit test arguments or another configuration use **Project maintenance** instead. Both routes claim a request only once.
 3. On the sender, check `onewire.computer.build` with the same destination plus `expectedRequestId`, omitting `build`. A missing or replaced receipt means the outcome is unknown. Record the matching result before a restart. If separately requested, the Council may send `requestRestartReview=true` with that exact successful receipt ID and destination. The receiving operator must review the request and approve with fresh MFA. Check the process instance again afterward. A passing build alone does not establish package readiness.
 
-Git pulls, branch switches, restarts, publishing and package transfers remain separate steps. Saving settings on Linux or macOS replaces the settings file with an owner-only file.
+Individual requests leave Git pulls, branch switches, restarts, publishing and package transfers to separate steps. Saving settings on Linux or macOS replaces the settings file with an owner-only file.
+
+## Coordinate a maintenance meeting
+
+Open **1-Wire Security → Trusted peers** on both computers after pairing. Choose **Join maintenance meetings** for each named builder and its coordinator. Both ends must allow the exchange. Re-enroll after pairing again. The inventory includes project name, branch, checkout commit, platform, capacity and supported targets. Commands, local paths and credentials stay on the builder.
+
+Register the same project name and branch on each computer. Select a unique revision for that branch on each builder, set its root to the Git checkout and scan the sources. Save a project workspace that contains the checkout, verify read and write access, validate the preferred compiler and save its arguments. The compiler can also be a local build tool that runs the project's own reviewed recipes.
+
+Ask the **Project Maintenance & Cross-Platform Publisher** Council to plan a test build for your selected project. Try “Check our release branch against origin, then show who can build linux-x64 and linux-arm64 and who will make the handbook.”
+
+1. The scheduler calls `onewire.maintenance.meeting` with action **plan**. It checks each available participant and pins an exact Git commit. Checking origin is optional and requires remote Git sync in project settings. Local changes, an unexpected upstream, a moved tip or divergent history stop a proposed fast-forward.
+2. Review the scheduled tasks before **dispatch**. Each receiving computer reviews its own job in **Project maintenance** or through the receiving Council. An approved update fetches the branch, advances to the exact commit and refreshes the source scan. Test mode uses the saved Debug recipe. Include any test suite in that recipe and have it return a failing exit code if tests fail.
+3. **Collect** checks the exact request IDs. Dispatch subsequent ready tasks after review. One job at a time runs per assigned computer. Unknown results need reconciliation. Unassigned targets remain visible. A plan lives in the initiating process for two hours. Restarting it discards the plan. A passed command still needs separate artifact verification and release approval.
+
+### Configure each builder
+
+Use the project workspace environment settings. List the exact targets in the meeting for a custom matrix. A test plan otherwise covers native and advertised targets. The default release plan covers Windows x86, x64 and ARM64, Linux x64 and ARM64, and both Mac architectures.
+
+| Workspace variable | Local meaning |
+| --- | --- |
+| LOCALGPT_COUNCIL_TARGETS | Comma-separated extra targets such as linux-arm64 or browser-wasm. Cross builds need a runtime placeholder in the selected recipe. |
+| LOCALGPT_COUNCIL_RELEASE | Optional release arguments for the validated compiler, including {runtime}. Set only a build recipe that enforces your project's release checks. Keep publishing separate. |
+| LOCALGPT_COUNCIL_RELEASE_BRANCH | Exact allowed release branch. Defaults to main. |
+| LOCALGPT_COUNCIL_SHARE | Existing shared directory mounted outside each checkout. Use the local path on each computer. |
+| LOCALGPT_COUNCIL_DOCUMENTATION | Optional local arguments that create one new PDF at {handbook}. Consumers must reference {handbook} in their own recipe. |
+
+The scheduler ranks eligible PDF producers by processor count and available memory. It prefers native builders, then the same OS, then explicitly supported cross builds, balancing assigned work against capacity. Apple release tasks require a Mac. The PDF travels through the configured share. The signed receipt carries its SHA-256. Consumers check the meeting file before and after the build. A missing or mismatched file blocks success.
+
+### Git review and practice
+
+Use `project.git` on the project computer for status, branches, tags, recent commit IDs, change counts, origin, fetch and fast-forward. Review one scanned file at a time for staging. Review the exact staged tree and HEAD before committing. Push is separately approved and checks the configured upstream and remote result.
+
+Import NUTS-MAINTENANCE-SCENARIO.json from the repository into NUTS for practice across all five maintenance roles. These exercises use synthetic decisions and do not execute builds or publish anything.
 
 ## Application shape
 

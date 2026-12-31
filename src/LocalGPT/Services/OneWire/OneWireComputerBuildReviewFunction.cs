@@ -18,7 +18,7 @@ public sealed class OneWireComputerBuildReviewFunction(ComputerBuildService buil
         "onewire.computer.build.review", "POST", "/api/dxai/functions/onewire.computer.build.review/invoke",
         "Review incoming 1-Wire builds on this computer. Verify one build using its saved project workspace and share only its outcome.",
         "Use action pending first. For verify echo requestId, peerId and build exactly, plus local projectId and revisionId.",
-        "Requires separate approval. Uses the locally saved preferred compiler and build arguments in Debug. For explicit tests, review in Project maintenance.",
+        "Requires separate approval. Uses the locally saved preferred compiler and build arguments in Debug outside meetings. For a meeting verify the mode, target, optional Git fast-forward and handbook sharing. For explicit tests, review in Project maintenance.",
         IsReadOnly: false, AvailableToAi: true, RequiresHumanConfirmation: true, SupportsDirectInvocation: true,
         SupportsAutomaticInvocation: false, SupportsDeferredApprovalRequest: true, ApprovalRequiredBeforeCompletion: true, Source: "DIHandler",
         ParameterSchemaJson: """
@@ -28,7 +28,10 @@ public sealed class OneWireComputerBuildReviewFunction(ComputerBuildService buil
           "requestId":{"type":"string","format":"uuid"},"peerId":{"type":"string","pattern":"^localgpt-host-[0-9A-Fa-f]{64}$"},
           "build":{"type":"object","additionalProperties":false,"required":["project","branch","commit","includeTests"],
             "properties":{"project":{"type":"string","maxLength":100},"branch":{"type":"string","maxLength":160},
-              "commit":{"type":"string","pattern":"^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$"},"includeTests":{"type":"boolean"}}}}}
+              "commit":{"type":"string","pattern":"^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$"},"includeTests":{"type":"boolean"},
+              "work":{"type":["object","null"],"additionalProperties":false,"required":["meetingId","target","mode","fromCommit","fastForward"],
+                "properties":{"meetingId":{"type":"string","format":"uuid"},"target":{"type":"string"},"mode":{"enum":["test","release"]},
+                  "fromCommit":{"type":"string"},"fastForward":{"type":"boolean"},"handbookSha256":{"type":["string","null"]}}}}}}}
         """);
 
     /// <inheritdoc />

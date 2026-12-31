@@ -445,6 +445,9 @@ namespace LocalGPT
                 builder.Services.AddSingleton<OneWireComputerCheckService>();
                 builder.Services.AddSingleton<ComputerReviewService>();
                 builder.Services.AddScoped<ComputerBuildService>();
+                builder.Services.AddScoped<MaintenanceParticipantService>();
+                builder.Services.AddScoped<MaintenanceMeetingService>();
+                builder.Services.AddSingleton<MaintenancePlanner>();
                 builder.Services.AddSingleton<IOneWireRuntimeSecurityService>(provider => provider.GetRequiredService<OneWireRuntimeSecurityService>());
                 builder.Services.AddSingleton<LocalGPT.Services.CompanionSessions>();
                 builder.Services.AddHostedService(provider => provider.GetRequiredService<LocalGPT.Services.CompanionSessions>());

@@ -40,7 +40,7 @@ namespace LocalGPT.Services
                  peer.Brief.Branch != revision.BranchName ||
                  peer.Brief.IncludeTests && string.IsNullOrWhiteSpace(request.TestArguments)))
                 throw new InvalidOperationException("The selected revision or local test configuration does not match the computer request.");
-            var workspaceCandidates = await db.ProjectWorkspaceRoots.Where(item => item.IsEnabled && (item.ProjectId == null || item.ProjectId == projectId)).OrderBy(item => item.Priority).ToListAsync(cancellationToken).ConfigureAwait(false);
+            var workspaceCandidates = await db.ProjectWorkspaceRoots.Where(item => item.IsEnabled && (item.ProjectId == null || item.ProjectId == projectId)).OrderBy(item => item.Priority).ThenBy(item => item.Name).ToListAsync(cancellationToken).ConfigureAwait(false);
             var workspace = workspaceCandidates.FirstOrDefault(item => item.ScopeKind == "Project" && item.ProjectId == projectId)
                 ?? workspaceCandidates.FirstOrDefault(item => item.ScopeKind == "ProjectType" && RegexMatches(item.ProjectTypePattern, project.ProjectType))
                 ?? workspaceCandidates.FirstOrDefault(item => item.ScopeKind == "Global" && item.IsDefault)
@@ -69,6 +69,43 @@ namespace LocalGPT.Services
                 throw new ProjectBuildPrerequisiteException("ProjectMaintenance.ValidateCompilerBeforeBuild", "Validate the selected compiler installation before running a build.");
 
             var root = NormalizeAbsolutePath(!string.IsNullOrWhiteSpace(revision.SourceRootPath) ? revision.SourceRootPath : project.RootPath, nameof(project.RootPath));
+            string? meetingTemplate = null;
+            string? handbook = null;
+            if (request.PeerCheckout is { } assignment && assignment.Brief.Work is { } work)
+            {
+                if (workspace == null || workspace.ProjectId != projectId || workspace.ScopeKind != "Project" ||
+                    workspace.PreferredCompilerInstallationId != compiler.Id || request.CompilerInstallationId != Guid.Empty ||
+                    !IsPathInside(workspace.RootPath, root) || !string.IsNullOrEmpty(request.Arguments) ||
+                    !string.IsNullOrEmpty(request.TestArguments) || assignment.Brief.IncludeTests ||
+                    work.FastForward && !project.PlanRemoteGitSync)
+                    throw new InvalidOperationException("Review the project-specific workspace and Git policy before accepting this job.");
+                var recipe = argumentTemplate.MeetingPolicy(workspace);
+                if (work.Mode == "release" && recipe.ReleaseBranch != revision.BranchName)
+                    throw new InvalidOperationException("The selected revision is not on the configured release branch.");
+                if (work.Target == "documentation" || work.HandbookSha256 != null)
+                {
+                    if (recipe.Share == null || IsPathInside(root, recipe.Share) ||
+                        (File.GetAttributes(recipe.Share) & FileAttributes.ReparsePoint) != 0)
+                        throw new InvalidOperationException("Choose a shared handbook folder outside the checkout.");
+                    handbook = Path.Combine(recipe.Share, work.MeetingId.ToString("N") + ".pdf");
+                    if (work.HandbookSha256 != null)
+                        await VerifyMeetingPdfAsync(handbook, work.HandbookSha256, cancellationToken).ConfigureAwait(false);
+                    else if (Path.Exists(handbook) || new FileInfo(handbook).LinkTarget != null)
+                        throw new InvalidOperationException("This meeting already has a handbook entry.");
+                }
+                meetingTemplate = argumentTemplate.MeetingArguments(workspace, work, handbook);
+                if (work.FastForward)
+                {
+                    await AdvanceCheckoutAsync(root, assignment.Git, assignment.Brief with { Commit = work.FromCommit, Work = null }, assignment.Brief.Commit, cancellationToken).ConfigureAwait(false);
+                    var scan = await ScanProjectFilesAsync(projectId, new ScanProjectFilesRequest
+                    {
+                        RevisionId = revision.Id, UserConfirmed = request.UserConfirmed
+                    }, cancellationToken).ConfigureAwait(false);
+                    await db.Entry(revision).ReloadAsync(cancellationToken).ConfigureAwait(false);
+                    if (scan.Warnings.Count != 0 || scan.FilesStored == 0)
+                        throw new InvalidOperationException("Review the updated source scan before building.");
+                }
+            }
             var configuredSolution = !string.IsNullOrWhiteSpace(revision.SolutionPath) ? revision.SolutionPath : project.SolutionPath;
             var target = File.Exists(configuredSolution) && IsPathInside(root, configuredSolution) ? configuredSolution : root;
             var trackedFiles = await db.LocalGptProjectTrackedFiles.AsNoTracking()
@@ -93,7 +130,7 @@ namespace LocalGPT.Services
             var arguments = !string.IsNullOrWhiteSpace(request.Arguments)
                 ? request.Arguments.Trim()
                 : !string.IsNullOrWhiteSpace(workspace?.BuildArguments)
-                    ? argumentTemplate.Expand(workspace.BuildArguments.Trim(), target, request.Configuration, null)
+                    ? argumentTemplate.Expand((meetingTemplate ?? workspace.BuildArguments).Trim(), target, request.Configuration, null)
                     : DefaultBuildArguments(compiler.Language, target, request.Configuration);
             var executionEnvironmentJson = MergeEnvironmentJson(compiler.EnvironmentVariablesJson, workspace?.EnvironmentVariablesJson);
             var parameters = runtimePolicy.GetJson<ProjectMaintenanceRuntimeParameters>("ProjectMaintenanceRuntimeParametersJson");
@@ -133,6 +170,9 @@ namespace LocalGPT.Services
             }
             if (request.PeerCheckout is { } completed)
                 await CheckPeerCheckoutAsync(root, completed.Git, completed.Brief, cancellationToken).ConfigureAwait(false);
+            if (handbook != null && build.ExitCode == 0 && request.PeerCheckout is { } pdfJob)
+                request.HandbookSha256 = await VerifyMeetingPdfAsync(handbook,
+                    pdfJob.Brief.Work!.HandbookSha256, cancellationToken).ConfigureAwait(false);
             var afterState = await CaptureTrackedSourceStateAsync(trackedFiles, requireStoredHashMatch: false, cancellationToken).ConfigureAwait(false);
             var sourceChanged = !string.Equals(beforeState.Hash, afterState.Hash, StringComparison.Ordinal);
             var output = Limit(
@@ -180,10 +220,13 @@ namespace LocalGPT.Services
                 if (!string.IsNullOrWhiteSpace(errorLines))
                     verification.Summary += Environment.NewLine + "Compiler diagnostics:" + Environment.NewLine + errorLines;
             }
-            revision.CompileVerified = verification.BuildSucceeded && (!testsExecuted || verification.TestsSucceeded);
-            revision.CouncilVerified = false;
-            revision.ReadyForTesting = false;
-            revision.SourceSnapshotHash = beforeState.Hash;
+            if (request.PeerCheckout?.Brief.Work?.Target != "documentation")
+            {
+                revision.CompileVerified = verification.BuildSucceeded && (!testsExecuted || verification.TestsSucceeded);
+                revision.CouncilVerified = false;
+                revision.ReadyForTesting = false;
+                revision.SourceSnapshotHash = beforeState.Hash;
+            }
             revision.UpdatedAtUtc = DateTime.UtcNow;
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             logger.LogInformation("Build verification {VerificationId} for project {ProjectId} completed: build={BuildSucceeded}, testsExecuted={TestsExecuted}, tests={TestsSucceeded}, sourceChanged={SourceChanged}, exit={ExitCode}.", verification.Id, projectId, verification.BuildSucceeded, verification.TestsExecuted, verification.TestsSucceeded, verification.SourceChangedDuringVerification, verification.ExitCode);

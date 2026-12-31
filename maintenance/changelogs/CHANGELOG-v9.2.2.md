@@ -16,6 +16,9 @@
 
 - Pair computers directly from their local screens. Compare the builder certificate and both 1-Wire fingerprints, then approve locally with MFA. Use a saved builder name in Council requests. A Council restart review requires the exact successful build receipt and a separate decision on the builder.
 
+- Coordinate approved 1-Wire maintenance meetings for registered Git projects. Assign one shared handbook, prefer native builders, balance configured fallback targets and check each receipt independently.
+- Add project-scoped Git actions and a 16-case NUTS practice scenario for the five maintenance roles.
+
 **From the release lab**
 
 > We tried to end the world. We put Codex at the controls of LocalGPT, with ChatGPT inside, a whole Council, the internet and Hugging Face within reach. Surprisingly, nobody ended up in the Matrix. Or the transition was so gentle I didn’t notice.

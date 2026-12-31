@@ -12,12 +12,13 @@ namespace LocalGPT.Controller;
 
 /// <summary>Handles protected status and operator review requests on the configured private HTTPS listener.</summary>
 /// <param name="checks">Authenticates the request and correlates the reply.</param>
+/// <param name="participant">Scoped Council inventory on an authenticated connection.</param>
 /// <param name="network">Classifies the actual peer address.</param>
 /// <param name="listener">The single configured application HTTPS listener.</param>
 /// <param name="logger">Reports rejection categories without device identifiers.</param>
 [ApiController]
 public sealed class OneWireComputerStatusController(OneWireComputerCheckService checks, INetworkCertificateService network,
-    CompanionListener listener, ILogger<OneWireComputerStatusController> logger) : ControllerBase
+    CompanionListener listener, MaintenanceParticipantService participant, ILogger<OneWireComputerStatusController> logger) : ControllerBase
 {
     /// <summary>Return only the signed and encrypted running application status to a trusted LocalGPT.</summary>
     /// <param name="body">A protected 1-Wire capability request.</param>
@@ -44,7 +45,7 @@ public sealed class OneWireComputerStatusController(OneWireComputerCheckService 
             if (string.Equals(Request.Path.Value?.TrimEnd('/'), "/" + OneWireComputerStatus.PairRoute, StringComparison.OrdinalIgnoreCase))
                 return Content(checks.ExchangePublicTicket(frame), "application/json", Encoding.UTF8);
             var review = string.Equals(Request.Path.Value?.TrimEnd('/'), "/" + OneWireComputerStatus.ReviewRoute, StringComparison.OrdinalIgnoreCase);
-            return Content(await checks.AnswerAsync(frame, cancellationToken, review).ConfigureAwait(false), "application/json", Encoding.UTF8);
+            return Content(await checks.AnswerAsync(frame, cancellationToken, review, participant).ConfigureAwait(false), "application/json", Encoding.UTF8);
         }
         catch (Exception ex) when (ex is InvalidDataException or CryptographicException or JsonException or ArgumentException or FormatException)
         {

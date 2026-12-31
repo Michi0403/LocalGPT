@@ -67,6 +67,7 @@ public sealed class OneWireCouncilHostEnrollmentService(
                     items.Add(item);
                 }
                 item.DisplayName = string.IsNullOrWhiteSpace(trusted.DisplayName) ? trusted.PeerId : trusted.DisplayName;
+                item.EnrolledAtUtc = DateTimeOffset.UtcNow;
                 item.Enabled = true;
                 await SaveUnsafeAsync(items, cancellationToken).ConfigureAwait(false);
                 return item;
