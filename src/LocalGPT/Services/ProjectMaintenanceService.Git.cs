@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LocalGPT.Services;
 
+/// <summary>Handles individual local Git reviews against the same registered checkout used for meeting jobs.</summary>
 public sealed partial class ProjectMaintenanceService
 {
     /// <inheritdoc />
