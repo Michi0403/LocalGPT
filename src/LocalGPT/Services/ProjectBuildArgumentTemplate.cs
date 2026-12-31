@@ -18,10 +18,10 @@ public sealed class ProjectBuildArgumentTemplate(ILogger<ProjectBuildArgumentTem
             var environment = string.IsNullOrWhiteSpace(workspace.EnvironmentVariablesJson) ? new Dictionary<string, string>() :
                 JsonSerializer.Deserialize<Dictionary<string, string>>(workspace.EnvironmentVariablesJson) ?? [];
             var runtime = RuntimeInformation.RuntimeIdentifier;
-            var native = MaintenanceWork.IsTarget(runtime) ? runtime : string.Empty;
+            var native = new MeetingTarget(runtime).Valid ? runtime : string.Empty;
             var targets = (environment.GetValueOrDefault("LOCALGPT_COUNCIL_TARGETS") ?? string.Empty)
                 .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-                .Append(native).Where(MaintenanceWork.IsTarget).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+                .Append(native).Where(t => new MeetingTarget(t).Valid).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
             var share = environment.GetValueOrDefault("LOCALGPT_COUNCIL_SHARE");
             if (string.IsNullOrWhiteSpace(share) || !Path.IsPathFullyQualified(share) || !Directory.Exists(share)) share = null;
             var docs = environment.GetValueOrDefault("LOCALGPT_COUNCIL_DOCUMENTATION");

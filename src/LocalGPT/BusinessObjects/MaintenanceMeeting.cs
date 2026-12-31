@@ -10,7 +10,7 @@ public sealed record MaintenanceSurvey(string Project, string Branch)
 {
     /// <summary>Mode whose configured targets should be advertised.</summary>
     public string Mode { get; init; } = "test";
-    internal bool Valid => ComputerBuildBrief.ValidNames(Project, Branch) && Mode is "test" or "release";
+    internal bool Valid => new MeetingCoordinates(Project, Branch).Valid && Mode is "test" or "release";
 }
 
 /// <summary>Local evidence available to the planning role. A null commit means the checkout is unavailable.</summary>
@@ -25,7 +25,7 @@ public sealed record MaintenanceEvidence(string? Commit, bool CanSync, string[] 
     /// <summary>Whether this computer has an operator-configured shared handbook directory.</summary>
     public bool CanReadHandbook { get; init; }
     internal bool Valid => (Commit == null || Commit.Length is 40 or 64 && Commit.All(char.IsAsciiHexDigit)) &&
-        Capacity is >= 1 and <= 256 && Targets is { Length: <= 32 } && Targets.All(MaintenanceWork.IsTarget);
+        Capacity is >= 1 and <= 256 && Targets is { Length: <= 32 } && Targets.All(t => new MeetingTarget(t).Valid);
 }
 
 /// <summary>Frozen work item for an independently reviewed build on a participant.</summary>
@@ -39,13 +39,9 @@ public sealed record MaintenanceWork(Guid MeetingId, string Target, string Mode,
 {
     /// <summary>Digest from the document builder's signed receipt. A path is never provided by the sender.</summary>
     public string? HandbookSha256 { get; init; }
-    internal bool Valid => MeetingId != Guid.Empty && (Target == "documentation" || IsTarget(Target)) &&
+    internal bool Valid => MeetingId != Guid.Empty && (Target == "documentation" || new MeetingTarget(Target).Valid) &&
         (HandbookSha256 == null || Target != "documentation" && HandbookSha256.Length == 64 && HandbookSha256.All(char.IsAsciiHexDigit)) &&
         Mode is "test" or "release" && FromCommit is { Length: 40 or 64 } && FromCommit.All(char.IsAsciiHexDigit);
-
-    /// <summary>Only these runtime identifiers can be inserted into a reviewed compiler template.</summary>
-    internal static bool IsTarget(string target) => target is { Length: >= 3 and <= 48 } && target.Contains('-') &&
-        target.Split('-').All(part => part.Length != 0 && part.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c)));
 }
 
 /// <summary>Input for an approved meeting phase. Only the planning phase accepts project and target selections.</summary>
@@ -79,4 +75,25 @@ internal sealed record MaintenanceSession(Guid Id, Guid ProjectId, Guid Revision
     string[] Unavailable, MaintenanceAssignment[] Tasks)
 {
     internal int Busy;
+}
+
+/// <summary>Literal project and branch selection for a Git operation.</summary>
+internal readonly record struct MeetingCoordinates(string project, string branch)
+{
+    /// <summary>Accept only plain project names and literal branch names in both surveys and offers.</summary>
+    internal bool Valid =>
+        project is { Length: > 0 and <= 100 } && project.Trim() == project &&
+        project.All(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' or '.') &&
+        branch is { Length: > 0 and <= 160 } && !branch.StartsWith('-') &&
+        branch.All(c => char.IsAsciiLetterOrDigit(c) || c is '/' or '-' or '_' or '.') &&
+        branch.Split('/').All(part => part.Length > 0 && !part.StartsWith('.') && !part.EndsWith('.') &&
+            !part.EndsWith(".lock", StringComparison.Ordinal) && !part.Contains("..", StringComparison.Ordinal));
+}
+
+/// <summary>Local policy key with a bounded runtime name and no command syntax.</summary>
+internal readonly record struct MeetingTarget(string target)
+{
+    /// <summary>Only these runtime identifiers can be inserted into a reviewed compiler template.</summary>
+    internal bool Valid => target is { Length: >= 3 and <= 48 } && target.Contains('-') &&
+        target.Split('-').All(part => part.Length != 0 && part.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c)));
 }

@@ -19,7 +19,7 @@ public sealed class MaintenancePlanner(ILogger<MaintenancePlanner> logger)
     {
         try
         {
-            if (targets.Length is < 1 or > 32 || targets.Distinct().Count() != targets.Length || !targets.All(MaintenanceWork.IsTarget))
+            if (targets.Length is < 1 or > 32 || targets.Distinct().Count() != targets.Length || !targets.All(t => new MeetingTarget(t).Valid))
                 throw new InvalidDataException("Choose distinct supported build targets.");
             var eligible = members.Where(m => m.Evidence.Valid && m.Evidence.Commit != null &&
                 (m.Evidence.Commit == commit || sync && m.Evidence.CanSync)).ToArray();

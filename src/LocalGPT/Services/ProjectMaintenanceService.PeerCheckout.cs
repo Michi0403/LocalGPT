@@ -66,7 +66,7 @@ public sealed partial class ProjectMaintenanceService
             var revision = await db.LocalGptProjectRevisions.AsNoTracking()
                 .SingleAsync(r => r.ProjectId == projectId && r.Id == revisionId, token).ConfigureAwait(false);
             var root = NormalizeAbsolutePath(string.IsNullOrWhiteSpace(revision.SourceRootPath) ? project.RootPath : revision.SourceRootPath, nameof(project.RootPath));
-            if (!ComputerBuildBrief.ValidNames(project.Name, revision.BranchName) || checkOrigin && !project.PlanRemoteGitSync)
+            if (!new MeetingCoordinates(project.Name, revision.BranchName).Valid || checkOrigin && !project.PlanRemoteGitSync)
                 throw new InvalidOperationException("The selected project does not allow this check.");
             RequireGitRoot(root, git);
             var head = await MeetingGitAsync(root, git, "rev-parse --verify HEAD", token).ConfigureAwait(false);

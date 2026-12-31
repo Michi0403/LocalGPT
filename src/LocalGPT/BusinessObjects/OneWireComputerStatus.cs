@@ -63,19 +63,10 @@ public sealed record ComputerBuildBrief(string Project, string Branch, string Co
 
     /// <summary>Only bounded display names and exact Git coordinates can cross the computer link.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    internal bool Valid => ValidNames(Project, Branch) && Commit is { Length: 40 or 64 } &&
+    internal bool Valid => new MeetingCoordinates(Project, Branch).Valid && Commit is { Length: 40 or 64 } &&
         Commit.All(char.IsAsciiHexDigit) && Commit.Any(c => c != '0') && (Work == null ||
             Work.Valid && Work.FastForward == !string.Equals(Commit, Work.FromCommit, StringComparison.OrdinalIgnoreCase) &&
             !IncludeTests);
-
-    /// <summary>Accept only plain project names and literal branch names in both surveys and offers.</summary>
-    internal static bool ValidNames(string project, string branch) =>
-        project is { Length: > 0 and <= 100 } && project.Trim() == project &&
-        project.All(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' or '.') &&
-        branch is { Length: > 0 and <= 160 } && !branch.StartsWith('-') &&
-        branch.All(c => char.IsAsciiLetterOrDigit(c) || c is '/' or '-' or '_' or '.') &&
-        branch.Split('/').All(part => part.Length > 0 && !part.StartsWith('.') && !part.EndsWith('.') &&
-            !part.EndsWith(".lock", StringComparison.Ordinal) && !part.Contains("..", StringComparison.Ordinal));
 }
 
 /// <summary>Inputs to the user-approved Council build exchange.</summary>

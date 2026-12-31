@@ -98,7 +98,7 @@ public sealed class MaintenanceMeetingService(ILocalGptProjectService projects, 
             var revision = project.Revisions.Single(r => r.Id == revisionId);
             var survey = new MaintenanceSurvey(project.Project.Name, revision.BranchName) { Mode = input.Mode ?? "test" };
             if (!survey.Valid || input.Targets is { Length: 0 or > 32 } || input.Targets != null &&
-                (!input.Targets.All(MaintenanceWork.IsTarget) || input.Targets.Distinct().Count() != input.Targets.Length))
+                (!input.Targets.All(t => new MeetingTarget(t).Valid) || input.Targets.Distinct().Count() != input.Targets.Length))
                 throw new InvalidDataException("Check the branch, mode and runtime targets.");
             var local = await participant.InspectAsync(survey, revisionId, input.CheckOrigin, token).ConfigureAwait(false);
             var members = new List<MaintenanceMember>
@@ -136,7 +136,7 @@ public sealed class MaintenanceMeetingService(ILocalGptProjectService projects, 
             var requested = input.Targets ?? (release
                 ? ["win-x86", "win-x64", "win-arm64", "linux-x64", "linux-arm64", "osx-x64", "osx-arm64"]
                 : members.Select(m => m.Native).Concat(members.SelectMany(m => m.Evidence.Targets))
-                    .Where(MaintenanceWork.IsTarget).Distinct().ToArray());
+                    .Where(t => new MeetingTarget(t).Valid).Distinct().ToArray());
             var jobs = planner.Allocate(members.ToArray(), requested, local.Target, release, input.CheckOrigin, input.Documentation);
             return new(Guid.NewGuid(), projectId, revisionId, survey, local.Target, survey.Mode, input.CheckOrigin,
                 DateTimeOffset.UtcNow.AddHours(2), members.ToArray(), unavailable.ToArray(), jobs);
