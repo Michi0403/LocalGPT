@@ -885,6 +885,9 @@ public sealed class RegisterRevisionWorkspaceRequest
 /// </summary>
 public sealed class RunProjectBuildVerificationRequest
 {
+    /// <summary>Operator-selected local executable and verified request. Never accepted from JSON.</summary>
+    internal (string Git, ComputerBuildBrief Brief)? PeerCheckout { get; set; }
+
     /// <summary>
     /// Gets or sets the stable revision identifier used to identify or correlate this run project build verification instance with related application state.
     /// </summary>

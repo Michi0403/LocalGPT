@@ -119,6 +119,16 @@ After a successful check, **Request update review** or **Request restart review*
 
 The Council function `onewire.computer.status` reports the local instance only. Computer tickets cannot dispatch generic 1-Wire functions. These controls do not start builds or synchronize project files.
 
+### Request a build on another computer
+
+1. On the builder, open **Install → Toolchains → Find Git**. Confirm which executable LocalGPT finds. The setup section links to Git installers. GitHub CLI is optional. Verify its download before installing it and sign in privately if needed.
+2. In **Project maintenance**, register the Git root and matching project and branch. Use a clean checkout. Scan and approve the source files, validate the local compiler and review the build arguments. If tests are required, configure the local test arguments too.
+3. On the requesting computer, select **Check version → Request a build on the checked computer**. Supply the registered project name, branch and full 40 or 64 digit commit. The source revision shown in a computer report identifies the running LocalGPT build. It cannot prove a clean project checkout.
+4. On the receiving computer, select the project and revision. Review the request and local compiler settings and choose **Approve build and share result**. LocalGPT verifies the checkout before the build, before tests and after verification. A source change or missing required test prevents a passing result. Keep the approval window open during the run.
+5. On the requesting computer, use **Check version** again and compare the request ID. The latest result is available during the same trust grant and application session. Closing the receiving application clears it. A missing result means the outcome is unknown.
+
+A Council can request the same review through `onewire.computer.build` with the computer ID, private HTTPS origin and a `build` object containing `project`, `branch`, `commit` and `includeTests`. Omit `build` to check the latest receipt. Each call needs local approval. The receiving window subscribes to changes through its interactive connection while open. Git pulls, branch switches, publishing and package transfers remain separate steps.
+
 ## Application shape
 
 LocalGPT is one local application with several cooperating surfaces:

@@ -95,19 +95,19 @@ $dismiss = Get-CheckMethod $inboxType 'Dismiss'
 $kind = $assembly.GetType('LocalGPT.BusinessObjects.ComputerReviewKind', $true)
 $restart = [Enum]::Parse($kind, 'Restart')
 $update = [Enum]::Parse($kind, 'Update')
-$offer.Invoke($inbox, @($sender, [guid]::NewGuid(), $restart))
+$offer.Invoke($inbox, @($sender, [guid]::NewGuid(), $restart, $null))
 $items = $list.Invoke($inbox, (, $peers))
 if ($items.Count -ne 1 -or $items[0].Expires -ne $sender.MfaVerifiedUntilUtc) { throw 'Review exceeded MFA age.' }
 $first = $items[0]
 function Assert-ReviewRejected {
-    try { $offer.Invoke($inbox, @($sender, [guid]::NewGuid(), $update)) }
+    try { $offer.Invoke($inbox, @($sender, [guid]::NewGuid(), $update, $null)) }
     catch { if ($_.Exception.GetBaseException() -is [IO.InvalidDataException]) { return }; throw }
     throw 'Unexpectedly queued a duplicate or unauthorized request.'
 }
 Assert-ReviewRejected
 $sender.TrustedUtc = [DateTimeOffset]::UtcNow
 if ($list.Invoke($inbox, (, $peers)).Count) { throw 'Renewed peer could use an earlier approval.' }
-$offer.Invoke($inbox, @($sender, [guid]::NewGuid(), $update))
+$offer.Invoke($inbox, @($sender, [guid]::NewGuid(), $update, $null))
 $second = $list.Invoke($inbox, (, $peers))[0]
 if ($dismiss.Invoke($inbox, @($first)) -or !$dismiss.Invoke($inbox, @($second)) -or $dismiss.Invoke($inbox, @($second))) {
     throw 'Review was consumed by a stale click or more than once.'
@@ -120,3 +120,57 @@ Assert-ReviewRejected
 if ((Get-CheckMethod $inboxType 'get_RestartApproved').Invoke($inbox,$null)) { throw 'An offer triggered a restart.' }
 Write-Host 'Review expiry, duplicate, stale grant, dismissal, disabled runtime and unapproved restart checks passed.'
 Write-Host "Computer status checks passed for $($status.Version) on $($status.Platform) $($status.Architecture), origin policy, DX identity and unprotected request rejection."
+$revision = 'b' * 40
+$brief = [LocalGPT.BusinessObjects.ComputerBuildBrief]::new('LocalGPT','main',$revision,$true)
+$buildKind = [Enum]::Parse($kind, 'Build')
+$sender.MfaVerifiedUntilUtc = [DateTimeOffset]::UtcNow.AddMinutes(15)
+$resultFor = Get-CheckMethod $inboxType 'ResultFor'
+foreach ($invalid in @(
+    [LocalGPT.BusinessObjects.ComputerBuildBrief]::new('LocalGPT','../main',$revision,$true),
+    [LocalGPT.BusinessObjects.ComputerBuildBrief]::new('LocalGPT','main','HEAD',$true),
+    [LocalGPT.BusinessObjects.ComputerBuildBrief]::new('LocalGPT','main','1234567',$true),
+    [LocalGPT.BusinessObjects.ComputerBuildBrief]::new('LocalGPT','-next',$revision,$true)
+)) {
+    $rejected = $false
+    try { $offer.Invoke($inbox, @($sender, [guid]::NewGuid(), $buildKind, $invalid)) }
+    catch { if ($_.Exception.GetBaseException() -isnot [IO.InvalidDataException]) { throw }; $rejected = $true }
+    if (!$rejected) { throw 'Accepted an invalid branch or commit.' }
+}
+$job = [guid]::NewGuid()
+$offer.Invoke($inbox, @($sender, $job, $buildKind, $brief))
+$receipt = $resultFor.Invoke($inbox, @($sender))
+if ($receipt.State -cne 'Pending' -or $receipt.RequestId -ne $job) { throw 'Pending build did not correlate.' }
+$card = $list.Invoke($inbox, (, $peers))[0]
+if (!$dismiss.Invoke($inbox,@($card)) -or $resultFor.Invoke($inbox,@($sender)).State -cne 'Dismissed') { throw 'Dismissal was lost.' }
+$sender.TrustedUtc = $sender.TrustedUtc.AddSeconds(1)
+if ($null -ne $resultFor.Invoke($inbox, @($sender))) { throw 'A receipt was readable after the grant changed.' }
+$jsonType = $assembly.GetType('LocalGPT.Services.Helpers.DxAiFunctionJsonService', $true)
+$json = [Activator]::CreateInstance($jsonType, [object[]]@((New-CheckLogger $jsonType)))
+$functionType = [LocalGPT.Services.OneWire.OneWireComputerBuildFunction]
+$function = [Activator]::CreateInstance($functionType, [object[]]@($checks, $json, (New-CheckLogger $functionType)))
+$policy = $function.Descriptor
+if (!$policy.RequiresHumanConfirmation -or !$policy.SupportsDeferredApprovalRequest -or $policy.SupportsAutomaticInvocation) { throw 'Unexpected peer approval policy.' }
+$null = $policy.ParameterSchemaJson | ConvertFrom-Json
+$blocked = $function.InvokeAsync([LocalGPT.BusinessObjects.DxAiFunctionInvocationRequest]::new(), [Threading.CancellationToken]::None).GetAwaiter().GetResult()
+if ($blocked.Succeeded) { throw 'Unapproved network request accepted.' }
+if ($status.SourceCommit -and $status.SourceCommit -cnotmatch '^([0-9a-f]{40}|[0-9a-f]{64})$') { throw 'Malformed application source revision.' }
+Write-Host 'Peer build, receipt isolation and Council approval checks passed.'
+$inputType = [LocalGPT.BusinessObjects.ComputerBuildParameters]
+$payload = '{"peerId":"localgpt-host-' + ('B' * 64) + '","origin":"https://deck.local","build":{"project":"LocalGPT","branch":"main","commit":"' + $revision + '","includeTests":true}}'
+$parsed = [System.Text.Json.JsonSerializer]::Deserialize([string]$payload, [type]$inputType, $json.Options)
+if ($parsed.Build.Branch -cne 'main' -or !$parsed.Build.IncludeTests) { throw 'Council JSON did not retain the requested checks.' }
+foreach ($invalid in $payload.Replace(',"includeTests":true',''), $payload.Replace('"branch":','"arguments":"extra","branch":')) {
+    $rejected = $false
+    try { $null = [System.Text.Json.JsonSerializer]::Deserialize([string]$invalid,[type]$inputType,$json.Options) }
+    catch { if ($_.Exception.GetBaseException() -isnot [System.Text.Json.JsonException]) { throw }; $rejected = $true }
+    if (!$rejected) { throw 'Missing test selection or extra command field was accepted.' }
+}
+$replyStatus = [LocalGPT.BusinessObjects.OneWireComputerStatus]::new('9.2.2','Linux','X64','X64',[guid]::NewGuid())
+$replyStatus.SourceCommit = $revision
+$replyStatus.Build = $receipt
+$encodedStatus = [System.Text.Json.JsonSerializer]::Serialize($replyStatus, $replyStatus.GetType(), $json.Options)
+$decodedStatus = [System.Text.Json.JsonSerializer]::Deserialize([string]$encodedStatus, $status.GetType(), $json.Options)
+if (!$valid.Invoke($checks,@($decodedStatus)) -or $decodedStatus.Build.RequestId -ne $job) { throw 'Build report failed the serialization check.' }
+$decodedStatus.Build = [LocalGPT.BusinessObjects.ComputerBuildReceipt]::new($job, 'NotAResult')
+if ($valid.Invoke($checks,@($decodedStatus))) { throw 'An unknown peer result passed status validation.' }
+Write-Host 'Typed Council input and receipt serialization verified.'

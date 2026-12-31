@@ -5,6 +5,12 @@
 @using LocalGPT.Services.Localization
 @inject ILocalGptProjectService Projects
 @inject IProjectMaintenanceService Maintenance
+@inject LocalGPT.Services.OneWire.ComputerReviewService ComputerReviews
+@inject IOneWireRuntimeSecurityService PeerSecurity
+@inject IToolchainEnvironmentService PeerTools
+@inject Microsoft.AspNetCore.Http.IHttpContextAccessor PeerContext
+@inject NavigationManager PeerNavigation
+@implements IDisposable
 @inject ILocalGptRequestFactoryService RequestFactory
 @inject ILocalGptLocalizationService Localization
 @inject ILogger<ProjectMaintenance> Logger
@@ -106,7 +112,7 @@
                     <details @key="(plan.ProjectId, plan.RevisionId, step.Key)">
                         <summary>@T("ProjectRelease.Step." + step.Key, step.Instruction)</summary>
                         <code>@step.Example</code>
-                        @if (step.Key == "github") { <a href="/install">@T("ProjectRelease.Install", "GitHub CLI setup")</a> }
+                        @if (step.Key is "git" or "github" or "sync") { <a href="/install#toolchains">@T("ProjectRelease.GitTools", "Set up Git and GitHub CLI")</a> }
                     </details>
                 }
             </article>
@@ -313,6 +319,34 @@
                 <label>@T("ProjectMaintenance.TestArguments", "Test arguments")<DxTextBox @bind-Text="buildEdit.TestArguments" NullText="test &quot;solution.sln&quot; --configuration Debug" /></label>
             </div>
             <DxButton Text='@T("ProjectMaintenance.RunBuildVerification", "Run build verification")' Enabled="@(CanVerifyBuild)" Click="RunBuildVerificationAsync" />
+            @foreach (var review in peerReviews)
+            {
+                @if (review.Build is { } brief)
+                {
+                    var matched = selectedProject?.Project.Name == brief.Project &&
+                        selectedProject.Revisions.Any(item => item.Id == selectedRevisionId && item.BranchName == brief.Branch);
+                    <article @key="review.Id" class="maintenance-card wide">
+                        <strong>1-Wire · @brief.Project · @brief.Branch · @(brief.IncludeTests ? "Build and test" : "Build")</strong>
+                        <p>From @review.PeerId · expires @review.Expires.LocalDateTime.ToString("T")</p>
+                        <p>Requested commit <code>@brief.Commit</code></p>
+                        @if (!matched)
+                        {
+                            <p>Select the matching local project and branch. Use the Git root for the revision and scan its files.</p>
+                        }
+                        else
+                        {
+                            <p>Verify the Git executable in <a href="/install#toolchains">Toolchains</a>. Review the local compiler, build and test arguments above. Only the result and request ID return to the sender.</p>
+                            @if (brief.IncludeTests && string.IsNullOrWhiteSpace(buildEdit.TestArguments))
+                            {
+                                <p>This request requires local test arguments.</p>
+                            }
+                            <DxButton Text="Approve build and share result"
+                                      Enabled="@(CanVerifyBuild && (!brief.IncludeTests || !string.IsNullOrWhiteSpace(buildEdit.TestArguments)))"
+                                      Click="() => RunPeerBuildAsync(review)" />
+                        }
+                    </article>
+                }
+            }
 
             @if (selectedProject is not null && selectedProject.BuildVerifications.Count > 0)
             {
@@ -365,6 +399,108 @@
 
 
 @code {
+    private ComputerReview[] peerReviews = [];
+    private bool peerOperator;
+    private bool peerDisposed;
+    private readonly CancellationTokenSource peerLifetime = new();
+
+    /// <summary>Remove this interactive circuit from maintenance notifications when the page closes.</summary>
+    public void Dispose()
+    {
+        try
+        {
+            if (peerDisposed) return;
+            peerDisposed = true;
+            ComputerReviews.Changed -= RefreshBuildReviewsAsync;
+            peerLifetime.Cancel();
+            peerLifetime.Dispose();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning("Cannot close the computer review view ({Type}).", ex.GetType().Name);
+        }
+    }
+
+    /// <summary>Refresh only the locally visible build cards without changing compiler or test drafts.</summary>
+    /// <returns>Completion when the new review list reaches the local circuit.</returns>
+    private async Task RefreshBuildReviewsAsync()
+    {
+        try
+        {
+            if (!peerOperator || peerDisposed) return;
+            var grants = await PeerSecurity.GetTrustedPeersAsync(peerLifetime.Token).ConfigureAwait(false);
+            await InvokeAsync(() =>
+            {
+                if (peerDisposed) return;
+                peerReviews = ComputerReviews.List(grants).Where(item => item.Build != null).ToArray();
+                StateHasChanged();
+            });
+        }
+        catch (OperationCanceledException) when (peerDisposed) { }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning("Cannot refresh build requests ({Type}).", ex.GetType().Name);
+        }
+    }
+
+    /// <summary>Use the exact local selections captured at the approval click and share only the outcome.</summary>
+    /// <param name="review">An unexpired request from a computer with a current MFA grant.</param>
+    /// <returns>Completion of the local verification and receipt update.</returns>
+    private async Task RunPeerBuildAsync(ComputerReview review)
+    {
+        try
+        {
+            if (peerDisposed || !peerOperator || !CanVerifyBuild || !peerReviews.Contains(review) ||
+                review.Build is not { Valid: true } brief || selectedProjectId is not { } projectId ||
+                selectedRevisionId is not { } revisionId || selectedCompilerId is not { } compilerId ||
+                selectedProject?.Project.Name != brief.Project ||
+                !selectedProject.Revisions.Any(item => item.Id == revisionId && item.BranchName == brief.Branch) ||
+                brief.IncludeTests && string.IsNullOrWhiteSpace(buildEdit.TestArguments)) return;
+            var token = peerLifetime.Token;
+            var git = PeerTools.PreviewPath("git").First;
+            if (string.IsNullOrEmpty(git))
+            {
+                Notifier.ShowWarning(ToastName, "Choose Find Git in Install → Toolchains and verify the search path.", "Git unavailable");
+                return;
+            }
+            var local = new RunProjectBuildVerificationRequest
+            {
+                RevisionId = revisionId, CompilerInstallationId = compilerId, Configuration = buildEdit.Configuration,
+                Arguments = buildEdit.Arguments, TestArguments = buildEdit.TestArguments, TimeoutSeconds = buildEdit.TimeoutSeconds,
+                UserConfirmed = true, PeerCheckout = (git, brief)
+            };
+            await RunAsync(async () =>
+            {
+                if (!await ComputerReviews.ClaimBuildAsync(review, token).ConfigureAwait(false))
+                {
+                    Notifier.ShowWarning(ToastName, "Check whether a build is already running or the request has expired.", "1-Wire");
+                    return;
+                }
+                ProjectBuildVerification? result = null;
+                try
+                {
+                    await ComputerReviews.NotifyAsync().ConfigureAwait(false);
+                    result = await Maintenance.RunBuildVerificationAsync(projectId, local, token).ConfigureAwait(false);
+                }
+                finally
+                {
+                    ComputerReviews.CompleteBuild(review, result);
+                    await ComputerReviews.NotifyAsync().ConfigureAwait(false);
+                }
+                if (selectedProjectId == projectId)
+                    selectedProject = await Projects.GetProjectAsync(projectId).ConfigureAwait(false);
+                if (result.BuildSucceeded && (result.TestsExecuted ? result.TestsSucceeded : !brief.IncludeTests))
+                    Notifier.ShowSuccess(ToastName, "The requested verification passed. The result is available to the sender.", "1-Wire");
+                else Notifier.ShowWarning(ToastName, "Verification failed. Review the local build record.", "1-Wire");
+            }, "Check the clean Git root, branch, full commit, file scan and local compiler. No passing result was shared.").ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogError("Cannot review the requested build ({Type}).", ex.GetType().Name);
+            Notifier.ShowError(ToastName, "Verify Git and refresh the pending build request.", "1-Wire");
+        }
+    }
+
     /// <summary>
     /// Defines the toast name constant used by <see cref="ProjectMaintenance"/> so callers and internal logic share the same stable value.
     /// </summary>
@@ -639,6 +775,14 @@
     {
         try
         {
+        peerOperator = PeerContext.HttpContext?.Connection.RemoteIpAddress is { } address &&
+            System.Net.IPAddress.IsLoopback(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address) &&
+            new Uri(PeerNavigation.BaseUri).IsLoopback;
+        if (peerOperator)
+        {
+            ComputerReviews.Changed += RefreshBuildReviewsAsync;
+            await RefreshBuildReviewsAsync();
+        }
         workspaceEdit = RequestFactory.CreateWorkspaceRootRequest();
         compilerEdit = RequestFactory.CreateCompilerInstallationRequest();
         await LoadAsync().ConfigureAwait(false);

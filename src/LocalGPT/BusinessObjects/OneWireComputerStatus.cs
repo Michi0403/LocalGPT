@@ -8,6 +8,12 @@ namespace LocalGPT.BusinessObjects;
 /// <param name="Instance">Opaque identifier for this application lifetime. A change indicates a different instance.</param>
 public sealed record OneWireComputerStatus(string Version, string Platform, string Architecture, string ProcessArchitecture, Guid Instance)
 {
+    /// <summary>Source revision embedded by the SDK, when available. It cannot attest to a clean working tree.</summary>
+    public string? SourceCommit { get; init; }
+
+    /// <summary>Latest bounded build result visible to this requesting trust grant only.</summary>
+    public ComputerBuildReceipt? Build { get; init; }
+
     internal const string PeerPrefix = "localgpt-host-";
     internal const string Capability = "onewire.computer.status";
     internal const string Route = "api/onewire/team/computer-status";
@@ -15,8 +21,8 @@ public sealed record OneWireComputerStatus(string Version, string Platform, stri
     internal const string ReviewCapability = "onewire.computer.review";
 }
 
-/// <summary>Two fixed requests for local review. Neither accepts commands, paths or package URLs.</summary>
-internal enum ComputerReviewKind { Restart, Update }
+/// <summary>Fixed requests for local review. Neither accepts commands, paths or package URLs.</summary>
+internal enum ComputerReviewKind { Restart, Update, Build }
 
 /// <summary>A pending request scoped to one trust grant and one running application.</summary>
 /// <param name="Id">Authenticated message ID, also used to reject stale clicks.</param>
@@ -24,4 +30,45 @@ internal enum ComputerReviewKind { Restart, Update }
 /// <param name="Grant">Time the currently trusted link was approved.</param>
 /// <param name="Kind">Local decision requested by the sender.</param>
 /// <param name="Expires">Last instant at which this request can be reviewed.</param>
-internal sealed record ComputerReview(Guid Id, string PeerId, DateTimeOffset Grant, ComputerReviewKind Kind, DateTimeOffset Expires);
+internal sealed record ComputerReview(Guid Id, string PeerId, DateTimeOffset Grant, ComputerReviewKind Kind, DateTimeOffset Expires)
+{
+    /// <summary>Only present for a requested build. The local operator owns compiler and test commands.</summary>
+    internal ComputerBuildBrief? Build { get; init; }
+}
+
+/// <summary>Result of a peer build request. Contains no logs or workspace paths.</summary>
+/// <param name="RequestId">ID of the originating signed request.</param>
+/// <param name="State">Latest decision or verified build outcome for this request.</param>
+public sealed record ComputerBuildReceipt(Guid RequestId, string State);
+
+/// <summary>Exact checkout requested for a local compiler review.</summary>
+/// <param name="Project">Project name as registered on the receiving computer.</param>
+/// <param name="Branch">Short Git branch name, compared verbatim.</param>
+/// <param name="Commit">Full Git object identifier, never resolved as a revision expression.</param>
+/// <param name="IncludeTests">Whether passing requires an explicit test command and a successful test result.</param>
+[System.Text.Json.Serialization.JsonUnmappedMemberHandling(System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow)]
+public sealed record ComputerBuildBrief(string Project, string Branch, string Commit,
+    [property: System.Text.Json.Serialization.JsonRequired] bool IncludeTests)
+{
+    /// <summary>Only bounded display names and exact Git coordinates can cross the computer link.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal bool Valid => Project is { Length: > 0 and <= 100 } && Project.Trim() == Project &&
+        Project.All(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' or '.') &&
+        Branch is { Length: > 0 and <= 160 } && !Branch.StartsWith('-') &&
+        Branch.All(c => char.IsAsciiLetterOrDigit(c) || c is '/' or '-' or '_' or '.') &&
+        Branch.Split('/').All(part => part.Length > 0 && !part.StartsWith('.') && !part.EndsWith('.') &&
+            !part.EndsWith(".lock", StringComparison.Ordinal) && !part.Contains("..", StringComparison.Ordinal)) &&
+        Commit is { Length: 40 or 64 } && Commit.All(char.IsAsciiHexDigit) && Commit.Any(c => c != '0');
+}
+
+/// <summary>Inputs to the user-approved Council build exchange.</summary>
+[System.Text.Json.Serialization.JsonUnmappedMemberHandling(System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow)]
+public sealed class ComputerBuildParameters
+{
+    /// <summary>Key-bound identity selected by the operator.</summary>
+    public string PeerId { get; set; } = string.Empty;
+    /// <summary>Private HTTPS origin. The application owns the request path.</summary>
+    public string Origin { get; set; } = string.Empty;
+    /// <summary>Omit to read the current status without offering a job.</summary>
+    public ComputerBuildBrief? Build { get; set; }
+}

@@ -17,6 +17,111 @@ public sealed class ComputerReviewService(IOneWireRuntimeSecurityService securit
     internal const int RestartExitCode = 86;
     private readonly Dictionary<string, ComputerReview> pending = new(StringComparer.Ordinal);
     private int approved;
+    private ComputerReview? runningBuild;
+    private readonly Dictionary<string, (DateTimeOffset Grant, DateTimeOffset Until, ComputerBuildReceipt Receipt)> receipts = new(StringComparer.Ordinal);
+
+    /// <summary>Local interactive circuits subscribe while mounted. Only an invalidation is broadcast.</summary>
+    internal event Func<Task>? Changed;
+
+    /// <summary>Refresh subscribed local views without disclosing any caller data over a shared hub.</summary>
+    /// <returns>Completion after the currently connected listeners have handled the change.</returns>
+    internal async Task NotifyAsync()
+    {
+        try
+        {
+            foreach (var listener in Changed?.GetInvocationList() ?? [])
+            {
+                try { await ((Func<Task>)listener)().ConfigureAwait(false); }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger.LogWarning("A computer review display disconnected ({Type}).", ex.GetType().Name);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError("Computer review notification failed ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <summary>Read the requesting computer’s latest result, scoped to its exact trust grant.</summary>
+    /// <param name="peer">Authenticated peer, already checked by the 1-Wire route.</param>
+    /// <returns>Bounded progress or null when no request is current.</returns>
+    internal ComputerBuildReceipt? ResultFor(OneWireTrustedPeerDescriptor peer)
+    {
+        try
+        {
+            lock (pending)
+            {
+                if (!receipts.TryGetValue(peer.PeerId, out var item) || item.Grant != peer.TrustedUtc ||
+                    item.Until <= DateTimeOffset.UtcNow) return null;
+                if (item.Receipt.State == "Pending" && (!pending.TryGetValue(peer.PeerId, out var request) ||
+                    request.Id != item.Receipt.RequestId || request.Expires <= DateTimeOffset.UtcNow))
+                    return item.Receipt with { State = "Expired" };
+                return item.Receipt;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("Cannot read a build result ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <summary>Claim a pending request once, immediately before running the locally approved compiler.</summary>
+    /// <param name="review">Exact item shown to the receiving operator.</param>
+    /// <param name="token">Cancels the grant check.</param>
+    /// <returns>Whether this operator won the claim while trust was still active.</returns>
+    internal async Task<bool> ClaimBuildAsync(ComputerReview review, CancellationToken token)
+    {
+        try
+        {
+            if (review.Build is not { Valid: true } || !options.Value.Enabled ||
+                !List(await security.GetTrustedPeersAsync(token).ConfigureAwait(false)).Contains(review)) return false;
+            lock (pending)
+            {
+                if (RestartApproved || runningBuild != null || review.Expires <= DateTimeOffset.UtcNow ||
+                    !pending.TryGetValue(review.PeerId, out var current) || current != review ||
+                    !receipts.TryGetValue(review.PeerId, out var item) || item.Receipt.RequestId != review.Id) return false;
+                runningBuild = review;
+                pending.Remove(review.PeerId);
+                receipts[review.PeerId] = (item.Grant, item.Until, new(review.Id, "Running"));
+                return true;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("Cannot claim a build request ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <summary>Publish only the outcome of an already claimed local verification.</summary>
+    /// <param name="review">Request associated with this verification.</param>
+    /// <param name="verification">Persisted local evidence or null after an interruption.</param>
+    internal void CompleteBuild(ComputerReview review, ProjectBuildVerification? verification)
+    {
+        try
+        {
+            lock (pending)
+            {
+                if (runningBuild != review) return;
+                runningBuild = null;
+                if (!receipts.TryGetValue(review.PeerId, out var item) || item.Receipt.RequestId != review.Id ||
+                    item.Grant != review.Grant || item.Receipt.State != "Running") return;
+                var passed = verification is { BuildSucceeded: true } &&
+                    (verification.TestsExecuted ? verification.TestsSucceeded : review.Build?.IncludeTests == false);
+                receipts[review.PeerId] = (item.Grant, item.Until, new(review.Id,
+                    verification is null ? "Incomplete" : passed ? "Passed" : "Failed"));
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("Cannot complete a build request ({Type}).", ex.GetType().Name);
+            throw;
+        }
+    }
 
     /// <summary>True only for a locally approved restart during this host lifetime.</summary>
     internal bool RestartApproved => Volatile.Read(ref approved) == 1;
@@ -28,12 +133,14 @@ public sealed class ComputerReviewService(IOneWireRuntimeSecurityService securit
     /// <param name="sender">Current authenticated trust binding.</param>
     /// <param name="id">Message ID verified by the computer route.</param>
     /// <param name="kind">Fixed action to present to the receiving operator.</param>
-    internal void Offer(OneWireTrustedPeerDescriptor sender, Guid id, ComputerReviewKind kind)
+    /// <param name="build">Reviewed Git coordinates for build requests only.</param>
+    internal void Offer(OneWireTrustedPeerDescriptor sender, Guid id, ComputerReviewKind kind, ComputerBuildBrief? build)
     {
         try
         {
             var now = DateTimeOffset.UtcNow;
             if (!options.Value.Enabled || id == Guid.Empty || !Enum.IsDefined(kind) ||
+                (kind == ComputerReviewKind.Build ? build is not { Valid: true } : build != null) ||
                 sender.PeerId != OneWireComputerStatus.PeerPrefix + sender.Fingerprint ||
                 sender.TrustLevel < OneWireTrustLevel.MfaVerified ||
                 sender.ValidUntilUtc is not { } valid || sender.MfaVerifiedUntilUtc is not { } mfa ||
@@ -47,7 +154,17 @@ public sealed class ComputerReviewService(IOneWireRuntimeSecurityService securit
                 if (pending.TryGetValue(sender.PeerId, out var current) && current.Grant == sender.TrustedUtc ||
                     pending.Count >= 64 || RestartApproved)
                     throw new InvalidDataException("A review is already pending or unavailable.");
-                pending[sender.PeerId] = new(id, sender.PeerId, sender.TrustedUtc, kind, until);
+                foreach (var key in receipts.Where(entry => entry.Value.Until <= now).Select(entry => entry.Key).ToArray())
+                    receipts.Remove(key);
+                if (receipts.TryGetValue(sender.PeerId, out var last) && last.Grant == sender.TrustedUtc && last.Receipt.State == "Running")
+                    throw new InvalidDataException("This computer already has a running build.");
+                if (build != null)
+                {
+                    if (receipts.Count >= 64 && !receipts.ContainsKey(sender.PeerId))
+                        throw new InvalidDataException("The computer review inbox is full.");
+                    receipts[sender.PeerId] = (sender.TrustedUtc, valid < mfa ? valid : mfa, new(id, "Pending"));
+                }
+                pending[sender.PeerId] = new(id, sender.PeerId, sender.TrustedUtc, kind, until) { Build = build };
             }
             logger.LogInformation("Received a computer {Kind} request for local review.", kind);
         }
@@ -87,8 +204,13 @@ public sealed class ComputerReviewService(IOneWireRuntimeSecurityService securit
         try
         {
             lock (pending)
-                return pending.TryGetValue(item.PeerId, out var current) && current == item &&
-                    pending.Remove(item.PeerId) && item.Expires > DateTimeOffset.UtcNow;
+            {
+                if (!pending.TryGetValue(item.PeerId, out var current) || current != item ||
+                    item.Expires <= DateTimeOffset.UtcNow) return false;
+                if (item.Kind == ComputerReviewKind.Build && receipts.TryGetValue(item.PeerId, out var entry))
+                    receipts[item.PeerId] = (entry.Grant, entry.Until, new(item.Id, "Dismissed"));
+                return pending.Remove(item.PeerId);
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -119,7 +241,11 @@ public sealed class ComputerReviewService(IOneWireRuntimeSecurityService securit
                 !List(await security.GetTrustedPeersAsync(token).ConfigureAwait(false)).Contains(item))
                 return false;
             token.ThrowIfCancellationRequested();
-            if (!Dismiss(item) || Interlocked.CompareExchange(ref approved, 1, 0) != 0) return false;
+            lock (pending)
+            {
+                if (runningBuild != null ||
+                    !Dismiss(item) || Interlocked.CompareExchange(ref approved, 1, 0) != 0) return false;
+            }
             logger.LogInformation("Local operator approved a graceful LocalGPT restart.");
             lifetime.StopApplication();
             return true;

@@ -62,3 +62,14 @@ if (-not $service.GetReleasePlan($details,$revision.Id).HasReviewedBuild) { thro
 $evidence.SourceSnapshotHash='b'*64
 if ($service.GetReleasePlan($details,$revision.Id).HasReviewedBuild) { throw 'Stale evidence was accepted.' }
 Write-Host 'Project planning checks passed for all sync, release and archive states, unrelated revisions and saved build evidence.'
+$matchMethod = $serviceType.GetMethod('MatchesPeerCheckout', [Reflection.BindingFlags]'Instance,NonPublic')
+$oid = 'b' * 40
+$brief = [LocalGPT.BusinessObjects.ComputerBuildBrief]::new('LocalGPT', 'main', $oid, $true)
+$clean = "# branch.oid $oid`n# branch.head main`n"
+foreach ($text in $clean, $clean.Replace("`n","`r`n"), ($clean + "# branch.upstream origin/main`n# branch.ab +0 -0`n")) {
+    if (!$matchMethod.Invoke($service, @($text,$brief))) { throw 'A clean exact checkout was rejected.' }
+}
+foreach ($text in '', ($clean + '? extra'), ($clean + '1 .M N... file'), ($clean + '# branch.head main'), $clean.Replace('main','(detached)'), $clean.Replace('main','MAIN'), $clean.Replace($oid,('a' * 40))) {
+    if ($matchMethod.Invoke($service, @($text,$brief))) { throw 'A mismatched or dirty checkout passed peer verification.' }
+}
+Write-Host 'Peer checkout parser verified for clean, dirty, detached, duplicate, wrong commit and wrong branch states.'

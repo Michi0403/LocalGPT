@@ -1333,13 +1333,38 @@
             }
 
             <details class="provider-install-guide" data-companion="setup-toolchains" open>
-                <summary><strong>@T("Install.Path.Title", "PATH and GitHub CLI")</strong> · @T("Install.Path.Scope", "LocalGPT system variables")</summary>
+                <summary><strong>@T("Install.Path.GitTools", "Git, GitHub CLI and PATH")</strong> · @T("Install.Path.Scope", "LocalGPT system variables")</summary>
+                <p class="field-help">@T("Install.Git.Purpose", "Git checks branches and commits. GitHub CLI is optional for GitHub operations. Check each tool separately, then use the verified download below if GitHub CLI is missing.")</p>
+                <details>
+                    <summary>@T("Install.Git.Title", "Install Git on this computer")</summary>
+                    @if (ApplicationPathLayout?.Platform == "windows")
+                    {
+                        <p><a href="https://git-scm.com/install/windows" rel="noopener noreferrer" target="_blank">Git for Windows · x64 / ARM64</a></p>
+                        <code>winget install --id Git.Git -e --source winget</code>
+                    }
+                    else if (ApplicationPathLayout?.Platform == "macos")
+                    {
+                        <p><a href="https://git-scm.com/install/mac" rel="noopener noreferrer" target="_blank">Git for macOS</a></p>
+                        <p>Apple Command Line Tools · <code>xcode-select --install</code></p>
+                        <p>Homebrew · <code>brew install git</code></p>
+                    }
+                    else
+                    {
+                        <p><a href="https://git-scm.com/install/linux" rel="noopener noreferrer" target="_blank">Git for Linux</a></p>
+                        <p>@T("Install.Git.Deck", "On SteamOS, check for Git first. Use a development environment where LocalGPT can see Git. Keep the system image read-only.")</p>
+                        <p>Debian / Ubuntu · <code>apt-get install git</code></p>
+                        <p>Fedora / RHEL · <code>dnf install git</code></p>
+                        <p>openSUSE · <code>zypper install git</code> · Arch Linux · <code>pacman -S git</code></p>
+                    }
+                    <p>@T("Install.Git.Check", "Run only the command appropriate for your system in a local terminal. Check the version, reopen LocalGPT and choose Find Git.") <code>git --version</code></p>
+                </details>
                 <p class="field-help">@T("Install.Path.Help", "Inspect only. Find the first matching file in absolute local folders without launching it. Shell aliases and relative entries can change the result.")</p>
                 <div class="toolchain-actions">
                     <label>@T("Install.Path.Command", "Command or absolute executable")
                         <DxTextBox @bind-Text="pathTool" Enabled="@(!ToolchainRuntimeBusy)" />
                     </label>
                     <DxButton Click="@(() => InspectToolPath())" Enabled="@(!ToolchainRuntimeBusy)">@T("Install.Path.Check", "Inspect PATH / reset")</DxButton>
+                    <DxButton Click='@(() => InspectToolPath(tool: "git"))' Enabled="@(!ToolchainRuntimeBusy)">@T("Install.Path.Git", "Find Git")</DxButton>
                     <DxButton Click='@(() => InspectToolPath(tool: "gh"))' Enabled="@(!ToolchainRuntimeBusy)">@T("Install.Path.Gh", "Find GitHub CLI")</DxButton>
                     @if (CompilerInstallations.Count > 0)
                     {

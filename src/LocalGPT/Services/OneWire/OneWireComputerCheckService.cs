@@ -1,4 +1,5 @@
 using System.Net;
+using System.Reflection;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -28,7 +29,11 @@ public sealed class OneWireComputerCheckService(IOneWireRuntimeSecurityService s
     internal OneWireComputerStatus Local { get; } = new(
         typeof(OneWireComputerCheckService).Assembly.GetName().Version!.ToString(3),
         platform.ToolchainPlatform == ToolchainPlatformKind.MacOS ? "macOS" : platform.ToolchainPlatform.ToString(),
-        RuntimeInformation.OSArchitecture.ToString(), RuntimeInformation.ProcessArchitecture.ToString(), Guid.NewGuid());
+        RuntimeInformation.OSArchitecture.ToString(), RuntimeInformation.ProcessArchitecture.ToString(), Guid.NewGuid())
+    {
+        SourceCommit = typeof(OneWireComputerCheckService).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
+            .InformationalVersion.Split('+').LastOrDefault() is { Length: 40 or 64 } sha && sha.All(char.IsAsciiHexDigit) ? sha : null
+    };
 
     /// <summary>Check the single private HTTPS origin entered by the operator. Redirects and proxies are disabled.</summary>
     /// <param name="peerId">The computer selected in Trusted peers.</param>
@@ -36,13 +41,15 @@ public sealed class OneWireComputerCheckService(IOneWireRuntimeSecurityService s
     /// <param name="cancellationToken">Cancels resolution, connection, response and verification.</param>
     /// <param name="review">Optional fixed action requiring a separate local decision.</param>
     /// <param name="instance">Application instance already checked at this address before requesting review.</param>
+    /// <param name="build">Branch, exact commit and test choice for a build review.</param>
     /// <returns>The authenticated report from this peer for this request only.</returns>
     internal async Task<OneWireComputerStatus> CheckAsync(string peerId, string origin, CancellationToken cancellationToken,
-        ComputerReviewKind? review = null, Guid? instance = null)
+        ComputerReviewKind? review = null, Guid? instance = null, ComputerBuildBrief? build = null)
     {
         try
         {
             if (!options.Value.Enabled || review.HasValue != instance.HasValue || instance == Guid.Empty ||
+                (review == ComputerReviewKind.Build ? build is not { Valid: true } : build != null) ||
                 review is { } kind && !Enum.IsDefined(kind))
                 throw new InvalidDataException("A fresh computer check is required.");
             var endpoint = ResolveEndpoint(origin);
@@ -57,6 +64,7 @@ public sealed class OneWireComputerCheckService(IOneWireRuntimeSecurityService s
                     ? new() { [action.ToString()] = JsonSerializer.SerializeToElement(instance) }
                     : new() { ["Status"] = JsonSerializer.SerializeToElement(true) }
             };
+            if (build != null) request.Properties!["Checkout"] = JsonSerializer.SerializeToElement(build);
             var frame = await SealAsync(request, cancellationToken).ConfigureAwait(false);
             using var handler = new SocketsHttpHandler
             {
@@ -75,7 +83,8 @@ public sealed class OneWireComputerCheckService(IOneWireRuntimeSecurityService s
             await OpenAsync(reply, OneWireMessageType.CapabilityResponse, request.CapabilityKey, cancellationToken).ConfigureAwait(false);
             if (reply.Properties is not { Count: 1 } values || !values.TryGetValue("Status", out var value) ||
                 value.Deserialize<OneWireComputerStatus>() is not { } status || !ValidStatus(status) ||
-                instance.HasValue && instance.Value != status.Instance)
+                instance.HasValue && instance.Value != status.Instance ||
+                build != null && status.Build?.RequestId != request.MessageId)
                 throw new InvalidDataException("The peer returned an invalid application status.");
             return status;
         }
@@ -100,24 +109,31 @@ public sealed class OneWireComputerCheckService(IOneWireRuntimeSecurityService s
             if (request.ReplyToMessageId != null) throw new InvalidDataException("Expected a computer request.");
             var capability = review ? OneWireComputerStatus.ReviewCapability : OneWireComputerStatus.Capability;
             var sender = await OpenAsync(request, OneWireMessageType.CapabilityRequest, capability, cancellationToken).ConfigureAwait(false);
-            if (request.Properties is not { Count: 1 } values) throw new InvalidDataException("Expected a single request.");
+            if (request.Properties is not { } values) throw new InvalidDataException("Expected a single request.");
             if (review)
             {
+                ComputerBuildBrief? build = null;
+                if (values.Count == 2 && values.ContainsKey("Build") && values.Remove("Checkout", out var checkout) &&
+                    checkout.ValueKind == JsonValueKind.Object)
+                    build = checkout.Deserialize<ComputerBuildBrief>();
+                if (values.Count != 1) throw new InvalidDataException("Only a single review can be requested.");
                 var field = values.Single();
-                if (field.Key is not ("Restart" or "Update") || field.Value.ValueKind != JsonValueKind.String ||
+                if (field.Key is not ("Restart" or "Update" or "Build") || field.Value.ValueKind != JsonValueKind.String ||
                     !field.Value.TryGetGuid(out var instance) || instance != Local.Instance)
                     throw new InvalidDataException("This request is not for the current application.");
-                reviews.Offer(sender, request.MessageId, field.Key == "Restart" ? ComputerReviewKind.Restart : ComputerReviewKind.Update);
+                reviews.Offer(sender, request.MessageId, Enum.Parse<ComputerReviewKind>(field.Key), build);
+                await reviews.NotifyAsync().ConfigureAwait(false);
             }
-            else if (!values.TryGetValue("Status", out var value) || value.ValueKind != JsonValueKind.True)
+            else if (values.Count != 1 || !values.TryGetValue("Status", out var value) || value.ValueKind != JsonValueKind.True)
                 throw new InvalidDataException("Expected a status request.");
+            var status = Local with { Build = reviews.ResultFor(sender) };
             return await SealAsync(new OneWireEnvelope
             {
                 SourcePeerId = request.TargetPeerId, TargetPeerId = request.SourcePeerId,
                 MessageType = OneWireMessageType.CapabilityResponse, CapabilityKey = capability,
                 CorrelationId = request.CorrelationId, ReplyToMessageId = request.MessageId,
                 ExpiresUtc = DateTimeOffset.UtcNow.AddSeconds(30),
-                Properties = new() { ["Status"] = JsonSerializer.SerializeToElement(Local) }
+                Properties = new() { ["Status"] = JsonSerializer.SerializeToElement(status) }
             }, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -271,7 +287,11 @@ public sealed class OneWireComputerCheckService(IOneWireRuntimeSecurityService s
     {
         try
         {
-            return status.Instance != Guid.Empty && Version.TryParse(status.Version, out var version) &&
+            return status.Instance != Guid.Empty &&
+                (status.SourceCommit == null || status.SourceCommit is { Length: 40 or 64 } && status.SourceCommit.All(char.IsAsciiHexDigit)) &&
+                (status.Build == null || status.Build.RequestId != Guid.Empty && status.Build.State is
+                    "Pending" or "Running" or "Dismissed" or "Expired" or "Passed" or "Failed" or "Incomplete") &&
+                Version.TryParse(status.Version, out var version) &&
                 version.Build >= 0 && version.Revision < 0 && version.ToString(3) == status.Version &&
                 status.Platform is "Windows" or "Linux" or "macOS" or "Other" &&
                 Enum.GetNames<Architecture>().Contains(status.Architecture, StringComparer.Ordinal) &&

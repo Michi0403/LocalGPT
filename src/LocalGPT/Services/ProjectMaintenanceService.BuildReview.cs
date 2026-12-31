@@ -107,16 +107,27 @@ namespace LocalGPT.Services
             db.ProjectBuildVerifications.Add(verification);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
+            if (request.PeerCheckout is { } peer)
+            {
+                if (!peer.Brief.Valid || peer.Brief.Project != project.Name || peer.Brief.Branch != revision.BranchName ||
+                    peer.Brief.IncludeTests && string.IsNullOrWhiteSpace(request.TestArguments))
+                    throw new InvalidOperationException("The selected revision or local test configuration does not match the computer request.");
+                await CheckPeerCheckoutAsync(root, peer.Git, peer.Brief, cancellationToken).ConfigureAwait(false);
+            }
             var build = await RunProcessAsync(compiler.ExecutablePath, arguments, root, executionEnvironmentJson, timeout, cancellationToken).ConfigureAwait(false);
             var testsExecuted = build.ExitCode == 0 && !string.IsNullOrWhiteSpace(request.TestArguments);
             var testsExitCode = 0;
             var combined = new StringBuilder().AppendLine("BUILD").AppendLine(build.Output);
             if (testsExecuted)
             {
+                if (request.PeerCheckout is { } testing)
+                    await CheckPeerCheckoutAsync(root, testing.Git, testing.Brief, cancellationToken).ConfigureAwait(false);
                 var tests = await RunProcessAsync(compiler.ExecutablePath, request.TestArguments.Trim(), root, executionEnvironmentJson, timeout, cancellationToken).ConfigureAwait(false);
                 testsExitCode = tests.ExitCode;
                 combined.AppendLine().AppendLine("TESTS").AppendLine(tests.Output);
             }
+            if (request.PeerCheckout is { } completed)
+                await CheckPeerCheckoutAsync(root, completed.Git, completed.Brief, cancellationToken).ConfigureAwait(false);
             var afterState = await CaptureTrackedSourceStateAsync(trackedFiles, requireStoredHashMatch: false, cancellationToken).ConfigureAwait(false);
             var sourceChanged = !string.Equals(beforeState.Hash, afterState.Hash, StringComparison.Ordinal);
             var output = Limit(

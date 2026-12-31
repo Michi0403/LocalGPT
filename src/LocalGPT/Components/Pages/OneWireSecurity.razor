@@ -200,7 +200,7 @@
                                 <article class="onewire-security-subcard">
                                     <h3>Pair two LocalGPT computers</h3>
                                     <p>On each computer, create a computer ticket. Exchange the two public tickets, compare the fingerprints, then approve the other computer below with your local MFA code.</p>
-                                    <p>This allows version checks and requests for update or restart review. Each computer needs private HTTPS with a trusted certificate. Restart requires approval and MFA on the receiving computer.</p>
+                                    <p>This allows version checks and requests for build, update or restart review. Each computer needs private HTTPS with a trusted certificate. Restart requires approval and MFA on the receiving computer.</p>
                                     <DxButton Text="Create computer ticket" Enabled="@(_computerOperator && OneWireOptions.Value.Enabled)" Click="CreateComputerTicketAsync" />
                                     @if (_computerTicketJson.Length > 0)
                                     {
@@ -300,7 +300,7 @@
                             }
                             else
                             {
-                            <p>Choose Refresh peer status to see incoming requests. They expire after five minutes or when trust ends.</p>
+                            <p>Incoming requests appear here while this window is connected. Refresh peer status to check again. Requests expire after five minutes or when trust ends.</p>
                             @foreach (var review in _computerReviews)
                             {
                                 <article class="onewire-security-subcard" @key="review.Id">
@@ -321,6 +321,11 @@
                                             <DxButton Text="Review restart" Click="() => BeginComputerReview(review)" Enabled="@(!_computerBusy)" />
                                         }
                                     }
+                                    else if (review.Build is { } build)
+                                    {
+                                        <p>@build.Project · @build.Branch · <code>@build.Commit</code> · @(build.IncludeTests ? "Build and test" : "Build")</p>
+                                        <a href="/project-maintenance">Review with the local compiler in Project maintenance</a>
+                                    }
                                     else
                                     {
                                         <p>Compare the latest published version with this copy. Check the package for this operating system and architecture. Installation is manual.</p>
@@ -334,6 +339,18 @@
                                 <DxTextBox Text="@_computerOrigin" TextChanged="@((string value) => EditComputerAddress(value))" BindValueMode="BindValueMode.OnInput" Enabled="@(!_computerBusy)" NullText="https://computer.local:5443" />
                             </label>
                             <p role="status">@_computerResult</p>
+                            @if (_checkedPeer != null)
+                            {
+                                <details class="onewire-security-subcard">
+                                    <summary>Request a build on the checked computer</summary>
+                                    <p>Use the project name registered on the other computer. Its operator chooses the local compiler and approves the run. Only the result comes back.</p>
+                                    <label>Project<DxTextBox @bind-Text="_peerProject" MaxLength="100" /></label>
+                                    <label>Branch<DxTextBox @bind-Text="_peerBranch" MaxLength="160" /></label>
+                                    <label>Full Git commit<DxTextBox @bind-Text="_peerCommit" MaxLength="64" /></label>
+                                    <DxCheckBox @bind-Checked="_peerTests">Require tests to pass</DxCheckBox>
+                                    <DxButton Text="Send build request" Enabled="@(!_computerBusy)" Click="SendBuildRequestAsync" />
+                                </details>
+                            }
                             }
                         </div>
                     }
@@ -484,6 +501,10 @@
     private bool _computerBusy;
     private bool _computerOperator;
     private string? _checkedPeer;
+    private string _peerProject = string.Empty;
+    private string _peerBranch = string.Empty;
+    private string _peerCommit = string.Empty;
+    private bool _peerTests = true;
     private Guid? _confirmRestart;
     private string _restartMfa = string.Empty;
     private ComputerReview[] _computerReviews = [];
@@ -612,6 +633,7 @@
                 new Uri(Navigation.BaseUri).IsLoopback;
             Navigation.LocationChanged += OnSecurityLocationChanged;
             BrowserSessions.RequestsChanged += RefreshBrowserBadgeAsync;
+            if (_computerOperator) ComputerReviews.Changed += RefreshComputerReviewsAsync;
             pendingBrowsers = BrowserSessions.Requests().Length;
             ComponentActivity.RecordInformation(nameof(OneWireSecurity), nameof(OnInitialized), "The 1-Wire Security page rendered its interactive shell; runtime state will load after the first render.");
     
@@ -1079,6 +1101,52 @@
         }
     }
 
+    /// <summary>Refresh only the live review list through the local interactive circuit, preserving unrelated drafts.</summary>
+    /// <returns>Completion of the display update while this page is active.</returns>
+    private async Task RefreshComputerReviewsAsync()
+    {
+        try
+        {
+            await InvokeAsync(() =>
+            {
+                if (isDisposed || !_computerOperator) return;
+                _computerReviews = ComputerReviews.List(_trustedPeers);
+                if (!_computerReviews.Any(review => review.Id == _confirmRestart))
+                {
+                    _confirmRestart = null;
+                    _restartMfa = string.Empty;
+                }
+                StateHasChanged();
+            });
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning("Cannot refresh a computer review ({Type}).", ex.GetType().Name);
+        }
+    }
+
+    /// <summary>Submit only reviewed project coordinates to the previously checked instance.</summary>
+    /// <returns>Completion of the peer acknowledgement, independent of the later build.</returns>
+    private async Task SendBuildRequestAsync()
+    {
+        try
+        {
+            var peer = _trustedPeers.SingleOrDefault(item => item.PeerId == _checkedPeer);
+            var build = new ComputerBuildBrief(_peerProject.Trim(), _peerBranch.Trim(), _peerCommit.Trim(), _peerTests);
+            if (peer == null || !build.Valid)
+            {
+                _computerResult = "Check the computer first. Enter the project, a branch and the full 40 or 64 digit commit.";
+                return;
+            }
+            await CheckComputerAsync(peer, ComputerReviewKind.Build, build).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning("Cannot request a computer build ({Type}).", ex.GetType().Name);
+            _computerResult = "The build request could not be verified.";
+        }
+    }
+
     /// <summary>Invalidate action buttons when the operator changes the target address.</summary>
     /// <param name="value">Private HTTPS origin entered by the operator.</param>
     private void EditComputerAddress(string value)
@@ -1134,6 +1202,7 @@
             }
             else _computerResult = ComputerReviews.Dismiss(review) ? "Request dismissed." : "This request is no longer available.";
             _computerReviews = ComputerReviews.List(_trustedPeers);
+            await ComputerReviews.NotifyAsync().ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -1146,8 +1215,9 @@
     /// <summary>Compare two authenticated reports for the same computer during this page visit.</summary>
     /// <param name="peer">A saved computer selected by the operator.</param>
     /// <param name="review">Optional separate request for a decision on the other computer.</param>
+    /// <param name="build">Optional exact Git coordinates and test requirement.</param>
     /// <returns>Completion after displaying a new result or clearing stale evidence on failure.</returns>
-    private async Task CheckComputerAsync(OneWireTrustedPeerDescriptor peer, ComputerReviewKind? review = null)
+    private async Task CheckComputerAsync(OneWireTrustedPeerDescriptor peer, ComputerReviewKind? review = null, ComputerBuildBrief? build = null)
     {
         if (_computerBusy || !_computerOperator || (review.HasValue && _checkedPeer != peer.PeerId)) return;
         _computerBusy = true;
@@ -1157,7 +1227,7 @@
             _checkedPeer = null;
             var address = _computerOrigin;
             var current = await Computers.CheckAsync(peer.PeerId, address, lifetimeCts.Token, review,
-                review.HasValue ? _computerHistory[peer.PeerId].Instance : null).ConfigureAwait(true);
+                review.HasValue ? _computerHistory[peer.PeerId].Instance : null, build).ConfigureAwait(true);
             if (address != _computerOrigin || !_trustedPeers.Any(p => p.PeerId == peer.PeerId && p.TrustedUtc == peer.TrustedUtc)) return;
             if (!review.HasValue) _checkedPeer = peer.PeerId;
             var change = !_computerHistory.TryGetValue(peer.PeerId, out var previous) ? "First check on this page."
@@ -1166,8 +1236,12 @@
             _computerHistory[peer.PeerId] = current;
             var comparison = current.Version == Computers.Local.Version ? "Versions match." : "Versions differ.";
             _computerResult = $"Peer {peer.Fingerprint[..12]} · LocalGPT {current.Version} · {current.Platform} {current.Architecture} · {current.ProcessArchitecture} process. {comparison} {change}";
+            if (current.SourceCommit is { } commit)
+                _computerResult += $" App source {commit}.";
+            if (current.Build is { } receipt)
+                _computerResult += $" Build request {receipt.RequestId} · {receipt.State}.";
             if (review.HasValue)
-                _computerResult += $" {review} review requested. On the other computer open Trusted peers and choose Refresh peer status.";
+                _computerResult += $" {review} review requested. Check version again for a fresh report.";
         }
         catch (OperationCanceledException) when (!lifetimeCts.IsCancellationRequested)
         {
@@ -1364,6 +1438,7 @@
         isDisposed = true;
         Navigation.LocationChanged -= OnSecurityLocationChanged;
         BrowserSessions.RequestsChanged -= RefreshBrowserBadgeAsync;
+        ComputerReviews.Changed -= RefreshComputerReviewsAsync;
         lifetimeCts.Cancel();
         lifetimeCts.Dispose();
     
