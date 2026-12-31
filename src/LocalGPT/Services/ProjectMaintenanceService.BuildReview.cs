@@ -129,9 +129,11 @@ namespace LocalGPT.Services
 
             var arguments = !string.IsNullOrWhiteSpace(request.Arguments)
                 ? request.Arguments.Trim()
-                : !string.IsNullOrWhiteSpace(workspace?.BuildArguments)
-                    ? argumentTemplate.Expand((meetingTemplate ?? workspace.BuildArguments).Trim(), target, request.Configuration, null)
-                    : DefaultBuildArguments(compiler.Language, target, request.Configuration);
+                : meetingTemplate != null
+                    ? argumentTemplate.Expand(meetingTemplate.Trim(), target, request.Configuration, null)
+                    : !string.IsNullOrWhiteSpace(workspace?.BuildArguments)
+                        ? argumentTemplate.Expand(workspace.BuildArguments.Trim(), target, request.Configuration, null)
+                        : DefaultBuildArguments(compiler.Language, target, request.Configuration);
             var executionEnvironmentJson = MergeEnvironmentJson(compiler.EnvironmentVariablesJson, workspace?.EnvironmentVariablesJson);
             var parameters = runtimePolicy.GetJson<ProjectMaintenanceRuntimeParameters>("ProjectMaintenanceRuntimeParametersJson");
             var timeout = Math.Clamp(request.TimeoutSeconds, parameters.MinimumBuildReviewTimeoutSeconds, parameters.MaximumBuildReviewTimeoutSeconds);
