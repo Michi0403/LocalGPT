@@ -6,7 +6,9 @@ param(
     [switch]$UseWireProtocolPackage,
     [switch]$Clean,
     [switch]$AllowMissingDevExpressLicense,
-    [ValidateSet('None', 'Update', 'UpdateWithSudo')][string]$DotNetWorkloads = 'None'
+    [ValidateSet('None', 'Update', 'UpdateWithSudo')][string]$DotNetWorkloads = 'None',
+    # Run every handbook check without replacing the tracked archive during a peer build.
+    [switch]$PreservePagesSnapshot
 )
 
 $ErrorActionPreference = "Stop"
@@ -194,9 +196,21 @@ Write-Host "Generating LocalGPT documentation once from the completed RID-neutra
     -RequirePdf:$requireDocumentationPdf
 Assert-LocalGptDocumentation -DocumentationRoot $documentationRoot -Version $appVersion
 if (-not (Test-Path -LiteralPath $pagesSnapshotScript -PathType Leaf)) { throw "GitHub Pages snapshot script not found: $pagesSnapshotScript" }
-Write-Host "Validating and seeding the LocalGPT $appVersion GitHub Pages snapshot from the completed documentation build..." -ForegroundColor Cyan
-& $pagesSnapshotScript -DocumentationRoot $documentationRoot -OutputArchive $pagesSnapshotArchive
-if (-not (Test-Path -LiteralPath $pagesSnapshotArchive -PathType Leaf)) { throw "LocalGPT GitHub Pages snapshot update failed to create $pagesSnapshotArchive." }
+$snapshotOutput = $pagesSnapshotArchive
+if ($PreservePagesSnapshot) {
+    $snapshotOutput = Join-Path $root "artifacts/qa/LocalGPT-Pages-Verification.zip"
+    if (Test-Path -LiteralPath $snapshotOutput) { throw "Existing QA archive left untouched: $snapshotOutput" }
+}
+try {
+    Write-Host "Validating the LocalGPT $appVersion GitHub Pages snapshot from the completed documentation build..." -ForegroundColor Cyan
+    & $pagesSnapshotScript -DocumentationRoot $documentationRoot -OutputArchive $snapshotOutput
+    if (-not (Test-Path -LiteralPath $snapshotOutput -PathType Leaf)) { throw "LocalGPT GitHub Pages snapshot update failed to create $snapshotOutput." }
+}
+finally {
+    if ($PreservePagesSnapshot -and (Test-Path -LiteralPath $snapshotOutput -PathType Leaf)) {
+        Remove-Item -LiteralPath $snapshotOutput -Force -ErrorAction Stop
+    }
+}
 
 if ([Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([Runtime.InteropServices.OSPlatform]::Windows)) {
     $wrapperProperties = @(

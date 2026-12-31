@@ -138,6 +138,8 @@ The PowerShell build entry points are intended to run from Windows PowerShell 5.
 pwsh ./Build-LocalDevelopment.ps1 -Configuration Debug -Platform arm64
 ```
 
+For a 1-Wire build check, add `-PreservePagesSnapshot` to the development command. It builds and validates the handbook, checks the Pages ZIP under `artifacts/qa` and removes that temporary ZIP. The default build still updates the tracked handbook. Start with a clean checkout and confirm it stays clean before accepting requests. See [Request a build on another computer](docs/guide/getting-started.md#request-a-build-on-another-computer).
+
 On Windows, run the checked-in `Build-LocalDevelopment.cmd`, `Build-Release.cmd`, and `Clean-Build.cmd` launchers from a terminal. They set the execution policy for their child PowerShell process so Windows download markers on a reviewed source ZIP do not interrupt its build helpers. For direct PowerShell invocation, inspect effective policies with `Get-ExecutionPolicy -List`.
 
 The development and release scripts restore the pinned .NET tools from both the root and application manifests before compilation. To refresh the workloads for the active SDK as part of a build, pass `-DotNetWorkloads Update`. If your SDK installation requires administrator access on macOS or Linux, use `-DotNetWorkloads UpdateWithSudo`. Only the workload update runs through `sudo`.
